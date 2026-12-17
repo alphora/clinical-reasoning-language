@@ -67,6 +67,15 @@ it("edits only selected.json, preserving order, unchanged bytes, baseline and re
   expect(readFileSync(history)).toEqual(old);
   expect(readFileSync(baseline,"utf8")).toBe(list("right"));
 });
+it("guards the observed default list even when the working selection has not changed",()=>{
+  const replace={expectedCaseIds:["left"],caseIds:["right"],expectedDefaultCaseIds:["right"]};
+  writeFileSync(baseline,list("right","left"));
+  expect(editSelectedCases(root,replace)).toMatchObject({ok:false,code:"conflict"});
+  expect(editSelectedCases(root,{...replace,expectedDefaultCaseIds:[]})).toMatchObject({ok:false,code:"invalid"});
+  expect(readFileSync(selected,"utf8")).toBe(list("left"));
+  expect(existsSync(lock)).toBe(false);
+  expect(editSelectedCases(root,{...replace,expectedDefaultCaseIds:["right","left"]})).toMatchObject({ok:true,changed:true});
+});
 it("refuses simultaneous, stale and externally replaced selections",()=>{
   check.mockImplementationOnce(()=>{
     const owner=readFileSync(lock);

@@ -8,8 +8,8 @@ import {readFileSync} from 'node:fs';
 import {interactiveQuestionnaireHtml} from './interactiveQuestionnaireHtml';
 import {caseAnswerComparison} from './caseAnswerChanges';
 
-const controls=vi.hoisted(()=>({messages:[]}));
-vi.mock('vscode',()=>({window:{createWebviewPanel(){
+const controls=vi.hoisted(()=>({messages:[],confirm:vi.fn()}));
+vi.mock('vscode',()=>({window:{showWarningMessage:controls.confirm,createWebviewPanel(){
   return {webview:{onDidReceiveMessage(fn){controls.receive=fn;return {dispose(){}};},
     postMessage(m){controls.messages.push(m);}},onDidDispose(fn){this.dispose=fn;}};
 }}}));
@@ -122,6 +122,47 @@ it('accepts actions for this view only, advances on committed changes, and revea
   expect(flag).not.toHaveBeenCalled();
   reviewer.dispose();
 });
+// REFACTOR:grounded: the host decides membership, including for same-title rows.
+it('confirms only removable defaults, cancels safely, and ignores stale or overlapping actions',async()=>{
+  const edit=vi.fn();
+  controls.confirm.mockReset();
+  const reviewer=createCaseReviewer({focus(){},edit,layout(){}});
+  reviewer.open(1);
+  const rows=build({}).slice(0,3);
+  rows[1].title=rows[0].title;
+  reviewer.update(rows,1);
+  await controls.receive({type:'ready'});
+  const remove=id=>controls.receive({type:'remove',id,token:controls.messages.at(-1).token,origin:'added'});
+  await remove('b');
+  expect(controls.confirm).toHaveBeenCalledWith(expect.stringContaining('default case'),
+    {modal:true,detail:expect.stringContaining(rows[0].title+' (b)')},'Remove');
+  expect(edit).not.toHaveBeenCalled();
+  controls.confirm.mockResolvedValueOnce('Remove');
+  await remove('b');
+  expect(edit).toHaveBeenCalledWith('b',false);
+  await remove('c');
+  expect(controls.confirm).toHaveBeenCalledTimes(2);
+  expect(edit).toHaveBeenLastCalledWith('c',false);
+  edit.mockClear();
+  let complete;
+  const pending=()=>controls.confirm.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+  pending();
+  const first=remove('a-one');
+  await remove('b');await remove('c');
+  expect(controls.confirm).toHaveBeenCalledTimes(3);
+  reviewer.update(rows,2);
+  complete('Remove');await first;
+  reviewer.update(reviewerRows(examples,{},[{id:'flag',fields:{'mv-case-id':'b'},gist:'Check'}],baseline,false),3);
+  await remove('b');
+  expect(controls.confirm).toHaveBeenCalledTimes(3);
+  pending();
+  const last=remove('a-one');
+  reviewer.dispose();reviewer.open(1);
+  complete('Remove');await last;
+  expect(edit).not.toHaveBeenCalled();
+  reviewer.dispose();
+});
+
 it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe policy labels, flags and verdict controls',async()=>{
   const html=caseReviewerHtml('test').replace('<script nonce="test">','<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script><script nonce="test">');
   const browser=await browserFixture(html);

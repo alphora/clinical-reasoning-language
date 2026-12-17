@@ -25,6 +25,17 @@ export function createCaseReviewer(host:ReviewerHost) {
   let token=randomUUID(), version=-1, ready=false, last='', message='', unavailable=false;
   let adHocId:string|undefined;
   let offers=new Set<string>();
+  let confirming=false;
+  // REFACTOR:grounded: consent is only for the list the reviewer actually saw.
+  async function confirmListChange(question:string,detail:string,action:string,apply:()=>void) {
+    const view=panel, observed=token;
+    if(!view || confirming)return;
+    confirming=true;
+    try {
+      const choice=await vscode.window.showWarningMessage(question,{modal:true,detail},action);
+      if(choice===action && panel===view && token===observed && !unavailable)apply();
+    } finally {confirming=false;}
+  }
   function post(content:unknown){ if(ready)void panel?.webview.postMessage(content); }
   function render(force=false, focusOnly=false) {
     const matches=all.filter(row=>matchesFilters(row,{...filters,review:'All'}));
@@ -66,6 +77,7 @@ export function createCaseReviewer(host:ReviewerHost) {
   async function receive(msg:any) {
     if(msg?.type==='ready'){ready=true;render(true);return;}
     if(!msg || msg.token!==token || unavailable)return;
+    if(confirming && (msg.type==='add'||msg.type==='remove'))return;
     message='';
     try{
       if(msg.type==='search' && typeof msg.query==='string' && Number.isSafeInteger(msg.seq)){
@@ -93,7 +105,13 @@ export function createCaseReviewer(host:ReviewerHost) {
         render(false,true);
         host.focus(id);
       }
-      if(msg.type==='remove'&&!row.removeReason)host.edit(id,false);
+      if(msg.type==='remove'&&!row.removeReason){
+        if(row.origin==='default'){
+          await confirmListChange('Remove this default case from your review list?',
+            row.title+' ('+row.id+')\n\nYour saved verdict will be kept.','Remove',()=>host.edit(id,false));
+        }else if(row.origin==='added')host.edit(id,false);
+        return;
+      }
       if(msg.type==='verdict'&&isReviewState(msg.value)){
         if(filters.review==='Open' && (msg.value==='pass'||msg.value==='fail'))advanceFrom=id;
         let saved=false;

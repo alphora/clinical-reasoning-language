@@ -12,6 +12,8 @@ import { readFlagCaseRequirements } from "../flags/mvFlagStore";
 export interface CaseSelectionEdit {
   /** Exact ordered working list observed by the caller, never the baseline. */
   expectedCaseIds: readonly string[];
+  /** Also check the baseline when the edit depends on which cases are defaults. */
+  expectedDefaultCaseIds?: readonly string[];
   /** Complete replacement, in review order. */
   caseIds: readonly string[];
 }
@@ -27,9 +29,12 @@ const same = (a: readonly string[], b: readonly string[]) => a.length === b.leng
 
 /** Cooperating callers serialize on this policy. A lock is never stolen on timeout. */
 export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): CaseSelectionResult {
-  let expected: string[], desired: string[];
+  let expected: string[], desired: string[], baseline: string[] | undefined;
   try {
     expected = parseCaseList({ schemaVersion: 1, caseIds: edit.expectedCaseIds }, "Expected selection");
+    if (edit.expectedDefaultCaseIds !== undefined) {
+      baseline = parseCaseList({ schemaVersion: 1, caseIds: edit.expectedDefaultCaseIds }, "Expected defaults");
+    }
     desired = parseCaseList({ schemaVersion: 1, caseIds: edit.caseIds }, "New selection");
   } catch (error) { return refuse("invalid", String(error)); }
   const changed = !same(expected, desired);
@@ -58,6 +63,8 @@ export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): 
     marked = true;
     const before = readCaseLists(mv);
     if (!before || !same(before.selected, expected)) return refuse("conflict", "The selection changed. Reload it before editing.");
+    // REFACTOR:grounded: the policy can change after a row is shown but before its edit acquires the lock.
+    if (baseline && !same(before.default, baseline)) return refuse("conflict", "The default cases changed. Reload the list before editing.");
     const prior = readFileSync(file);
     const verified = verifyRegressionResults(projectRoot);
     if (!verified.ok) return refuse("unverified", verified.reason);

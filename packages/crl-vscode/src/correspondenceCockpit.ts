@@ -851,7 +851,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const src=currentCel&&findPolicySrc(currentCel);
     if(!src||!reviewLists||mode!=='medical-validation')throw Error('This policy has no editable case list.');
     assertMvWriteAllowed();
-    const result=editSelectedCases(dirname(src),{expectedCaseIds:reviewLists.selected,caseIds});
+    // REFACTOR:grounded: both the working selection and its default membership drove the user's action.
+    const result=editSelectedCases(dirname(src),{
+      expectedCaseIds:reviewLists.selected,expectedDefaultCaseIds:reviewLists.default,caseIds,
+    });
     if(result.lockWarning)void vscode.window.showWarningMessage(result.lockWarning);
     if(!result.ok)throw Error(result.reason);
   }
