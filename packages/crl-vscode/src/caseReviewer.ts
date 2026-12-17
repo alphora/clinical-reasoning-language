@@ -17,6 +17,7 @@ export interface CaseExample {
   words: string;
 }
 export interface ReviewerRow extends CaseExample {
+  origin?: 'default' | 'added';
   verdict: ReviewState;
   flags: { id:string; description:string; resolved:boolean }[];
   removeReason?: string;
@@ -123,14 +124,17 @@ export function rememberFlagSelection(before:readonly string[], after:readonly s
 }
 
 export function reviewerRows(examples:readonly CaseExample[], verdicts:Readonly<Record<string,ReviewState>>,
-  flags:readonly MvFlag[], canEdit:boolean, incomplete:boolean):ReviewerRow[] {
-  return examples.map(row=>{
+  flags:readonly MvFlag[], baseline:readonly string[]|undefined, incomplete:boolean):ReviewerRow[] {
+  // REFACTOR:grounded: membership in the policy default list survives removal and re-addition.
+  const defaults=baseline && new Set(baseline);
+  return examples.map((row):ReviewerRow=>{
     const linked=caseFlags(flags,row.id);
-    const removeReason=!canEdit ? 'This policy uses a fixed list of examples.' :
+    const removeReason=!defaults ? 'This policy uses a fixed list of examples.' :
       incomplete ? 'Check the flag records before removing a case.' :
       linked.length ? 'This case is included because it has flags.' :
       examples.length===1 ? 'Add another case before removing the last one.' : undefined;
-    return {...row,verdict:Object.prototype.hasOwnProperty.call(verdicts,row.id)?verdicts[row.id]:'unreviewed',removeReason,
+    return {...row,origin:defaults ? (defaults.has(row.id)?'default':'added') : undefined,
+      verdict:Object.prototype.hasOwnProperty.call(verdicts,row.id)?verdicts[row.id]:'unreviewed',removeReason,
       flags:linked.map(flag=>({id:flag.id,description:[flag.gist,flag.description].filter(Boolean).join(' — ')||flag.anchor.label,
         resolved:!isOpen(flag)}))};
   });

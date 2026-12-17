@@ -73,7 +73,20 @@ function installCaseReviewer() {
       const choose=()=>send('focus',{id:item.id});
       tr.onclick=e=>{if(!(e.target as Element).closest('button,select'))choose();};
       const name=nameButton(item,choose);
-      cell(tr,'').append(name);
+      const label=document.createElement('div');
+      label.className='case-label';
+      // REFACTOR:grounded: origin is a list property, independent of the Ad hoc form indicator.
+      if(item.origin){
+        const origin=document.createElement('span');
+        origin.className='origin '+item.origin;
+        origin.textContent=item.origin==='default'?'◆':'+';
+        origin.title=item.origin==='default'?'Default case':'Added case';
+        origin.setAttribute('aria-hidden','true');
+        name.setAttribute('aria-description',origin.title);
+        label.append(origin);
+      }
+      label.append(name);
+      cell(tr,'').append(label);
       const result=cell(tr,item.result,'result');
       result.title=item.result;
       const flags=cell(tr,'','flags');
@@ -158,6 +171,7 @@ export function caseReviewerHtml(nonce:string):string {
 *{box-sizing:border-box}body{margin:0;padding:8px 12px;display:flex;flex-direction:column;height:100vh;overflow:hidden;font:var(--vscode-font-size,13px) var(--vscode-font-family,sans-serif);color:var(--vscode-editor-foreground)}
 header,fieldset{display:flex;gap:4px;align-items:center}header{gap:10px;flex-wrap:wrap;padding-bottom:6px}
 fieldset{padding:0;border:0;margin:0;gap:1px}button,select,input{font:inherit;color:inherit;border:1px solid var(--vscode-contrastBorder,transparent);padding:3px 8px;min-height:24px}
+fieldset+fieldset{border-inline-start:1px solid var(--vscode-contrastBorder,var(--vscode-descriptionForeground,#999));padding-inline-start:10px}
 button{background:var(--vscode-button-secondaryBackground,#37373d);color:var(--vscode-button-secondaryForeground);cursor:pointer}
 button:hover:enabled{background:var(--vscode-button-secondaryHoverBackground,#48484c)}
 button:disabled{opacity:.55;cursor:default}button[aria-pressed=true]{background:var(--vscode-button-background,#0078d4);color:var(--vscode-button-foreground,white)}
@@ -170,6 +184,7 @@ button:disabled{opacity:.55;cursor:default}button[aria-pressed=true]{background:
 #message:empty{display:none}#message{max-height:3em;overflow:auto;color:var(--vscode-editorWarning-foreground,#fc6)}
 main{overflow:auto;min-height:0;scroll-padding-top:26px}table{width:100%;border-spacing:0;table-layout:fixed;min-width:385px}
 @media(max-width:595px){#find{flex-basis:100%}header{row-gap:4px}fieldset button{padding-inline:5px}}
+@media(max-width:390px){fieldset+fieldset{flex-basis:100%;padding:4px 0 0;border-inline-start:0;border-top:1px solid var(--vscode-descriptionForeground,#999)}}
 th{text-align:left;font-weight:600;position:sticky;top:0;background:var(--vscode-editor-background,#202020);height:25px;z-index:1}
 td,th{padding:2px 5px;border-bottom:1px solid var(--vscode-panel-border,#444)}
 tr{cursor:pointer}tr:hover{background:var(--vscode-list-hoverBackground,#292929)}
@@ -184,6 +199,8 @@ tr[aria-current] td:first-child{box-shadow:inset 3px 0 var(--vscode-focusBorder,
 #rows[data-ad-hoc] tr[aria-current] select{color:var(--vscode-dropdown-foreground,#eee)}
 select{width:100%;background:var(--vscode-dropdown-background,#333);color:var(--vscode-dropdown-foreground);padding:1px 4px}
 .name,.flags button,.remove{color:inherit;background:transparent}.name,.result{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.name{width:100%;display:block;text-align:left;padding-left:3px}
+.case-label{display:flex;align-items:center;gap:3px}.case-label .name{min-width:0}
+.origin{flex:0 0 14px;text-align:center;font-size:11px;line-height:1}.origin.added{font-size:17px;font-weight:600}
 .flags button{padding:0 3px;font-size:16px}.flags .flag{color:var(--vscode-editorWarning-foreground,#ffcc00)}.flags .resolved{color:var(--vscode-testing-iconPassed,#73c991)}
 .remove{padding:1px 3px}col:nth-child(2){width:15%}col:nth-child(3){width:14%}col:nth-child(4){width:94px}col:last-child{width:75px}#empty{text-align:center;padding:9px;margin:0}
 </style></head><body>

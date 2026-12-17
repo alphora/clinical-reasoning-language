@@ -816,7 +816,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   }
   function refreshReviewer(requested?:string,policyLoaded=false) {
     if(mode!=='medical-validation')return;
-    reviewer.update(reviewerRows(reviewExamples,reviewByCaseId,flagsList,!!reviewLists,flagStoreWarning),indexVersion,requested,policyLoaded);
+    reviewer.update(reviewerRows(reviewExamples,reviewByCaseId,flagsList,reviewLists?.default,flagStoreWarning),indexVersion,requested,policyLoaded);
   }
   function focusReviewCase(id?:string) {
     if(mode!=='medical-validation')return;

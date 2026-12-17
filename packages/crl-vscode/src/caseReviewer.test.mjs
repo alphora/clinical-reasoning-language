@@ -20,7 +20,15 @@ function sample(id,result='certify.Met'){
 }
 const examples=[sample('a-one'),sample('b'),sample('c'),sample('d','not-certify.Unmet'),sample('e',''),sample('f','pended.Wait')];
 const filters={outcome:'Met',review:'Open'};
-const build=verdicts=>reviewerRows(examples,verdicts,[],true,false);
+const baseline=['a-one','b'];
+const build=verdicts=>reviewerRows(examples,verdicts,[],baseline,false);
+// REFACTOR:grounded: removing and re-adding a default cannot convert it to a personal addition.
+it('classifies by the default list even after re-adding a case, and leaves fixed lists unlabeled',()=>{
+  const order=[examples[2],examples[1],examples[0]];
+  expect(reviewerRows(order,{},[],baseline,false).map(r=>r.origin)).toEqual(['added','default','default']);
+  const fixed=reviewerRows(order,{},[],undefined,false);
+  expect(fixed.every(r=>r.origin===undefined && r.removeReason?.includes('fixed'))).toBe(true);
+});
 it('uses actual determinations independently of review and searches only reached labels and case text',()=>{
   const rows=build({b:'pending',c:'pass',d:'fail'});
   expect(rows.filter(r=>matchesFilters(r,filters)).map(r=>r.id)).toEqual(['a-one','b']);
@@ -51,17 +59,18 @@ it('keeps baseline and manual reasons, including when automatic flags are remove
   expect(select(['b','c'],[two],[])).toEqual(['b']);
   expect(select(['b','c'],[two],[],['c'])).toEqual(['b','c']);
   expect(select(['b','c'],[manual],[])).toEqual(['b','c']);
-  const rows=reviewerRows(examples,{},[flag,one,two],true,false);
+  const rows=reviewerRows(examples,{},[flag,one,two],baseline,false);
+  expect(rows[2].origin).toBe('added');
   expect(rows[0].flags).toEqual([]);
   expect(rows[2].flags.map(f=>f.id)).toEqual(['one','two']);
   expect(rows[2].removeReason).toMatch(/flags/);
   expect(rows[2].flags[0].description).toContain('Which activity?');
-  expect(reviewerRows(examples.slice(0,1),{},[],true,false)[0].removeReason).toMatch(/last/);
-  expect(reviewerRows(examples,{},[],true,true)[1].removeReason).toMatch(/flag/);
+  expect(reviewerRows(examples.slice(0,1),{},[],baseline,false)[0].removeReason).toMatch(/last/);
+  expect(reviewerRows(examples,{},[],baseline,true)[1].removeReason).toMatch(/flag/);
 });
 it('uses the policy open states for row flags, including fixed and approved',()=>{
   const flags=['open','fixed','approved','resolved'].map((status,i)=>({id:String(i),status,fields:{'mv-case-id':'b'},gist:'Check'}));
-  const row=reviewerRows(examples,{},flags,true,false).find(r=>r.id==='b');
+  const row=reviewerRows(examples,{},flags,baseline,false).find(r=>r.id==='b');
   expect(row.flags.map(f=>f.resolved)).toEqual([false,false,true,true]);
   expect(row.removeReason).toMatch(/flag/);
 });
@@ -125,6 +134,13 @@ it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe pol
     await post({type:'view',token:'a',view:{...filters,rows,total:3,focus:'a-one'}});
     expect(await run("document.querySelectorAll('#rows tr').length")).toBe(3);
     expect(await run("document.querySelectorAll('#rows b').length")).toBe(0);
+    expect(await run("[...document.querySelectorAll('.origin')].map(e=>[e.textContent,e.title,e.nextElementSibling.getAttribute('aria-description')])"))
+      .toEqual([['◆','Default case','Default case'],['◆','Default case','Default case'],['+','Added case','Added case']]);
+    expect(await run("getComputedStyle(document.querySelector('fieldset+fieldset')).borderInlineStartWidth")).toBe('1px');
+    await post({type:'mode',token:'a',adHoc:true});
+    expect(await run(`getComputedStyle(document.querySelector('tr[aria-current] .name'),'::before').content`)).toContain('Ad hoc');
+    await run("document.querySelector('tr[aria-current] .origin').click()");
+    expect(await run('sent.at(-1)')).toMatchObject({type:'focus',id:'a-one'});
     await run("document.querySelector('.flag').click()");
     expect(await run('sent.at(-1)')).toMatchObject({type:'flag',id:'a-one',flag:'check'});
     await run("const v=document.querySelector('select');v.value='pass';v.dispatchEvent(new Event('change'))");
@@ -143,7 +159,7 @@ it.skipIf(!browserExecutable)('follows the four Bleph Met rows, then shows the r
   const manifest=read('tests/results/questionnaire-manifest-regression.json');
   const ids=['upper-pseudo-mrd-met','upper-side-gaze-met','upper-other-activity-met',
     'ptosis-mrd-met','ptosis-driving-met','ptosis-other-activity-met','demo-ptosis-unguarded-met'];
-  const rows=reviewerRows(ids.map(id=>sample(id)),Object.fromEntries(ids.slice(0,3).map(id=>[id,'pass'])),[],true,false);
+  const rows=reviewerRows(ids.map(id=>sample(id)),Object.fromEntries(ids.slice(0,3).map(id=>[id,'pass'])),[],ids,false);
   const bridge='<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script>';
   const grid=await browserFixture(caseReviewerHtml('test').replace('<script nonce="test">',bridge+'<script nonce="test">'));
   const comparison=caseAnswerComparison();
