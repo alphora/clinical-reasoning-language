@@ -7,6 +7,7 @@ import type { CelSuite, CelSuiteFile } from "./suite";
 import { parseTree } from "jsonc-parser";
 
 export type CaseListName = "default" | "selected";
+export const CASE_LIST_BYTES = 2 * 1024 * 1024;
 export interface CaseLists {
   readonly default: readonly string[];
   readonly selected: readonly string[];
@@ -50,7 +51,7 @@ export function readCaseLists(mv: string): Pick<CaseLists, CaseListName> | undef
   function load(name: CaseListName) {
     const file = join(mv, name + ".json");
     const stat = lstatSync(file);
-    if (!stat.isFile() || stat.nlink !== 1 || stat.size > 2 * 1024 * 1024) throw new Error(`${file} must be an unlinked regular JSON file of at most 2 MiB.`);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > CASE_LIST_BYTES) throw new Error(`${file} must be an unlinked regular JSON file of at most 2 MiB.`);
     const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       const opened = fstatSync(fd);

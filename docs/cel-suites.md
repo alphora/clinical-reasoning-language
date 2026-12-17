@@ -37,6 +37,38 @@ replace it through MV result production or retry. Older CRL versions
 through 6.4.60 ignore the lists and can treat MV as empty. Upgrade the
 tools before converting a policy.
 
+### Edit the review list
+
+After installing the complete verified results, use the CRL SDK to edit
+`src/cel/mv/selected.json`. Read the working list when the reviewer opens it.
+Pass that original order and the desired new order in one call.
+
+```ts
+const opened = resolveCelSuite(policyRoot);
+if (!opened.ok || !opened.suite.caseLists) throw Error("Open a policy with case lists.");
+const expectedCaseIds = opened.suite.caseLists.selected;
+const result = editSelectedCases(policyRoot, {
+  expectedCaseIds,
+  caseIds: [...new Set([...expectedCaseIds, caseToAdd])],
+});
+if (!result.ok) throw Error(result.reason);
+```
+
+To remove a case, filter it out of the desired list. To reorder cases, pass
+their IDs in the new order. The list must retain at least one case. Every
+case must have a verified saved questionnaire. The API checks the existing
+inventory and both lists before saving. It preserves unchanged bytes on a
+no-op. It never generates results, changes the baseline or deletes history.
+Pipeline still checks coverage before delivery.
+
+If the result code is `conflict`, reload and reconcile the reviewer’s choices.
+For `busy`, wait for the other edit to finish. The API serializes cooperating
+edits with `src/cel/mv/.selected.lock` and replaces the list atomically.
+An outside writer can still race the final comparison. Finish editing before
+reprocessing, copying or packaging the policy. A crash or `lockWarning` may
+leave a lock. Check for an active editor before clearing an abandoned lock.
+An `ok` result with a warning means the edit succeeded.
+
 ### Upgrade a legacy policy
 
 Finish saving reviews and close the policy. Run
