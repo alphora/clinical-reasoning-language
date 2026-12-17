@@ -19,7 +19,7 @@ import { questionReviewPresentation, questionReviewOwners, nativeReviewRoutes, r
 import { traversalRouteNeighbors, type BranchIdentity } from "./branchNavigation";
 import { allRouteVerdictsApproved, summarizeBranchVerdict } from "./branchVerdict";
 import {installQuestionNodeFocus} from './questionNodeFocus';
-import {rowQuestionnaireDefaults} from './rowQuestionnaireDefaults';
+import {rowQuestionnaireDefaults,SavedRowDefaults} from './rowQuestionnaireDefaults';
 
 
 import {installFlowLogicHighlight} from "./flowLogicHighlight";
@@ -247,7 +247,7 @@ import {
 import type { CancelToken, ElicitationCancelReason, ElicitationOutcome } from "./agentDrivableUi";
 import { PaneRevealCoordinator, type SemanticTarget } from "./paneRevealCoordinator";
 import { discoverProvenance, findPolicySrc, PANEL_VALIDATION_MODE, policyIdFromSrc } from "./provenanceFindings";
-import { resolveLaunchTarget } from "./policyLaunchTarget";
+import { resolveLaunchTarget, refreshReviewTarget } from "./policyLaunchTarget";
 import { replaceIssueTypeLine } from "./flagIssueText";
 import { caseDisplayName } from "./caseDisplayName";
 import { buildViewerModel, type ViewerModel } from "./provenanceViewer";
@@ -734,6 +734,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   //  - `fcGaps`: the CURRENT peek's ungroundable criteria (the "Open CRL source at criterion" fallback list), rendered
   //    as a banner in the tree pane; `fcGapDisabledMsg` is the collision/disabled status the tree banner shows instead.
   let scenarioByCaseId: Map<string, ScenarioViewModel> = new Map();
+  // REFACTOR:grounded: only the selection contributes to totals, while inactive cases retain their reviews.
+  let reviewLists: import("@smile-digital-health/crl").CaseLists | undefined;
+  let inactiveReviewIds: ReadonlySet<string> | undefined;
+  const savedDefaults=new SavedRowDefaults();
   let duplicateScenarioNames: ReadonlySet<string> = new Set();
   let runtimeRefIndex: Map<string, string> = new Map();
   let fcGaps: { label: string; source: LsLocation }[] = [];
@@ -1325,7 +1329,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     // openFlags. `flagStateError` (an unparseable `.crl`) forces the gate open (mvComplete must never silently pass).
     let progress = "";
     if (mode === "medical-validation") {
-      const p = reviewProgress(reviewByCaseId, [...scenarioByCaseId.keys()], scenarios?.scenarios.length ?? 0);
+      const p = reviewProgress(reviewByCaseId, [...scenarioByCaseId.keys()], scenarios?.scenarios.length ?? 0, inactiveReviewIds);
       const resolvedCount = flagsList.filter((f) => !isOpen(f)).length;
       const fc: FlagChrome = { open: flagsList.length - resolvedCount, resolved: resolvedCount, error: flagStateError };
       // #224 ii.3 Slice 2b — the THIRD gate half: model-level criterion verdicts. `criterionProgress` tallies the LIVE
@@ -2770,8 +2774,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     syncQuestionnaireDefaults();
     const captured=questionnaireDefaultContext(),revision=questionnaireDefaultRevision;
     if(cel!==currentCel||!captured.scenario||captured.reason)throw new Error(captured.reason??'Select a covered row.');
-    const initial=rowQuestionnaireDefaults(cel,captured.scenario,questionnaireDefaultClock);initial.label=caseDisplayName(captured.scenario.case.name);
-    return {initial,current:()=>{const now=questionnaireDefaultContext();return !cockpitDisposed&&currentCel===cel&&questionnaireDefaultRevision===revision&&!now.reason&&now.identity===captured.identity;}};
+    const snapshot=reviewLists?savedDefaults.load(cel,captured.scenario,reviewLists):undefined;
+    const initial=snapshot?.initial??rowQuestionnaireDefaults(cel,captured.scenario,questionnaireDefaultClock);
+    initial.label=caseDisplayName(captured.scenario.case.name);
+    return {initial,saved:snapshot?.saved,current:()=>{const now=questionnaireDefaultContext();return !cockpitDisposed&&currentCel===cel&&questionnaireDefaultRevision===revision&&!now.reason&&now.identity===captured.identity&&(!snapshot||snapshot.current());}};
   }
   function focusBranchSession(session: BranchSession, fromPanel=focusedBranchSession?.questionMode==='panel'): void {
     if(!branchSessionCurrent(session)||!session.mounted)return;
@@ -4141,19 +4147,34 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const uncertaintyDisclosure = preservePin ? { structure: JSON.stringify(crlStructure), expanded: expandedUncertaintyGuards, collapsed: collapsedUncertaintyGuards } : undefined;
     const preserved=preservePin?pinnedCards:undefined;
     if(preservePin)for(const v of views.values())v.preserveNextTreeViewport=true;
-    const d = discoverProvenance(currentCel);
+    savedDefaults.invalidate();
     try {
+      const owner = refreshReviewTarget(currentCel);
+      if (owner !== currentCel) {
+        currentCel = owner;
+        interactiveQuestionnaire.policyChanged(owner);
+        setupWatcher();
+      }
       const selected = resolveCelSuite(currentCel);
       if (!selected.ok) { resetToEmpty(selected.diagnostics.map(d => d.message).join("\n")); return; }
+      const previousSelection=reviewLists;
+      reviewLists=selected.suite.caseLists;
+      const activeIds=new Set(reviewLists?.selected);
+      inactiveReviewIds=reviewLists?new Set(reviewLists.inventory.filter(id=>!activeIds.has(id))):undefined;
+      if (JSON.stringify(previousSelection)!==JSON.stringify(reviewLists)) ++mvRevision;
       questionnaireDefaultClock=new Date();
       const cm = buildSuiteExecutionModel(selected.suite);
       if (!cm) { resetToEmpty("0 MV cases — nothing to review"); return; }
+      const prior=focusedCaseId(state);
+      const sourceCase=(prior && cm.scenarios.scenarios.find(sc=>sc.case.caseId===prior)) || cm.scenarios.scenarios[0];
+      const sourceCel=reviewLists && sourceCase?.case.sourceFile ? join(selected.suite.projectRoot,sourceCase.case.sourceFile) : currentCel;
+      const d = discoverProvenance(sourceCel);
       const graph = selected.suite.files[0].graph;
       wordingSources = graphWordingSources(graph);
       correspondence = undefined;
       model = undefined;
       if (d.found) {
-        try { correspondence = buildCockpitModel(d.artifactPath, currentCel, d.anchorPath, PANEL_VALIDATION_MODE).correspondence; model = buildViewerModel(correspondence); }
+        try { correspondence = buildCockpitModel(d.artifactPath, sourceCel, d.anchorPath, PANEL_VALIDATION_MODE).correspondence; model = buildViewerModel(correspondence); }
         catch (error) { console.warn("[crl.mv] Source correspondence unavailable", error); }
       }
       pinnedCards = undefined;
@@ -4283,6 +4304,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
 
   /** On a discovery/build failure, drop stale provenance so the panes never stay interactive with wrong data. */
   function resetToEmpty(message: string): void {
+    reviewLists=undefined;inactiveReviewIds=undefined;savedDefaults.invalidate();++questionnaireDefaultRevision;
     nautilusLogSnapshot = undefined;
     closeDecisionTable();
     clearTreeFocus();
@@ -4383,11 +4405,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       };
       flagSummaryWatcher.onDidCreate(onSummary); flagSummaryWatcher.onDidChange(onSummary); flagSummaryWatcher.onDidDelete(onSummary);
     }
-    const pat = src ? new vscode.RelativePattern(dirname(src), "{**/package.json,**/*.crl,src/provenance/*.provenance.json,src/anchor-source/*.txt,src/cel/**/*.cel,src/cql/**/*,src/fhir/**/*,src/medical-validation/*.json,tests/results/**/*}") : undefined;
+    const pat = src ? new vscode.RelativePattern(dirname(src), "{**/package.json,**/*.crl,src/provenance/*.provenance.json,src/anchor-source/*.txt,src/cel/**/*.cel,src/cel/mv/*.json,src/cql/**/*,src/fhir/**/*,src/medical-validation/*.json,tests/results/**/*}") : undefined;
     if (pat) {
       watcher = vscode.workspace.createFileSystemWatcher(pat);
       const onFs = (uri:vscode.Uri) => {
         if(relative(dirname(src!),uri.fsPath).split(/[\\/]/).includes('node_modules'))return;
+        savedDefaults.invalidate();
+        ++questionnaireDefaultRevision;
+        if (/[\\/]src[\\/]cel[\\/]/i.test(uri.fsPath)) ++mvRevision;
         if(/\.crl$|[\\/]package\.json$|[\\/]src[\\/](cql|fhir)[\\/]/i.test(uri.fsPath)){markDefinitionsUnverified();renderTreeChrome();}
         if(mvEditBusy){mvDeferredRebuild=true;return;}
         try { if(mvSidecarPath)reloadPublishedReviewSidecar(); }
@@ -4455,11 +4480,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const target = resolveLaunchTarget(ed.document.uri);
       if (target.kind === "cel") return target.celPath; // only a valid MV suite can take the fast path
     }
-    // FIX 7 (false-negative boundary): the 500 cap is applied by findFiles BEFORE the policy filter, so in a workspace
-    // with >500 .cel files the cap could fill with non-policy files and miss policy-shaped ones. The content project is
-    // well under 500; no fix now — just the honest note. (findPolicySrc also does sync existsSync ancestor walks per
-    // candidate; fine at 500, a UI-thread concern only if the cap rises.)
-    const uris = await vscode.workspace.findFiles("**/src/cel/mv/**/*.cel", "**/node_modules/**", 500);
+    // REFACTOR:grounded: each list policy has two matches. A file cap before deduplication hides policies.
+    const uris = await vscode.workspace.findFiles("**/src/cel/mv/{**/*.cel,selected.json,default.json}", "**/node_modules/**");
     // Superseded WHILE scanning (a targeted launch landed during the await) — return before putting a picker on screen.
     // Without this the epoch guard would discard the answer, but only after showing a dialog nobody asked for (#244).
     if (epoch !== showEpoch) return undefined;
@@ -4473,7 +4495,11 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const rel = vscode.workspace.asRelativePath(p, false);
       return { label: basename(dirname(findPolicySrc(p)!)), description: rel, value: p };
     });
-    return pickCel(items, "Pick a policy for Medical Validation");
+    const chosen = await pickCel(items, "Pick a policy for Medical Validation");
+    if (!chosen || epoch !== showEpoch) return undefined;
+    const target = resolveLaunchTarget(chosen);
+    if (target.kind === "error") void vscode.window.showErrorMessage(target.detail);
+    return target.kind === "cel" ? target.celPath : undefined;
   }
 
   /** The ONE cancellable QuickPick used by both pick paths. `showQuickPick` cannot be dismissed programmatically, so a
@@ -4722,6 +4748,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       criteria,
       criterionVerdicts,
       liveCaseIds: [...scenarioByCaseId.keys()],
+      inactiveIds: inactiveReviewIds,
       reviewByCaseId,
       caseLabel: (caseId) => labelInPrimary(caseId, "cel").label, // an orphan's caseId isn't in celNav → falls back to the raw id
     });
@@ -4815,6 +4842,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       reviewByCaseId,
       liveCriteria: buildLiveCriterionIdentities(), // the GATE set, matching the enumeration + mvComplete
       liveCaseIds: new Set(scenarioByCaseId.keys()), // the reviewable frozen set
+      inactiveIds: inactiveReviewIds,
     });
     if (result.changed === 0) {
       clearReviewGridState();
@@ -6500,7 +6528,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     // ONCE (used for BOTH the mvComplete gate and the exposed field, so a same-policy reload mid-fetch can't tear them — Claude nit).
     const flagStateErrorSnapshot = flagStateError;
     const resolvedCount = flagsList.filter((f) => !isOpen(f)).length;
-    const progress = reviewProgress(reviewByCaseId, [...scenarioByCaseId.keys()], scenarios?.scenarios.length ?? 0);
+    const progress = reviewProgress(reviewByCaseId, [...scenarioByCaseId.keys()], scenarios?.scenarios.length ?? 0, inactiveReviewIds);
     const fc = { open: flagsList.length - resolvedCount, resolved: resolvedCount, error: flagStateErrorSnapshot };
     const cases: ReviewContextCase[] = [...scenarioByCaseId].map(([caseId, sv]) => ({
       label: labelInPrimary(caseId, "cel").label,

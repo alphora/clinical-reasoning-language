@@ -956,6 +956,22 @@ check("coerceCriterionVerdicts (via load): drops entries with a bad state or a m
 const gc = (lib, name, bodyHash, elided = false) => ({ key: criterionVerdictKey(lib, name), lib, name, bodyHash, elided });
 const cv = (state, bodyHash) => ({ state, bodyHash });
 
+// REFACTOR:grounded: removing a row does not retire its frozen case or review.
+check("inactive regression reviews cannot be cleared as orphans, including stale grid submissions", () => {
+  const reviewByCaseId={a:"pending",b:"pass",retired:"fail"};
+  const inventory=new Set(["a"]);
+  const base={criteria:[],criterionVerdicts:{},caseLabel:id=>id,reviewByCaseId,inactiveIds:inventory};
+  const before=unsettledReviewItems({...base,liveCaseIds:["a","b"]});
+  const now=unsettledReviewItems({...base,liveCaseIds:["b"]});
+  assert.deepEqual(now.map(item=>item.id),["retired"]);
+  assert.equal(reviewProgress(reviewByCaseId,["b"],1,inventory).stale,1);
+  const result=applyGridAssignments(["a","retired"].map(id=>({kind:"case",id,state:"unreviewed"})),before,
+    {...base,liveCaseIds:new Set(["b"]),liveCriteria:new Map()});
+  assert.deepEqual(result.reviewByCaseId,{a:"pending",b:"pass"});
+  assert.equal(result.skipped[0].reason,"not-live");
+  const restored=reviewProgress(result.reviewByCaseId,["a","b"],2,inventory);
+  assert.equal(restored.stale,0);assert.equal(restored.pending,1);assert.equal(restored.passed,1);
+});
 check("unsettledReviewItems: excludes settled pass/fail; includes unreviewed/pending/stale criteria + cases + orphans, in order", () => {
   const criteria = [
     gc("L", "Unrev", "h"), // no stored verdict → unreviewed

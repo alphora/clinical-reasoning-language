@@ -17,13 +17,14 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
   constructor(definitions){this.definitions=definitions;sessions.push(this);}
   reset(state){this.initial=state;this.selected=state.id;this.result=undefined;}
   resetWithDefaults(state,profiles){this.reset(state);this.profiles=profiles;}
+  adoptSavedForm(questionnaire,response){return this.result={questionnaire,response,activities:[]};}
   cancel(){this.cancelled=true;}
   cancelAndWait(){this.cancel();return cleanup;}
   async evaluate(){this.evaluated=true;if(deferEvaluation)await new Promise(resolve=>finishEvaluation=resolve);if(failEvaluation)throw Error('Native failure');return this.result={questionnaire:{resourceType:'Questionnaire',id:String(this.definitions.revision),item:[{linkId:'one',type:'boolean'}]},activities:['Met'],nativeData:{private:'data'},nativeResult:{private:'result'}};}
  }
  const c=vm.createContext({join,randomUUID,InteractiveSession:Session,
   nativeInteractiveRunner:()=>({cleanupSafe:()=>cleanupSafe}),require:()=>{if(failAdapter)throw Error('Adapter unavailable');return {applySession:()=>{}};},
-  prepareInteractivePolicy:()=>{if(failPrepare)throw Error('Invalid current definitions');return {definitions:{revision},definitionOrigins:[{kind:'CaseFeature',canonical:'urn:answer'}],planId:'plan',initialStates,warnings:[]};},
+  prepareInteractivePolicy:()=>{if(failPrepare)throw Error('Invalid current definitions');return {definitions:{revision},definitionOrigins:[{kind:'CaseFeature',canonical:'urn:answer'}],planId:'plan',executionDefinitionClosureSha256:'digest',initialStates,warnings:[]};},
   interactiveQuestionnaireDependencies:()=>({}),interactiveQuestionnaireHtml:()=>'<main>Actual HTML tested separately</main>',nextQuestionnaireColumn:()=>2,
   vscode:{window:{createWebviewPanel:makePanel,setStatusBarMessage:m=>status.push(m)},Uri:{joinPath:()=>({})}}});
  vm.runInContext(transformSync(body,{loader:'ts',target:'es2022'}).code,c);
@@ -34,6 +35,45 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
 }
 
 const defaultState={id:'row-default:case',label:'Selected row',subject:'Patient/p',bundle:{resourceType:'Bundle'}};
+for (const mode of ['valid','changed','wrong digest']) test('saved Default checks identity after cleanup and makes no clinical call: '+mode, async()=>{
+ const saved={planId:'plan',matches:()=>true,executionSha256:mode==='wrong digest'?'different':'digest',
+  q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:case'}};
+ let current=true;
+ const f=fixture(undefined,{defaults:{describe:()=>({label:'Case'}),load:()=>({initial:defaultState,saved,current:()=>current})}});
+ f.api.open('owner.cel');await f.receive({type:'ready'});
+ const work=f.receive({type:'default',token:f.token()});
+ await new Promise(resolve=>setImmediate(resolve));if(mode==='changed')current=false;
+ f.finishCleanup();await work;
+ const last=f.messages.at(-1);assert.equal(f.sessions.some(s=>s.evaluated),false);
+ if (mode==='valid') {assert.equal(last.savedForm,true);assert.equal(last.response,saved.qr);assert.equal(last.activities.length,0);}
+ else {assert.equal(last.type,'error');assert.equal(f.messages.some(m=>m.type==='result'),false);}
+});
+for(const change of ['before','during','after']) test('checks saved case identity '+change+' Continue independently of tree focus',async()=>{
+ let valid=true,focused=true,verdicts=0;
+ const saved={planId:'plan',executionSha256:'digest',matches:()=>valid,
+  q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:case'}};
+ const f=fixture({describe:()=>({questions:[],outcomes:[]}),verdict:()=>verdicts++},
+   {defaults:{describe:()=>({label:'Case'}),load:()=>({initial:defaultState,saved,current:()=>focused&&valid})}});
+ f.api.open('owner.cel');await f.receive({type:'ready'});f.finishCleanup();
+ await f.receive({type:'default',token:f.token()});
+ focused=false;
+ valid=change!=='before';
+ f.deferEvaluation(change==='during');
+ const work=f.receive({type:'continue',token:f.token(),questionnaire:saved.q,response:saved.qr});
+ if(change==='during'){await new Promise(resolve=>setImmediate(resolve));valid=false;f.finishEvaluation();}
+ await work;
+ const last=f.messages.at(-1);
+ assert.equal(f.sessions.some(s=>s.evaluated),change!=='before');
+ if(change==='after'){
+   assert.equal(last.type,'result');
+   valid=false;
+   await f.receive({type:'outcomeVerdict',token:f.token(),evaluationId:last.evaluationId,index:0});
+   assert.equal(verdicts,0);
+ }else{
+   assert.match(last.message,/Could not verify the saved case/);
+   assert.equal(f.messages.filter(m=>m.type==='result').length,1);
+ }
+});
 test('Default works with no request folders; definition restart requires a fresh explicit Default',async()=>{
  const f=fixture(undefined,{defaults:{describe:()=>({label:'Row'}),load:()=>({initial:defaultState,current:()=>true})}},[]);
  f.api.open('policy.cel');await f.receive({type:'ready'});assert.equal(f.messages.at(-1).states.length,0);f.finishCleanup();

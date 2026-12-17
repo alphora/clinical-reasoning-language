@@ -23,6 +23,29 @@ const check = (label, fn) =>
     }
   });
 
+// REFACTOR:grounded: a list opens the first selected example, regardless of inventory order.
+check("resolves list paths, the policy folder and the MV folder to the first selected ID",root=>{
+  const {src,artifact,celPaths}=makePolicy(root,"example",["cel/regression/a.cel","cel/regression/b.cel"]);
+  for(const [i,id] of ["aa","bb"].entries())writeFileSync(celPaths[i],readFileSync(celPaths[i],"utf8")+
+    'fact "Subject": - name is "Test". - defined by "Patient".\ncase "Example": - id is "'+id+'". - subject is "Subject".\n');
+  const mv=join(src,"cel/mv");mkdirSync(mv);
+  const lists=["default","selected"].map(name=>join(mv,name+".json"));
+  for (const file of lists) writeFileSync(file,JSON.stringify({schemaVersion:1,caseIds:["bb","aa"]}));
+  for (const target of [artifact,mv,...lists]) assert.deepEqual(resolveLaunchTarget(target),{kind:"cel",celPath:celPaths[1]});
+  rmSync(celPaths[1]);
+  assert.equal(mod.refreshReviewTarget(celPaths[1]),celPaths[1]); // invalid intermediate lists
+  for (const file of lists) writeFileSync(file,JSON.stringify({schemaVersion:1,caseIds:["aa"]}));
+  assert.equal(mod.refreshReviewTarget(celPaths[1]),celPaths[0]);
+  assert.equal(resolveLaunchTarget(celPaths[1]).kind,"error");
+  writeFileSync(lists[1],"{");assert.equal(resolveLaunchTarget(lists[1]).kind,"error");
+});
+check("missing files never retarget a legacy policy",root=>{
+  const {src}=makePolicy(root);
+  for(const role of ["mv","regression"]){
+    const missing=join(src,"cel",role,"missing.cel");
+    assert.equal(mod.refreshReviewTarget(missing),missing);
+  }
+});
 /** Build a policy artifact. `cels` are paths RELATIVE to `src/`. Returns the useful anchors. */
 function makePolicy(root, policyName = "rx501-105-medical-policy", cels = ["cel/mv/p.cel"]) {
   const artifact = join(root, "artifacts", policyName);
@@ -276,7 +299,9 @@ test("#244: the pick UI is cancellable — showQuickPick cannot be dismissed pro
   assert.ok(!/vscode\.window\.showQuickPick/.test(pickCelFn), "the helper must not use showQuickPick");
   assert.match(RUN_SHOW, /pickCel\(items,/, "the ambiguity branch must use the cancellable helper");
   const forPanel = COCKPIT_SRC.slice(COCKPIT_SRC.indexOf("async function pickCelForPanel("), COCKPIT_SRC.indexOf("function pickCel("));
-  assert.match(forPanel, /return pickCel\(items,/, "the workspace picker must use the cancellable helper too");
+  // REFACTOR:grounded: picking a JSON list has a second step. A newer launch cancels both.
+  assert.match(forPanel, /await pickCel\(items,[\s\S]*?epoch\s*!==\s*showEpoch[\s\S]*?resolveLaunchTarget\(chosen\)/,
+    "the workspace picker must await the cancellable helper and recheck the epoch before resolving the list");
   assert.ok(!/vscode\.window\.showQuickPick/.test(forPanel), "the workspace picker must not use showQuickPick");
   // Resolve-exactly-once: onDidHide also fires after an accept.
   assert.match(COCKPIT_SRC, /if \(done\) return;/, "the pick promise must settle exactly once");

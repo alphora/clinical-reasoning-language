@@ -184,12 +184,13 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     } else if (m.token === token && m.type === "result") {
       if(m.states){select.replaceChildren();for(const state of m.states){const option=doc.createElement('option');option.value=state.id;option.textContent=state.label;select.append(option);}select.value=m.selectedId;select.hidden=m.states.length<2;doc.getElementById('codeset-label').hidden=m.states.length<2;}
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
-      review=m.review;evaluationId=m.evaluationId;outcomeValid=true;showOutcomes(m.activities);
+      review=m.review;evaluationId=m.evaluationId;outcomeValid=!m.savedForm;showOutcomes(m.activities);
       results.hidden = m.activities.length === 0;
       status.textContent = m.activities.length
         ? q ? "Evaluation complete. You can change answers and re-evaluate." : "Evaluation complete. Select Reset to start again."
         : q ? "Answer the questions, then Continue." : "The engine returned no questionnaire or activities.";
-      if(m.defaulted){showAssessment('Loaded row: '+(m.defaultLabel??'Selected row'));status.textContent='Selected row defaults loaded. '+status.textContent;}
+      if(m.savedForm){showAssessment('Saved case: '+m.defaultLabel);status.textContent='Review the saved answers, then select Continue for a determination.';}
+      else if(m.defaulted){showAssessment('Loaded row: '+(m.defaultLabel??'Selected row'));status.textContent='Selected row defaults loaded. '+status.textContent;}
       evaluationWarnings = m.warnings ?? []; showWarnings();
       blocked = !!m.unsupported?.length;
       if (blocked) status.textContent = "This form cannot be submitted because the renderer does not support: " + m.unsupported.join("; ");

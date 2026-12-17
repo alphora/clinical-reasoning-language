@@ -15,8 +15,8 @@ import { resolveCelSuite } from "@smile-digital-health/crl";
 //
 // vscode-free on purpose (a structural Uri shape, not the class) so the whole policy is unit-testable; the cockpit keeps
 // only the `showErrorMessage` / QuickPick presentation.
-import { findPolicySrcNear, isFile } from "./provenanceFindings";
-import { isAbsolute, join, resolve } from "node:path";
+import { findPolicySrc, findPolicySrcNear, isFile } from "./provenanceFindings";
+import { isAbsolute, join, resolve, relative, sep } from "node:path";
 import { existsSync } from "node:fs";
 
 /** The structural shape we accept for a `vscode.Uri` — matching the class by duck-type keeps this module vscode-free. */
@@ -83,7 +83,22 @@ export function resolveLaunchTarget(arg: unknown): LaunchTarget {
   const policySrc = findPolicySrcNear(path);
   if (!policySrc) return { kind: "error", detail: `No policy src/ found near ${path}.` };
   if (path.toLowerCase().endsWith(".cel") && !isFile(path)) return { kind: "error", detail: `No such .cel file: ${path}` };
-  const selected = resolveCelSuite(existsSync(path) ? path : policySrc);
+  // REFACTOR:grounded: the lists identify the policy. Their contents select physical case files.
+  const list = /^cel\/mv\/(default|selected)\.json$/.test(relative(policySrc,path).split(sep).join("/"));
+  if (list && !isFile(path)) return { kind: "error", detail: "Missing case list: " + path };
+  const selected = resolveCelSuite(!list && existsSync(path) ? path : policySrc);
   if (!selected.ok) return { kind: "error", detail: selected.diagnostics.map(d => d.message).join("; ") };
-  return { kind: "cel", celPath: selected.suite.files[0]?.path ?? join(policySrc, "cel/mv") };
+  const firstId = selected.suite.caseLists?.selected[0];
+  const first = firstId ? selected.suite.files.find(f=>f.graph.cel?.statements.some(s=>s.type==="CELCase"&&s.caseId===firstId)) : selected.suite.files[0];
+  return { kind: "cel", celPath: first?.path ?? join(policySrc, "cel/mv") };
+}
+
+/** During reprocessing an open list policy can lose the file that originally launched it.
+ * Never reinterpret a missing explicit launch argument or a legacy MV file this way. */
+export function refreshReviewTarget(cel: string): string {
+  if (isFile(cel)) return cel;
+  const src = findPolicySrc(cel);
+  if (!src || !relative(src,cel).split(sep).join("/").startsWith("cel/regression/")) return cel;
+  const replacement = resolveLaunchTarget(join(src,"cel/mv/selected.json"));
+  return replacement.kind === "cel" ? replacement.celPath : cel;
 }

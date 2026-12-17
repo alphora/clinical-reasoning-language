@@ -143,6 +143,8 @@ async function build() {
     await esbuild.build({
       entryPoints: [path.resolve(__dirname, `src/${name}.ts`)],
       outfile: path.resolve(__dirname, `dist/${name}.js`),
+      // Match the extension build. The launch resolver reads case lists through jsonc-parser.
+      alias: { "jsonc-parser": require.resolve("jsonc-parser/lib/esm/main.js") },
       bundle: true,
       platform: "node",
       format: "cjs",

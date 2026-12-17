@@ -7,6 +7,7 @@ import { interactiveQuestionnaireHtml } from "./interactiveQuestionnaireHtml";
 import { nextQuestionnaireColumn } from "./branchQuestionnairePanel";
 import { interactiveQuestionnaireDependencies } from "./interactiveQuestionnaireDependencies";
 import type { InteractiveResult } from './interactiveQuestionnaire';
+import type {SavedDefault} from './rowQuestionnaireDefaults';
 import type { InteractiveQuestionControl } from './lformsReviewControls';
 
 export interface QuestionReviewContext {
@@ -27,11 +28,12 @@ export interface InteractiveReviewHooks {
   verdict(context: InteractiveReviewContext, index: number): void | Promise<void>;
   invalidated?(): void;
 }
-// REFACTOR:grounded: Default explicitly evaluates the currently selected row, without automatic form replacement.
+// REFACTOR:grounded: a saved example has no fresh engine determination until the reviewer submits it.
+interface LoadedDefault {initial:NonNullable<InteractiveSession['initial']>;saved?:SavedDefault;current():boolean}
 export interface InteractivePanelOptions {
   defaults?: {
     describe(cel:string): {label?:string;reason?:string};
-    load(cel:string): {initial:NonNullable<InteractiveSession['initial']>;current():boolean} | Promise<{initial:NonNullable<InteractiveSession['initial']>;current():boolean}>;
+    load(cel:string): LoadedDefault | Promise<LoadedDefault>;
   };
   column?(): vscode.ViewColumn;
 }
@@ -67,6 +69,13 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
       const generation = ++token;
       let states: ReturnType<typeof prepareInteractivePolicy>["initialStates"] = [];
       let selected: typeof states[number] | undefined, busy = false, stale = false, restartActive=false;
+      // Tree focus does not select an initial state. The panel's own state selector
+      // resets the session. A reset of the saved state still uses its original facts.
+      let savedOrigin: {id:string; matches:()=>boolean} | undefined;
+      const originCurrent=()=>!savedOrigin || selected?.id!==savedOrigin.id || savedOrigin.matches();
+      const checkOrigin=()=>{
+        if(!originCurrent())throw Error('Could not verify the saved case. Your edits are still visible. Retry after checking the case. Default replaces your edits with the current case.');
+      };
       let preparedPolicy: ReturnType<typeof prepareInteractivePolicy> | undefined;
       let reviewContext: InteractiveReviewContext | undefined, evaluationId = '', outcomeValid = false;
       const invalidate = (notifyEditor=true) => { outcomeValid = false; if(notifyEditor)reviewHooks?.invalidated?.(); };
@@ -80,6 +89,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         try {
           const prepared = prepareInteractivePolicy(cel, publication(cel),true);
           preparedPolicy = prepared;
+          savedOrigin=undefined;
           states = prepared.initialStates;
           selected = states[0];
           // Keep the prebuilt standalone adapter's asset paths; do not bundle another native runtime.
@@ -101,7 +111,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
             if(!getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
             if(current!==panel || owner!==cel || token!==restartToken)return;
             states=prepared.initialStates;selected=states.find(s=>s.id===selectedId)??states[0];
-            preparedPolicy=prepared;reviewContext=undefined;invalidate();
+            preparedPolicy=prepared;savedOrigin=undefined;reviewContext=undefined;invalidate();
             session=newSession(prepared);if(selected)session.reset(selected);
             stale=false;++token;
             post({type:'initial',states:states.map(({id,label})=>({id,label})),selectedId:selected?.id,subject:selected?.subject,warnings:[...prepared.warnings,...(prepared.initialStateError?[prepared.initialStateError]:[])],initialStateError:prepared.initialStateError,defaults:defaultsState(),dependencies:interactiveQuestionnaireDependencies(prepared.definitions,prepared.planId)});
@@ -115,6 +125,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           const captured=reviewContext;
           if(!captured || !reviewHooks || message.evaluationId!==evaluationId || !captured.current())return;
           try{
+            if(message.type!=='questionReviewAction' || message.action!=='focus')checkOrigin();
             if(message.type==='questionReviewAction' && ['focus','edit','flag'].includes(message.action) && typeof message.linkId==='string')
               await reviewHooks.question(captured,message.action,message.linkId);
             else if(message.type==='outcomeVerdict' && captured.outcomeCurrent() && Number.isInteger(message.index) && message.index>=0 && message.index<captured.result.activities.length)
@@ -143,17 +154,22 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           try{
             const loaded=await options.defaults.load(cel);
             if(current!==panel||token!==mine||candidate!==active)return;
+            if (loaded.saved && (loaded.saved.planId!==preparedPolicy.planId ||
+                !preparedPolicy.executionDefinitionClosureSha256 || loaded.saved.executionSha256!==preparedPolicy.executionDefinitionClosureSha256)) {
+              throw Error('The saved questionnaire uses different policy definitions. Reopen the current policy.');
+            }
             active.resetWithDefaults(loaded.initial,new Set(preparedPolicy.definitionOrigins.filter(o=>o.kind==='CaseFeature').map(o=>o.canonical.split('|')[0])));
             await Promise.all([cleanup,previous.cancelAndWait()]);
             if(current!==panel||token!==mine||candidate!==active)return;
             if(!getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
             if(!loaded.current())throw new Error('The selected row changed. Select Default again to load that row.');
-            const result=await active.evaluate();
+            const result=loaded.saved ? active.adoptSavedForm(loaded.saved.q,loaded.saved.qr) : await active.evaluate();
             if(current!==panel||token!==mine||candidate!==active||!result)return;
             if(!loaded.current())throw new Error('The selected row changed. The previous form was retained.');
             invalidate();session=active;candidate=undefined;selected={...active.initial!,label:`Empty assessment — ${loaded.initial.label}`};
             states=[...states.filter(s=>!s.id.startsWith('row-default:')),selected];
-            publish(result,active,mine,{states:states.map(({id,label})=>({id,label})),selectedId:selected.id,defaulted:true,defaultLabel:loaded.initial.label});
+            savedOrigin=loaded.saved ? {id:selected.id,matches:loaded.saved.matches} : undefined;
+            publish(result,active,mine,{states:states.map(({id,label})=>({id,label})),selectedId:selected.id,defaulted:true,defaultLabel:loaded.initial.label},!!loaded.saved);
           }catch(error){if(current===panel&&mine===token)post({type:'error',message:String(error)});}
           finally{if(candidate===active)candidate=undefined;if(current===panel&&mine===token)busy=false;}
           return;
@@ -171,23 +187,26 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           await cleanup;
           if(current!==panel||mine!==token)return;
           if(!getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
+          checkOrigin();
           const result = await active.evaluate(message.type === "continue" ? message.response : undefined,
             message.type === "continue" ? message.questionnaire : undefined);
           if (current !== panel || mine !== token || !result) return;
+          checkOrigin();
           publish(result,active,mine);
         } catch (e) { if (current === panel && mine === token) post({ type: "error", message: String(e) }); }
         finally { if (current === panel && mine === token) busy = false; }
       });
-      function publish(result:InteractiveResult,active:InteractiveSession,mine:number,extra={}){
+      function publish(result:InteractiveResult,active:InteractiveSession,mine:number,extra={},savedForm=false){
         if(current!==panel||mine!==token)return;
         const {nativeData:_data,nativeResult:_native,...display}=result;
-        const currentEvaluation=evaluationId=randomUUID();outcomeValid=true;
+        const currentEvaluation=evaluationId=randomUUID();outcomeValid=!savedForm;
         // Operation tokens reject late work; result ownership preserves controls after Default rollback/cancel.
+        // Passive overlay refresh uses only ownership. Check disk on actions and again at verdict commit.
         const isCurrent=()=>current===panel&&owner===cel&&session===active&&active.result===result&&!stale&&!busy&&evaluationId===currentEvaluation;
-        reviewContext={cel,prepared:preparedPolicy!,result,current:isCurrent,outcomeCurrent:()=>isCurrent()&&outcomeValid};
+        reviewContext={cel,prepared:preparedPolicy!,result,current:isCurrent,outcomeCurrent:()=>isCurrent()&&outcomeValid&&originCurrent()};
         let review:InteractiveReviewPresentation|undefined;
         try{review=reviewHooks?.describe(reviewContext);}catch(error){post({type:'reviewError',message:String(error)});}
-        post({type:'result',...display,...extra,evaluationId,review,subject:selected!.subject,unsupported:inspectQuestionnaire(result.questionnaire)});
+        post({type:'result',...display,...extra,...(savedForm?{savedForm:true}:{}),evaluationId,review,subject:selected!.subject,unsupported:inspectQuestionnaire(result.questionnaire)});
       }
       panel.onDidDispose(() => { listener.dispose(); if (current === panel) { invalidate();refreshReview=undefined;refreshDefaults=undefined;void drain();session = undefined; current = undefined; owner = undefined; markStale=undefined;++token;onOpenChanged(); } });
       const root = vscode.Uri.joinPath(context.extensionUri, "media", "lforms");

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { retainInteractiveQuestionnaire } from "./interactiveQuestionnaireResponse";
 import { singletonAnswerBindings, prepareSingletonAnswers, adoptSingletonAnswers } from './interactiveQuestionnaireAnswers';
-import { displayDetermination, emitCrlBundle, resolveCelSuite, localCanonicalHandoffs, type LocalCanonicalReviewProjection } from "@smile-digital-health/crl";
+import { displayDetermination, emitCrlBundle, resolveCelSuite, listPublicationOptions, localCanonicalHandoffs, type LocalCanonicalReviewProjection } from "@smile-digital-health/crl";
 import type { DefinitionPublicationOptions } from '@smile-digital-health/crl';
 import type { ApplySessionRequestV1, ApplySessionResult, ApplySessionOptions } from "@smile-digital-health/crl/session";
 
@@ -101,12 +101,14 @@ export function prepareInteractivePolicy(celPath: string, definitionOptions: Def
   let initialStates: InitialState[] = [], initialStateError: string | undefined;
   try { initialStates = discoverInitialStates(selected.suite.projectRoot); }
   catch(error) { if(!tolerateInitialStateError)throw error;initialStateError=error instanceof Error?error.message:String(error); }
-  const emitted = emitCrlBundle(selected.suite.policyPath, { ...definitionOptions, sourceOrigins: true, localReview: true });
+  const options = selected.suite.caseLists ? listPublicationOptions(selected.suite.projectRoot,definitionOptions) : definitionOptions;
+  const emitted = emitCrlBundle(selected.suite.policyPath, { ...options, sourceOrigins: true, localReview: true });
   if (!emitted.success) throw new Error("Cannot prepare policy definitions: " + JSON.stringify(emitted.diagnostics));
   const roots = emitted.bundle.entry.map(e => e.resource).filter((r: Fhir) => r.resourceType === "PlanDefinition" &&
     r.type?.coding?.some((c: any) => c.code === "workflow-definition"));
   if (roots.length !== 1 || !roots[0].id) throw new Error("The policy must emit exactly one workflow-definition PlanDefinition.");
   return { initialStates, initialStateError, definitions: emitted.bundle, definitionOrigins: emitted.definitionOrigins ?? [], planId: roots[0].id, ...(emitted.localReview ? { localReview: emitted.localReview } : {}),
+    executionDefinitionClosureSha256: emitted.executionDefinitionClosureSha256,
     warnings: emitted.diagnostics.filter(d => d.severity === "warning").map(d => {
       const detail = d.detail as { message?: unknown; line?: unknown };
       return typeof detail?.message === "string" ? detail.message + (typeof detail.line === "number" ? ` (line ${detail.line})` : "") : JSON.stringify(d.detail);
@@ -223,6 +225,17 @@ export class InteractiveSession {
       }else base.push(entry);
     }
     this.reset({...initial,bundle:JSON.parse(JSON.stringify({...initial.bundle,entry:base}))});this.answers=answers;
+  }
+  // REFACTOR:grounded: adopt the original pair and initialize the same editing rules as a native response.
+  adoptSavedForm(q:Fhir, qr:Fhir):InteractiveResult {
+    if (!this.initial || q.resourceType!=="Questionnaire" || qr.resourceType!=="QuestionnaireResponse" ||
+        !q.url || qr.questionnaire!==q.url || (qr.subject && qr.subject.reference!==this.initial.subject)) {
+      throw Error("This questionnaire does not match the selected case.");
+    }
+    const slots=singletonAnswerBindings(q);
+    if (this.answers.size && !slots) throw Error("This saved form cannot safely replace individual answers. The previous form was retained.");
+    this.trackSingletons=!!slots;
+    return this.result={questionnaire:q,response:qr,activities:[]};
   }
   async evaluate(response?: Fhir, retainedQuestionnaire?: Fhir): Promise<InteractiveResult | undefined> {
     if (!this.initial) throw new Error("Select an initial state.");

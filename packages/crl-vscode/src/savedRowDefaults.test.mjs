@@ -1,0 +1,103 @@
+// REFACTOR:grounded: an MV case must stay bound to its saved inputs and form while Default opens.
+import {afterEach,beforeEach,expect,it,vi} from "vitest";
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {join,dirname} from "node:path";
+import {tmpdir} from "node:os";
+import {resolveCelSuite,suiteResultsManifestPath,verifyRegressionResults} from "@smile-digital-health/crl";
+import {SavedRowDefaults,rowQuestionnaireDefaults} from "./rowQuestionnaireDefaults";
+
+vi.mock("@smile-digital-health/crl",async original=>({...await original(),verifyRegressionResults:vi.fn()}));
+let root,cel,lists,forms,index;
+const manifest=suiteResultsManifestPath("regression");
+const input={caseId:"alpha",caseName:"Example",sourceFile:"rows.cel",compartmentDir:"a",subjectReference:"Patient/alpha",
+  resources:[{body:{resourceType:"Patient",id:"alpha"}}]};
+const row={case:{name:input.caseName,caseId:input.caseId,sourceFile:input.sourceFile},compartmentDir:input.compartmentDir};
+const pair={q:{resourceType:"Questionnaire",id:"q"},qr:{resourceType:"QuestionnaireResponse",subject:{reference:"Patient/alpha"}}};
+function put(path,value){
+  const file=join(root,path);
+  mkdirSync(dirname(file),{recursive:true});
+  writeFileSync(file,typeof value==="string"?value:JSON.stringify(value));
+  return file;
+}
+beforeEach(()=>{
+  root=mkdtempSync(join(tmpdir(),"saved-cases-"));
+  put("package.json",{name:"example",version:"1.0.0"});
+  put("src/crl/policy.crl",'library "Policy".\n');
+  cel=put("src/cel/regression/rows.cel",'library "Examples".\ncovers "Policy".\n'+
+    'fact "Subject":\n- name is "Test".\n- defined by "Patient".\n'+
+    'case "Example":\n- id is "alpha".\n- subject is "Subject".\n'+
+    'case "Other":\n- id is "beta".\n- subject is "Subject".\n');
+  for(const name of ["default","selected"])put("src/cel/mv/"+name+".json",{schemaVersion:1,caseIds:["alpha"]});
+  lists=resolveCelSuite(cel).suite.caseLists;
+  forms=new SavedRowDefaults();
+  index={cases:new Map([["alpha",input]]),eligible:new Set(["alpha"]),planDefinitionId:"plan",executionDefinitionClosureSha256:"digest",
+    load:vi.fn(()=>pair)};
+  verifyRegressionResults.mockReset().mockReturnValue({ok:true,index});
+});
+afterEach(()=>rmSync(root,{recursive:true,force:true}));
+
+it("uses the verified case and exact pair, rechecks the pair and drops an invalidated snapshot",()=>{
+  put(manifest,{});
+  const opened=forms.load(cel,row,lists);
+  expect(opened.saved).toMatchObject({...pair,planId:"plan",executionSha256:"digest"});
+  expect(opened.initial.bundle.entry).toEqual([{resource:input.resources[0].body}]);
+  expect(opened.initial.subject).toBe(input.subjectReference);
+  expect(opened.current()).toBe(true);
+  forms.load(cel,row,lists);
+  expect(verifyRegressionResults).toHaveBeenCalledTimes(1);
+  index.load.mockImplementationOnce(()=>{throw Error("changed pair");});
+  expect(opened.current()).toBe(false);
+  forms.invalidate();
+  expect(opened.current()).toBe(false);
+  expect(opened.saved.matches()).toBe(true);
+  forms.load(cel,row,lists);
+  expect(verifyRegressionResults).toHaveBeenCalledTimes(2);
+});
+
+it("checks changed case facts even when the watcher has not run and the ID is unchanged",()=>{
+  put(manifest,{});
+  const first=forms.load(cel,row,lists);
+  writeFileSync(cel,readFileSync(cel,"utf8").replace('"Test"','"Changed"'));
+  expect(first.current()).toBe(false);
+  expect(first.saved.matches()).toBe(false);
+  verifyRegressionResults.mockReturnValueOnce({ok:false,reason:"changed input"});
+  expect(()=>forms.load(cel,row,lists)).toThrow(/changed input/);
+  expect(verifyRegressionResults).toHaveBeenCalledTimes(2);
+});
+
+it("refuses an added duplicate case even after an unrelated focus refresh",()=>{
+  put(manifest,{});
+  const first=forms.load(cel,row,lists);
+  forms.invalidate();
+  expect(first.saved.matches()).toBe(true);
+  put("src/cel/regression/new.cel",readFileSync(cel,"utf8").replace('"Examples"','"New examples"'));
+  expect(first.saved.matches()).toBe(false);
+});
+
+it("checks the covered policy before using a cached form",()=>{
+  put(manifest,{});
+  const opened=forms.load(cel,row,lists);
+  put("src/crl/policy.crl",'library "Policy".\n\n');
+  expect(opened.current()).toBe(false);
+  expect(opened.saved.matches()).toBe(false);
+  forms.load(cel,row,lists);
+  expect(verifyRegressionResults).toHaveBeenCalledTimes(2);
+});
+
+it("refuses missing or replaced results, different ownership and a changed selection",()=>{
+  expect(()=>rowQuestionnaireDefaults(cel,row,new Date())).toThrow(/saved case/);
+  expect(()=>forms.load(cel,row,lists)).toThrow(/Install/);
+  put(manifest,{});
+  expect(()=>forms.load(cel,{...row,case:{...row.case,sourceFile:"other.cel"}},lists)).toThrow(/match/);
+  expect(()=>forms.load(cel,{...row,compartmentDir:"b"},lists)).toThrow(/match/);
+  expect(index.load).not.toHaveBeenCalled();
+  const prior=forms.load(cel,row,lists);
+  put(manifest,{revision:2});
+  expect(prior.current()).toBe(false);
+  verifyRegressionResults.mockReturnValueOnce({ok:false,reason:"wrong run"});
+  expect(()=>forms.load(cel,row,lists)).toThrow(/wrong run/);
+  const next=forms.load(cel,row,lists);
+  put("src/cel/mv/selected.json",{schemaVersion:1,caseIds:["beta"]});
+  expect(next.current()).toBe(false);
+  expect(()=>forms.load(cel,row,lists)).toThrow(/list changed/);
+});

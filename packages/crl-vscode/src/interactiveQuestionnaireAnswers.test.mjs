@@ -16,6 +16,24 @@ const pair=(a=true,b)=>({questionnaire:q(),response:qr(a,b),activities:[],native
 const initial={id:'one',label:'one',subject:'Patient/p',bundle:data([{resourceType:'Patient',id:'p'}])};
 const defs=data([{resourceType:'PlanDefinition',id:'plan'}]);
 
+it("saved forms seed replaceable answers before the first edited submission",async()=>{
+ const requests=[];
+ const session=new InteractiveSession(defs,'plan',async req=>{
+   requests.push(JSON.parse(req.requestDataJson));
+   return {...pair(false,false),nativeData:data([resource('a',false,'replacement')])};
+ });
+ session.resetWithDefaults({...initial,bundle:data([{resourceType:'Patient',id:'p'},resource('a',true),resource('b',false)])},
+   new Set([profile('a'),profile('b')]));
+ const repeated=q();repeated.item[0].repeats=true;
+ expect(()=>session.adoptSavedForm(repeated,qr())).toThrow(/cannot safely/);
+ expect(()=>session.adoptSavedForm(q(),{...qr(),subject:{reference:'Patient/other'}})).toThrow(/match/);
+ const saved=session.adoptSavedForm(q(),qr(true,false));
+ expect(saved.activities).toEqual([]);expect(requests).toHaveLength(0);
+ await session.evaluate(qr(false,false));
+ expect(requests).toHaveLength(1);
+ expect(requests[0].entry.map(e=>e.resource).filter(r=>r.resourceType==='Observation')).toEqual([resource('b',false)]);
+});
+
 // REFACTOR:grounded: manual Default retains exact existing facts and makes subsequent edits replace them.
 it('Default seeds additive profiles once; edit/clear preserve background and replace answer identity',async()=>{
  const original=resource('a',true);original.meta.profile.unshift('urn:qicore:base');

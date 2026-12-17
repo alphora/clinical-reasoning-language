@@ -638,6 +638,7 @@ export function unsettledReviewItems(input: {
   criteria: readonly GatedCriterion[];
   criterionVerdicts: Record<string, PersistedCriterionVerdict>;
   liveCaseIds: readonly string[];
+  inactiveIds?: ReadonlySet<string>;
   reviewByCaseId: Record<string, PersistedReviewState>;
   caseLabel: (caseId: string) => string;
 }): ReviewItem[] {
@@ -654,7 +655,8 @@ export function unsettledReviewItems(input: {
     items.push({ kind: "case", id: caseId, label: input.caseLabel(caseId), currentState: state, live: true });
   }
   for (const caseId of Object.keys(input.reviewByCaseId)) {
-    if (liveSet.has(caseId)) continue; // an orphan: a stored verdict whose case left the reviewable set (gates via `stale`)
+    // REFACTOR:grounded: a temporarily excluded example still owns its verdict.
+    if (liveSet.has(caseId) || input.inactiveIds?.has(caseId)) continue;
     items.push({ kind: "case", id: caseId, label: input.caseLabel(caseId), currentState: input.reviewByCaseId[caseId], live: false });
   }
   return items;
@@ -715,6 +717,7 @@ export function applyBulkVerdict(
     reviewByCaseId: Record<string, PersistedReviewState>;
     liveCriteria: ReadonlyMap<string, LiveCriterion>; // the GATE set (see above), NOT the full declared inventory
     liveCaseIds: ReadonlySet<string>; // the REVIEWABLE frozen cases (scenarioByCaseId keys), see above
+    inactiveIds?: ReadonlySet<string>;
   },
 ): BulkVerdictResult {
   let criterionVerdicts = ctx.criterionVerdicts;
@@ -739,7 +742,7 @@ export function applyBulkVerdict(
       applied.push(ref);
       if (upd.changed) changed++;
     } else {
-      if (verdict !== "unreviewed" && !ctx.liveCaseIds.has(item.id)) {
+      if (!ctx.liveCaseIds.has(item.id) && (verdict !== "unreviewed" || ctx.inactiveIds?.has(item.id))) {
         skipped.push({ ref, reason: "not-live" }); // a verdict on a vanished case would MINT a gate-blocking orphan
         continue;
       }
@@ -828,6 +831,7 @@ export function applyGridAssignments(
     reviewByCaseId: Record<string, PersistedReviewState>;
     liveCriteria: ReadonlyMap<string, LiveCriterion>;
     liveCaseIds: ReadonlySet<string>;
+    inactiveIds?: ReadonlySet<string>;
   },
 ): BulkVerdictResult {
   const byRef = new Map<string, ReviewItem>();
@@ -854,7 +858,7 @@ export function applyGridAssignments(
   const skipped: { ref: ReviewItemRef; reason: BulkSkipReason }[] = [];
   let changed = 0;
   for (const [state, groupItems] of groups) {
-    const r = applyBulkVerdict(groupItems, state, { criterionVerdicts, reviewByCaseId, liveCriteria: ctx.liveCriteria, liveCaseIds: ctx.liveCaseIds });
+    const r = applyBulkVerdict(groupItems, state, { ...ctx, criterionVerdicts, reviewByCaseId });
     criterionVerdicts = r.criterionVerdicts; // thread the maps through each state-group
     reviewByCaseId = r.reviewByCaseId;
     applied.push(...r.applied);
@@ -972,6 +976,7 @@ export function reviewProgress(
   byCaseId: Record<string, PersistedReviewState>,
   reviewableCaseIds: readonly string[],
   totalCaseCount?: number,
+  inactiveIds?: ReadonlySet<string>,
 ): ReviewProgress {
   const reviewable = new Set(reviewableCaseIds); // de-dupe defensively (a dup id must not inflate the counts)
   let passed = 0;
@@ -984,7 +989,7 @@ export function reviewProgress(
     else if (s === "pending") pending++;
   }
   let stale = 0;
-  for (const id of Object.keys(byCaseId)) if (!reviewable.has(id)) stale++;
+  for (const id of Object.keys(byCaseId)) if (!reviewable.has(id) && !inactiveIds?.has(id)) stale++;
   const total = reviewable.size;
   // Default the total case count to the de-duped reviewable total (→ 0 unreviewable) when the host omits it. Computed
   // AFTER dedup so a duplicate reviewable id can't make the default exceed `total` and fabricate a phantom unreviewable row.
