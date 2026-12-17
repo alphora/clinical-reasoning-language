@@ -9,6 +9,7 @@ import { interactiveQuestionnaireDependencies } from "./interactiveQuestionnaire
 import type { InteractiveResult } from './interactiveQuestionnaire';
 import type {SavedDefault} from './rowQuestionnaireDefaults';
 import type { InteractiveQuestionControl } from './lformsReviewControls';
+import { caseAnswerComparison } from './caseAnswerChanges';
 
 export interface QuestionReviewContext {
   /** REFACTOR:grounded: the actual case behind this form, absent for a standalone assessment. */
@@ -25,6 +26,7 @@ export interface InteractiveReviewContext extends QuestionReviewContext {
 export interface InteractiveReviewPresentation {
   questions: InteractiveQuestionControl[];
   outcomes: { label: string; reason?: string }[];
+  terminal?: boolean;
 }
 export interface InteractiveReviewHooks {
   describe(context: InteractiveReviewContext): InteractiveReviewPresentation;
@@ -84,6 +86,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         });
       current = panel; owner = cel; casesAvailable=true;
       const generation = ++token;
+      const comparison = caseAnswerComparison();
       let states: ReturnType<typeof prepareInteractivePolicy>["initialStates"] = [];
       let selected: typeof states[number] | undefined, busy = false, stale = false, restartActive=false;
       // REFACTOR:grounded: only a new reviewer case replaces a form automatically.
@@ -97,12 +100,29 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
       };
       let preparedPolicy: ReturnType<typeof prepareInteractivePolicy> | undefined;
       let reviewContext: InteractiveReviewContext | undefined, evaluationId = '', outcomeValid = false, savedMounted = false;
-      const invalidate = (notifyEditor=true) => { outcomeValid = false; if(notifyEditor)reviewHooks?.invalidated?.(); };
+      let savedFormValid = false;
+      const invalidate = (notifyEditor=true) => {
+        comparison.discardPending();
+        savedFormValid = false;
+        outcomeValid = false;
+        if(notifyEditor)reviewHooks?.invalidated?.();
+      };
       const post = (m: any) => { if (current === panel) void panel.webview.postMessage({ ...m, token }); };
+      // A saved example can be compared even when it has no verdict target.
+      const verifySavedForm = () => {
+        if (!savedFormValid || !reviewContext) return false;
+        const {caseId, savedResult} = reviewContext;
+        if (caseId && (options.defaults?.savedResult?.(caseId) !== savedResult || !originCurrent())) {
+          invalidate(false);
+          post({type:'savedCaseInvalid',evaluationId,message:'The saved case changed. Use More → Default to load the current answers.'});
+          return false;
+        }
+        return true;
+      };
       const defaultsState=()=>{try{return options.defaults?.describe(cel)??{reason:'Select a covered Decision Table row to use Default.'};}catch(error){return {reason:String(error)};}};
       refreshDefaults=()=>post({type:'defaults',...defaultsState()});
       refreshReview=()=>{if(reviewContext?.current() && reviewHooks)try{post({type:'review',evaluationId,review:reviewHooks.describe(reviewContext)});}catch(error){post({type:'reviewError',message:error instanceof Error?error.message:String(error)});}};
-      markStale=()=>{invalidate(true);stale=true;automaticLoad=undefined;retryAutomatic=false;++token;void drain();if(!restartActive)busy=false;post({type:"definitionStale",message:"Policy definitions changed. This form is retained for inspection. Restart with current definitions to evaluate again."});};
+      markStale=()=>{comparison.reset();invalidate(true);stale=true;automaticLoad=undefined;retryAutomatic=false;++token;void drain();if(!restartActive)busy=false;post({type:"definitionStale",message:"Policy definitions changed. This form is retained for inspection. Restart with current definitions to evaluate again."});};
       followCase = () => {
         if (current!==panel || !preparedPolicy || stale || !session) return;
         // A failed build invalidates pending snapshots. Only interrupt an unmounted
@@ -120,11 +140,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         }
         const next=options.defaults?.reviewerCase?.();
         if(next===observedCase && !retryAutomatic){
-          if(reviewContext?.savedResult && reviewContext.caseId && outcomeValid &&
-              (options.defaults?.savedResult?.(reviewContext.caseId)!==reviewContext.savedResult || !originCurrent())){
-            invalidate(false);
-            post({type:'savedCaseInvalid',evaluationId,message:'The saved case changed. Use More → Default to load the current answers.'});
-          }
+          verifySavedForm();
           return;
         }
         retryAutomatic=false;
@@ -191,8 +207,9 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         if(stale)return;
         // A click can cross a policy hold in transit. Cancel can still stop
         // existing work. Acknowledge rejected starts so the form can unlock.
-        if(message.type==='savedCaseReady' && message.evaluationId===evaluationId && reviewContext?.savedResult){
-          savedMounted=true;
+        if(message.type==='savedCaseReady' && message.evaluationId===evaluationId && reviewContext && verifySavedForm()){
+          comparison.mounted(evaluationId);
+          savedMounted=!!reviewContext.savedResult;
           return;
         }
         if (!casesAvailable && message.type !== 'cancel') {
@@ -225,7 +242,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         if (message.type === "select" || message.type === "reset") {
           const next = message.type === "select" ? states.find(s => s.id === message.id) : selected;
           if (!next) return;
-          invalidate();reviewContext=undefined;
+          comparison.reset();invalidate();reviewContext=undefined;
           formCase=undefined;
           void drain();selected = next; ++token; busy = false; session.reset(next);
           post({ type: "reset", id: selected.id, subject: selected.subject,label:selected.label,emptyAssessment:selected.id.startsWith('row-default:') }); return;
@@ -293,14 +310,20 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
       function publish(result:InteractiveResult,active:InteractiveSession,mine:number,extra={},savedForm=false,savedResult?:string){
         if(current!==panel||mine!==token)return;
         const {nativeData:_data,nativeResult:_native,...display}=result;
-        const currentEvaluation=evaluationId=randomUUID();savedMounted=false;outcomeValid=!savedForm || !!savedResult;
+        const currentEvaluation=evaluationId=randomUUID();savedMounted=false;savedFormValid=savedForm;outcomeValid=!savedForm || !!savedResult;
         // Operation tokens reject late work; result ownership preserves controls after Default rollback/cancel.
         // Passive overlay refresh uses only ownership. Check disk on actions and again at verdict commit.
         const isCurrent=()=>current===panel&&owner===cel&&session===active&&active.result===result&&casesAvailable&&!stale&&!busy&&evaluationId===currentEvaluation;
         reviewContext={cel,caseId:formCase,savedResult,prepared:preparedPolicy!,result,current:isCurrent,outcomeCurrent:()=>isCurrent()&&outcomeValid&&originCurrent()};
         let review:InteractiveReviewPresentation|undefined;
         try{review=reviewHooks?.describe(reviewContext);}catch(error){post({type:'reviewError',message:String(error)});}
-        post({type:'result',...display,...extra,...(savedForm?{savedForm:true,savedResult}:{}),evaluationId,review,subject:selected!.subject,unsupported:inspectQuestionnaire(result.questionnaire)});
+        const reviewing=savedForm && formCase===options.defaults?.reviewerCase?.() ? formCase : undefined;
+        const caseChanges=reviewing ? comparison.prepare(reviewing,evaluationId,result) : undefined;
+        // Manual evaluations never replace the last saved example. Switching to
+        // another standalone form ends the comparison.
+        if(!reviewing && !formCase)comparison.reset();
+        post({type:'result',...display,...extra,...(savedForm?{savedForm:true,savedResult,caseChanges}:{}),
+          terminal:review?.terminal===true,evaluationId,review,subject:selected!.subject,unsupported:inspectQuestionnaire(result.questionnaire)});
       }
       panel.onDidDispose(() => { listener.dispose(); if (current === panel) { invalidate();followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;void drain();session = undefined; current = undefined; owner = undefined; markStale=undefined;++token;onOpenChanged(); } });
       const root = vscode.Uri.joinPath(context.extensionUri, "media", "lforms");

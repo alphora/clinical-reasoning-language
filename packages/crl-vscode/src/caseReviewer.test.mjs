@@ -4,6 +4,9 @@ import {caseExample,findExamples,reviewerRows,chooseFocus,linkCase,flagSelection
 import {caseReviewerHtml} from './caseReviewerHtml';
 import {browserExecutable,browserFixture} from '../test/browserHarness.mjs';
 import {createCaseReviewer} from './caseReviewerPanel';
+import {readFileSync} from 'node:fs';
+import {interactiveQuestionnaireHtml} from './interactiveQuestionnaireHtml';
+import {caseAnswerComparison} from './caseAnswerChanges';
 
 const controls=vi.hoisted(()=>({messages:[]}));
 vi.mock('vscode',()=>({window:{createWebviewPanel(){
@@ -56,6 +59,12 @@ it('keeps baseline and manual reasons, including when automatic flags are remove
   expect(reviewerRows(examples.slice(0,1),{},[],true,false)[0].removeReason).toMatch(/last/);
   expect(reviewerRows(examples,{},[],true,true)[1].removeReason).toMatch(/flag/);
 });
+it('uses the policy open states for row flags, including fixed and approved',()=>{
+  const flags=['open','fixed','approved','resolved'].map((status,i)=>({id:String(i),status,fields:{'mv-case-id':'b'},gist:'Check'}));
+  const row=reviewerRows(examples,{},flags,true,false).find(r=>r.id==='b');
+  expect(row.flags.map(f=>f.resolved)).toEqual([false,false,true,true]);
+  expect(row.removeReason).toMatch(/flag/);
+});
 it('accepts actions for this view only, advances on committed changes, and reveals eligible search hits',async()=>{
   const focus=vi.fn(),edit=vi.fn(),verdict=vi.fn(()=>false),flag=vi.fn();
   const reviewer=createCaseReviewer({focus,flag,verdict,edit,layout(){},
@@ -67,12 +76,19 @@ it('accepts actions for this view only, advances on committed changes, and revea
   await send('ready');
   expect(reviewer.id).toBe('a-one');
   const stale=latest().token;
+  expect(latest().view.counts).toEqual({Open:3,Reviewed:0,All:3});
+  await send('focus',{id:'c',token:stale});
+  await send('focus',{id:'a-one',token:stale});
+  expect(focus.mock.calls.slice(-2)).toEqual([['c'],['a-one']]);
   await send('verdict',{id:'b',value:'fail'});
   reviewer.update(build({}).slice(0,3),1);
   expect(reviewer.id).toBe('a-one');
   verdict.mockReturnValueOnce(true);
   await send('verdict',{id:'b',value:'pass'});
   reviewer.update(build({b:'pass'}).slice(0,3),1);
+  expect(reviewer.id).toBe('c');
+  expect(latest().view.counts).toEqual({Open:2,Reviewed:1,All:3});
+  await send('focus',{id:'a-one',token:stale});
   expect(reviewer.id).toBe('c');
   reviewer.update(build({}).slice(0,3),1,'a-one');
   await send('verdict',{id:'a-one',value:'pass'});
@@ -120,6 +136,77 @@ it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe pol
     expect(await run('sent.at(-1)')).toMatchObject({type:'add',id:'d'});
   }finally{await browser.close();}
 },30000);
+
+it.skipIf(!browserExecutable)('follows the four Bleph Met rows, then shows the reviewed branch with new questions',async()=>{
+  const demo=new URL('../../../examples/bleph-medical-validation/',import.meta.url);
+  const read=file=>JSON.parse(readFileSync(new URL(file,demo),'utf8'));
+  const manifest=read('tests/results/questionnaire-manifest-regression.json');
+  const ids=['upper-pseudo-mrd-met','upper-side-gaze-met','upper-other-activity-met',
+    'ptosis-mrd-met','ptosis-driving-met','ptosis-other-activity-met','demo-ptosis-unguarded-met'];
+  const rows=reviewerRows(ids.map(id=>sample(id)),Object.fromEntries(ids.slice(0,3).map(id=>[id,'pass'])),[],true,false);
+  const bridge='<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script>';
+  const grid=await browserFixture(caseReviewerHtml('test').replace('<script nonce="test">',bridge+'<script nonce="test">'));
+  const comparison=caseAnswerComparison();
+  const focus=vi.fn();
+  const reviewer=createCaseReviewer({focus,layout(){}});
+  const post=(browser,m)=>browser.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(m)}}))`);
+  let form;
+  try{
+    form=await browserFixture(interactiveQuestionnaireHtml('test','file:',n=>new URL('../media/lforms/'+n,import.meta.url).href)
+      .replace('<script nonce="test" src=',bridge+'<script nonce="test" src='));
+    await form.rpc('Emulation.setDeviceMetricsOverride',{width:300,height:800,deviceScaleFactor:1,mobile:false});
+    reviewer.open(1);reviewer.update(rows,1);
+    await controls.receive({type:'ready'});
+    await post(grid,controls.messages.at(-1));
+    expect(await grid.evaluate("document.querySelector('[data-filter=review]').parentElement.textContent")).toContain('Reviewed (3)');
+    let token=0;
+    async function choose(id){
+      const msg=await grid.evaluate(`document.querySelector('tr[data-case="${id}"] .name').click();sent.at(-1)`);
+      await controls.receive(msg);
+      await post(grid,controls.messages.at(-1));
+      expect(await grid.evaluate("document.querySelector('tr[aria-current]').dataset.case")).toBe(id);
+      expect(focus).toHaveBeenLastCalledWith(id);
+      const row=manifest.cases.find(r=>r.caseId===reviewer.id);
+      const resource=type=>read(row.artifacts.find(a=>a.resourceType===type).path);
+      const questionnaire=resource('Questionnaire'),response=resource('QuestionnaireResponse');
+      const questions=questionnaire.item.map(({linkId})=>({linkId}));
+      const evaluationId=String(++token),caseChanges=comparison.prepare(id,evaluationId,{questionnaire,response});
+      await post(form,{type:'initial',token,loadingCase:true,states:[{id:'one',label:'One'}]});
+      await post(form,{type:'result',token,evaluationId,caseChanges,questionnaire,response,terminal:true,
+        savedForm:true,savedResult:'Met',activities:[],review:{questions,outcomes:[{label:'To do'}]}});
+      await form.until(()=>form.evaluate(`sent.some(m=>m.type==='savedCaseReady'&&m.evaluationId==='${evaluationId}')`),'case ready');
+      comparison.mounted(evaluationId);
+      expect(await form.evaluate("document.getElementById('continue').disabled")).toBe(true);
+      return form.evaluate(`(()=>{const q=document.getElementById('2/1');return {answer:q.value,fits:q.scrollWidth<=q.clientWidth+1,
+        changes:[...document.querySelectorAll('.crl-case-change')].map(n=>[n.closest('lhc-item').id,n.firstChild.data,n.title])}})()`);
+    }
+    const first=await choose(ids[3]);
+    expect(first).toEqual({answer:'Visual interference affecting reading',fits:true,changes:[]});
+    const second=await choose(ids[4]);
+    expect(second).toEqual({answer:'Visual interference affecting driving',fits:true,
+      changes:[['item-2/1','Changed','Previous answer: '+first.answer]]});
+    const third=await choose(ids[5]);
+    expect(third.answer).toMatch(/^Another daily activity/);
+    expect(third.changes).toEqual([['item-2/1','Changed','Previous answer: '+second.answer]]);
+    const last=await choose(ids[6]);
+    expect(last.answer).toMatch(/Uncertain/);
+    expect(last.changes).toEqual([['item-2/1','Changed','Previous answer: '+third.answer]]);
+    await controls.receive(await grid.evaluate("document.querySelectorAll('[data-filter=review]')[2].click();sent.at(-1)"));
+    await post(grid,controls.messages.at(-1));
+    expect(await grid.evaluate("document.querySelectorAll('#rows tr').length")).toBe(7);
+    const upper=await choose(ids[0]);
+    expect(upper.changes.filter(change=>change[1]==='New').map(change=>change[0])).toEqual(['item-5/1','item-6/1']);
+    await form.evaluate("document.querySelector('.crl-case-change').focus()");
+    expect(await form.evaluate("document.querySelector('.crl-case-change>span').innerText")).toContain('Previous answer');
+    await form.evaluate("[...document.querySelectorAll('label')].find(e=>e.textContent.trim()==='Yes').click()");
+    await form.until(()=>form.evaluate("!document.getElementById('continue').disabled && !document.querySelector('.crl-case-change')"),'edit unlock');
+    // A later LForms heading rebuild must not restore an obsolete comparison.
+    await form.evaluate(`const heading=document.getElementById('2/1').closest('lhc-item-question');
+      const copy=heading.cloneNode(true);copy.querySelector('.crl-question-review-tools').remove();heading.replaceWith(copy)`);
+    await form.until(()=>form.evaluate("!!copy.querySelector('.crl-question-review-tools')"),'controls reattached');
+    expect(await form.evaluate("!!copy.querySelector('.crl-case-change')")).toBe(false);
+  }finally{reviewer.dispose();await form?.close();await grid.close();}
+},90000);
 
 it('preserves case and filters through an unavailable build and clears selection at zero matches',async()=>{
   const focus=vi.fn();

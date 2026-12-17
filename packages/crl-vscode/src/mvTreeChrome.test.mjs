@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { renderMvTreeChrome, hasReviewEditHistory, MV_TREE_CHROME_STYLE } from './mvTreeChrome.ts';
 import { scopeNeedsRecovery, scopeHasRetainedLocks } from './mvEditRecovery.ts';
 
-const input = () => ({reviewerOpen:true,sourceOpen:false,fhirOpen:true,status:'Reviewed 0/11',highlighting:'Highlight controls',explanation:'Explain outcome',tools:'Tools',questionnaires:'Questionnaires',legend:'Legend entries',documents:{documents:[],complete:true,warnings:[]},documentToken:'owned-token',history:false,recovery:false});
+const input = () => ({flagButton:'<button data-mv-flags>Flags (2 open)</button>',reviewerOpen:true,sourceOpen:false,fhirOpen:true,status:'Reviewed 0/11',highlighting:'Highlight controls',explanation:'Explain outcome',tools:'Tools',questionnaires:'Questionnaires',legend:'Legend entries',documents:{documents:[],complete:true,warnings:[]},documentToken:'owned-token',history:false,recovery:false});
 test('puts status above legend left and wider actions right, with plain bold headings', () => {
   const html=renderMvTreeChrome(input());
   assert.match(html,/mv-toolbar-context[\s\S]*aria-label="Status"[\s\S]*aria-label="Legend"[\s\S]*aria-label="Actions"/);
@@ -18,6 +18,9 @@ test('puts status above legend left and wider actions right, with plain bold hea
 });
 test('launches the three review panes beside Nautilus log without opening More',()=>{
  const [quick,more]=renderMvTreeChrome(input()).split('<details');
+ assert.match(quick,/Nautilus log<\/button>.*data-mv-flags.*Highlighted Source/);
+ assert.doesNotMatch(more,/data-mv-flags/);
+ assert.match(MV_TREE_CHROME_STYLE,/\.mv-flags-open\{[^}]*text-shadow/);
  assert.match(quick,/Nautilus log<\/button>.*data-highlighted-source aria-pressed="false">Highlighted Source.*data-toggle-reviewer aria-pressed="true">Case Reviewer.*data-interactive-questionnaire aria-pressed="true">FHIR Questionnaire/);
  assert.doesNotMatch(more,/data-highlighted-source|data-interactive-questionnaire|data-toggle-reviewer/);
  assert.match(more,/Questionnaires/);

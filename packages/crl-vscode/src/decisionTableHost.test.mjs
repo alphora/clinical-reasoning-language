@@ -295,7 +295,7 @@ test('flag membership follows committed changes and retries a blocked removal wi
  const {flagSelection,rememberFlagSelection}=await import('./caseReviewer');
  const {isDeepStrictEqual}=await import('node:util');
  const h=host(['reconcileCaseFlags'],`
- const mode='medical-validation',cockpitDisposed=false,flagStoreWarning=false;
+ const mode='medical-validation',cockpitDisposed=false,flagStoreWarning=false,CASE_FIELD='mv-case-id';
  const {flagSelection,rememberFlagSelection,isDeepStrictEqual}=deps;
  const reviewLists={selected:['a'],default:['a'],inventory:['a','b']};
  let knownCaseFlags=[],flagsList=[],blocked=false;
@@ -309,6 +309,8 @@ test('flag membership follows committed changes and retries a blocked removal wi
  `,`return {saved,warnings,reviewLists,sync(flags,lock=false){blocked=lock;flagsList=flags;reconcileCaseFlags('flags',flags);}}`,
  {flagSelection,rememberFlagSelection,isDeepStrictEqual});
  const flag={id:'check',category:'validation',fields:{'mv-case-id':'b'}};
+ h.sync([{...flag,fields:{'mv-case-id':'absent'}}]);
+ assert.match(h.warnings.pop(),/missing/);
  h.sync([flag],true);
  assert.equal(h.saved.length,0);
  h.reviewLists.selected=['a','b'];

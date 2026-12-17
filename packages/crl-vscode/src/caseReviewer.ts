@@ -1,5 +1,7 @@
 // REFACTOR:grounded: case identity, actual clinical result and human verdict are independent.
-import { determinationCategory, displayDetermination, type MvFlag, type ScenarioViewModel, type ViewNode } from '@smile-digital-health/crl';
+import { determinationCategory, displayDetermination, isOpen, MV_CASE_ID_FIELD as CASE_FIELD,
+  MV_CASE_ADDED_FIELD as AUTOMATIC_FIELD, requiredCaseIdsForFlags,
+  type MvFlag, type ScenarioViewModel, type ViewNode } from '@smile-digital-health/crl';
 import { caseDisplayName } from './caseDisplayName';
 import type { ReviewState } from './medicalValidationStore';
 
@@ -22,6 +24,7 @@ export interface ReviewerRow extends CaseExample {
 export interface ReviewerView extends CaseFilters {
   focus?: string;
   total: number;
+  counts: Record<ReviewFilter, number>;
   rows: ReviewerRow[];
   message?: string;
 }
@@ -76,8 +79,7 @@ export function chooseFocus(previous:readonly ReviewerRow[], visible:readonly Re
   return visible[0].id;
 }
 
-export const CASE_FIELD='mv-case-id';
-export const AUTOMATIC_FIELD='mv-case-added';
+export { CASE_FIELD, AUTOMATIC_FIELD };
 export function caseFlags(flags:readonly MvFlag[],id:string) {
   return flags.filter(flag=>flag.fields[CASE_FIELD]===id);
 }
@@ -87,10 +89,7 @@ export function caseFlags(flags:readonly MvFlag[],id:string) {
 export function flagSelection(selected:readonly string[], baseline:readonly string[], inventory:readonly string[],
   previous:readonly MvFlag[], current:readonly MvFlag[]) {
   const next=new Set(selected);
-  for(const flag of current) {
-    const id=flag.fields[CASE_FIELD];
-    if(id && inventory.includes(id))next.add(id);
-  }
+  for(const id of requiredCaseIdsForFlags(current))if(inventory.includes(id))next.add(id);
   for(const flag of previous) {
     const id=flag.fields[CASE_FIELD];
     if(!id||baseline.includes(id)||caseFlags(current,id).length)continue;
@@ -133,6 +132,6 @@ export function reviewerRows(examples:readonly CaseExample[], verdicts:Readonly<
       examples.length===1 ? 'Add another case before removing the last one.' : undefined;
     return {...row,verdict:Object.prototype.hasOwnProperty.call(verdicts,row.id)?verdicts[row.id]:'unreviewed',removeReason,
       flags:linked.map(flag=>({id:flag.id,description:[flag.gist,flag.description].filter(Boolean).join(' — ')||flag.anchor.label,
-        resolved:flag.status==='resolved'}))};
+        resolved:!isOpen(flag)}))};
   });
 }

@@ -437,6 +437,7 @@ export type { QaEditRequest, QaEditTarget, QuestionEditTarget, AnswerEditTarget,
 export { buildQaEditFlag, qaEditFlagId, isQaEditFlag, mvReviewStatus, transitionMvFlag, renewMvFlag, mvFlagRevision, canonicalMvValue } from "./flags/mvFlagReview";
 export type { MvReviewStatus } from "./flags/mvFlagReview";
 export { flagStoreDir, legacyFlagStoreDir, hasLegacyFlagStore, loadFlags, saveFlag, removeFlag } from "./flags/mvFlagStore";
+export { MV_CASE_ID_FIELD, MV_CASE_ADDED_FIELD, requiredCaseIdsForFlags, readFlagCaseRequirements } from "./flags/mvFlagStore";
 export type { FlagStoreLoad } from "./flags/mvFlagStore";
 export { resolveAnchor } from "./flags/mvFlagAnchor";
 export type { AnchorContext, AnchorConceptRef, AnchorResolution } from "./flags/mvFlagAnchor";

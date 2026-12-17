@@ -25,6 +25,7 @@ function fixture(){
  const wording={filePath:'E:/fixture/src/crl/policy.crl',library:'L',concept:'A',baseline:'source',questionText:'Question',questionDescription:'Description',owners:{questionText:{contexts:[]}},scopeLabel:'Default'};
  const c=vm.createContext({basename,dirname,relative,isAbsolute,sep,isDeepStrictEqual,randomUUID:()=>String(payloads.length+1),
   cockpitDisposed:false,indexVersion:1,mvRevision:1,mvSidecarPath:'sidecar',mode:'medical-validation',currentCel:context.cel,
+  routesForCase:id=>c.entries.filter(entry=>entry.caseId===id).map(entry=>entry.route),
   reviewByCaseId:{},notesByCaseId:{},crlStructure:[{nodeKey:'root',lib:'L',decision:'D',children:[{nodeKey:'owner',children:[]}]}],
   interactiveRouteCache:undefined,nativeReviewRoutes:()=>[{keys:route.nodeKeys}],reviewCasesForRoute,tableEntries:()=>c.entries,entries:[{caseId:'one',route},{caseId:'other',route:{nodeKeys:['different'],terminalKind:'produced'}}],
   pinnedVerdict:()=>({state:'unreviewed',label:'To do'}),REVIEW_ORDER:['unreviewed','pass','fail','pending'],REVIEW_LABEL:{unreviewed:'To do',pass:'Pass',fail:'Fail',pending:'Pending'},
@@ -38,6 +39,23 @@ function fixture(){
  vm.runInContext(transformSync(code,{loader:'ts',target:'es2022'}).code,c);
  return{c,context,target,writes,paints,actions,payloads,pick:p=>pick=p,deny:()=>allow=false,failPersist:()=>failPersist=true};
 }
+it('requires a reached terminal and keeps Continue available while another branch awaits an answer',()=>{
+ const f=fixture();
+ const terminal=()=>f.c.describeInteractiveReview(f.context).terminal;
+ expect(terminal()).toBe(false);
+ f.context.result.response={item:[{linkId:'group',item:[{linkId:'q',answer:[{valueBoolean:false}]}]}]};
+ expect(terminal()).toBe(true);
+ f.c.nativeReviewRoutes=()=>[{reason:'Unmatched'}];f.c.interactiveRouteCache=undefined;
+ expect(terminal()).toBe(false);
+ f.context.result.nativeDeterminations=true;
+ expect(terminal()).toBe(true);
+ f.context.caseId='one';f.context.savedResult='Met';f.c.canReviewCase=()=>true;
+ expect(terminal()).toBe(true);
+ f.c.entries.push({caseId:'one',route:{terminalKind:'paused'}});
+ expect(terminal()).toBe(false);
+ f.c.entries=[];f.context.savedResult='No result';
+ expect(terminal()).toBe(false);
+});
 it('a saved result reviews only the current case and rechecks ownership after the menu',async()=>{
  for (const change of ['none','edited','advanced','reloaded','removed']) {
   const f=fixture();let finish,member=true;

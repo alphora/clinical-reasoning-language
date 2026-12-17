@@ -10,6 +10,7 @@ import { projectCaseList, verifyRegressionResults, suiteResultsManifestPath, res
 import { discoverInitialStates, prepareInteractivePolicy, validateInitialBundle } from './interactiveQuestionnaire.ts';
 
 import { resolveLaunchTarget } from './policyLaunchTarget';
+import { readFlagCaseRequirements } from '@smile-digital-health/crl';
 
 const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 const example = join(root, 'examples/bleph-medical-validation');
@@ -149,6 +150,14 @@ test('the Bleph demo flag is valid and historical verdicts stay outside active M
  assert.equal(flag.anchor.name,'Cosmetic Surgical Purpose');
  assert.equal(flag.anchor.scope,'concept');
  assert.equal(flag.anchor.library,'Blepharoplasty And Blepharoptosis Repair');
+ assert.equal(flag.fields['mv-case-id'],undefined);
+ const linked=readFlagCaseRequirements(example);
+ assert.equal(linked.ok,true);
+ const demo=linked.flags.find(f=>f.id==='mv-ptosis-demo');
+ assert.equal(demo.category,'validation');
+ assert.equal(demo.anchor.name,'Ptosis Margin Requirement Met');
+ assert.equal(demo.fields['mv-case-id'],'ptosis-mrd-met');
+ assert.ok(resolveCelSuite(example).suite.caseLists.default.includes(demo.fields['mv-case-id']));
  const sample=JSON.parse(readFileSync(join(example,'review-samples/legacy-acceptance-verdicts.json'),'utf8'));
  assert.equal(sample.schemaVersion,2);
  // Historical examples are separate from live case IDs and keep their original keys.

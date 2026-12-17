@@ -53,7 +53,17 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let dependencies: Record<string, string[]> = {};
   let groupDispose: (() => void) | undefined;
   let savedCaseResult=false;
+  let terminal=false, changes=new Map<string,{previous?:string}>();
   let reviewDispose: (() => void) | undefined, review: any, evaluationId = '', outcomeValid = false;
+  function attachReviewControls(){
+    reviewDispose?.();
+    reviewDispose=reviewControls?.(mount,review?.questions??[],
+      (action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy&&!stale&&ready,changes);
+  }
+  function clearChanges(){
+    changes.clear();
+    for(const badge of mount.querySelectorAll('.crl-case-change'))badge.remove();
+  }
   let activityLabels:string[]=[];
   const send = (type: string, extra = {}) => api.postMessage({ type, token, ...extra });
   const controls = () => {
@@ -69,7 +79,9 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     cancel.hidden = cancel.disabled = stale || !busy || transitioning || !initiator;
     mount.dispatchEvent(new w.Event('crl-review-state'));
     for(const button of outcomes.querySelectorAll('button'))button.disabled=pending || stale || !outcomeValid || (savedCaseResult && !ready) || button.dataset.unavailable==='true';
-    start.disabled = busy || !select.value || hasResult; next.disabled = busy || !ready || !q || blocked || editError;
+    start.disabled = busy || !select.value || hasResult; next.disabled = busy || !ready || !q || blocked || editError || terminal;
+    if(terminal)next.title='A determination has been reached. Edit an answer to continue.';
+    else next.removeAttribute('title');
     select.disabled = transitioning;
     defaults.disabled=busy||stale||!!defaultReason;defaults.title=defaultReason||`Load selected row: ${defaultLabel}`;
     reset.disabled = !select.value || transitioning;
@@ -105,12 +117,12 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       } finally { w.clearTimeout(timeout); }
       if (render !== mine) return;
       groupDispose = presentationGroups?.(mount, q, observe);
-      reviewDispose = reviewControls?.(mount, review?.questions ?? [], (action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy && !stale && ready);
+      attachReviewControls();
       snapshot = exported();
       // Keep intentional empty items that the renderer omits in its export.
       response = { ...response, ...snapshot, item: response?.item ?? snapshot.item };
       ready = true; observing = true; mounting = false;
-      if(savedCaseResult && outcomeValid)send('savedCaseReady',{evaluationId});
+      if(savedCaseResult && !suppressDefaults)send('savedCaseReady',{evaluationId});
       controls();
       if (focus) {
         const element = doc.getElementById(focus.id);
@@ -140,6 +152,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       q = delta.questionnaire;
       blocked = unsupported.length > 0;
       snapshot = current;
+      terminal=false;clearChanges();
       outcomeValid=false;send('answersChanged',{evaluationId});outcomes.replaceChildren();
       results.hidden = true; evaluationWarnings = []; showWarnings();
       status.textContent = "Answers changed. Continue to re-evaluate.";
@@ -161,7 +174,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   booleanControls(mount, observe);
   next.addEventListener("click", () => {
     observe();
-    if (!ready || busy || blocked || editError) return;
+    if (!ready || busy || blocked || editError || terminal) return;
     try {
       const current = exported();
       // Keep the current pruned tree, including explicit clears omitted by LForms.
@@ -194,6 +207,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   w.addEventListener("message", (event: any) => {
     const m = event.data;
     if(m.type==='savedCaseInvalid' && m.token===token && m.evaluationId===evaluationId){
+      terminal=false;clearChanges();
       outcomeValid=false;outcomes.replaceChildren();results.hidden=true;
       if(m.message)status.textContent=m.message;
       controls();return;
@@ -217,7 +231,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     if(m.type === "restartError"){if(m.token!==token)return;transitioning=false;status.textContent=m.message;controls();return;}
     if (m.type === "initial") {
       if(m.token<token)return;
-      initializing=false;stale=false;restart.hidden=true;
+      initializing=false;stale=false;restart.hidden=true;terminal=false;changes.clear();
       next.removeAttribute('title');
       available=m.available??available;
       dependencies = m.dependencies ?? {};
@@ -238,7 +252,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
         (initiator === defaults && !more.open ? more.querySelector('summary') : initiator)?.focus({preventScroll:true});
       }
     } else if (m.type === "reset") {
-      token = m.token;defaultBusy=false; busy = false; transitioning = false; subject = m.subject; clear();
+      token = m.token;defaultBusy=false; busy = false; transitioning = false; subject = m.subject; terminal=false;changes.clear();clear();
       next.removeAttribute('title');
       if (m.id) select.value = m.id;
       showAssessment(m.label ? (m.emptyAssessment ? m.label : 'Initial state: '+m.label) : undefined);
@@ -247,21 +261,22 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     } else if(m.token===token && m.type==='reviewError'){status.textContent=m.message;
     } else if(m.token===token && m.type==='review' && m.evaluationId===evaluationId){
       review=m.review;
+      if(outcomeValid && typeof review?.terminal==='boolean')terminal=review.terminal;
       if(outcomeValid)showOutcomes(activityLabels);
-      if(ready){reviewDispose?.();reviewDispose=reviewControls?.(mount,review?.questions??[],(action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy&&!stale&&ready);}
+      if(ready)attachReviewControls();
       controls();
     } else if (m.token === token && m.type === "result") {
       if(m.states){select.replaceChildren();for(const state of m.states){const option=doc.createElement('option');option.value=state.id;option.textContent=state.label;select.append(option);}select.value=m.selectedId;select.hidden=m.states.length<2;doc.getElementById('codeset-label').hidden=m.states.length<2;}
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
       review=m.review;evaluationId=m.evaluationId;
-      savedCaseResult=!!(m.savedForm && m.savedResult);
-      outcomeValid=!m.savedForm || savedCaseResult;
-      showOutcomes(savedCaseResult?[m.savedResult]:m.activities);
+      savedCaseResult=!!m.savedForm;
+      terminal=m.terminal===true;
+      changes=new Map((m.caseChanges??[]).map((item:any)=>[item.linkId,item]));
+      outcomeValid=!m.savedForm || !!m.savedResult;
+      showOutcomes(savedCaseResult && m.savedResult?[m.savedResult]:m.activities);
       results.hidden = activityLabels.length === 0;
       status.textContent = q ? "" : m.activities.length ? "Evaluation complete. Select Reset to start again." : "The engine returned no questionnaire or activities.";
       if(m.savedForm || m.defaulted) showAssessment(m.defaultLabel);
-      if(m.savedForm) next.title='Re-evaluate the answers for a new determination';
-      else next.removeAttribute('title');
       evaluationWarnings = m.warnings ?? []; showWarnings();
       blocked = !!m.unsupported?.length;
       if (blocked) status.textContent = "This form cannot be submitted because the renderer does not support: " + m.unsupported.join("; ");
@@ -297,6 +312,12 @@ footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;g
 #warning-list{line-height:1.5;overflow-wrap:anywhere;margin:4px 0 0;padding-inline-start:18px}
 @media(max-width:190px){#warnings{grid-row:2;grid-column:1/-1}}
 ${LFORMS_REVIEW_STYLE}
+@media(max-width:500px){
+body{margin:0;padding:10px 8px}
+lhc-item-question:has(>.crl-question-review-tools){padding-right:0}
+lhc-item-question:has(>.crl-question-review-tools)>.lhc-de-label-button{box-sizing:border-box;padding-right:78px;min-height:24px}
+lhc-item-question:has(>.crl-question-review-tools)>.lhc-de-input-unit{width:100%!important}
+}
 .questionnaire-actions,#feedback{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .questionnaire-actions[hidden],.questionnaire-actions [hidden],#feedback [hidden]{display:none!important}
 .questionnaire-actions{font:12px var(--vscode-editor-font-family,monospace)}
@@ -307,6 +328,7 @@ ${LFORMS_REVIEW_STYLE}
 :is(.questionnaire-actions,#feedback,.interactive-outcome) button:focus-visible{outline:1px solid var(--vscode-focusBorder,#007fd4);outline-offset:2px}
 #continue{background:var(--vscode-button-background,#0e639c);color:var(--vscode-button-foreground,#fff);border-color:var(--vscode-contrastActiveBorder,var(--vscode-button-background,#0e639c))}
 #continue:enabled:hover{background:var(--vscode-button-hoverBackground,#1177bb)}
+#continue:disabled{background:var(--vscode-button-secondaryBackground,#383838);color:var(--vscode-disabledForeground,#aaa);opacity:1}
 #form-actions{margin-top:12px}.assessment-actions{display:flex;gap:6px;margin-inline-start:auto;flex-wrap:wrap}#status{flex:1 1 11em;overflow-wrap:anywhere;margin:8px 0}
 #assessment,#codeset-label{overflow-wrap:anywhere}
 .jump{display:block;margin-inline-start:auto;width:max-content;font-size:12px;line-height:24px;color:var(--vscode-textLink-foreground,#356090);text-decoration:none}

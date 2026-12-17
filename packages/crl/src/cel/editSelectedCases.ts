@@ -7,6 +7,7 @@ import { writeFileAtomic } from "../provenance/writeFileAtomic";
 import { verifyRegressionResults } from "../results/verifiedRegression";
 import { CASE_LIST_BYTES, parseCaseList, readCaseLists } from "./caseLists";
 import { resolveCelSuite } from "./suite";
+import { readFlagCaseRequirements } from "../flags/mvFlagStore";
 
 export interface CaseSelectionEdit {
   /** Exact ordered working list observed by the caller, never the baseline. */
@@ -67,6 +68,12 @@ export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): 
     if (!ownsLock() || readFileSync(lock, "utf8") !== token || !current ||
         !same(current.selected, expected) || !same(current.default, before.default) || !prior.equals(readFileSync(file))) {
       return refuse("conflict", "The policy changed while saving. Reload it before editing.");
+    }
+    if (expected.some(id => !desired.includes(id))) {
+      const required = readFlagCaseRequirements(projectRoot);
+      if (!required.ok) return refuse("unverified", required.reason);
+      const held = required.caseIds.find(id => expected.includes(id) && !desired.includes(id));
+      if (held) return refuse("ineligible", "Case " + held + " still has flags.");
     }
     if (changed) writeFileAtomic(file, data);
     return { ok: true, changed, caseIds: desired };

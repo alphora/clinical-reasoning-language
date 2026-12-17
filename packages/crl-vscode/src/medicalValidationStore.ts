@@ -1052,22 +1052,11 @@ export function mvComplete(p: ReviewProgress, f: FlagChrome, cp?: CriterionProgr
   return mvCasesClean(p) && !f.error && f.open === 0 && (cp === undefined || mvCriteriaClean(cp));
 }
 
-/**
- * Render the flags-half readout as tree-chrome HTML (pure, vscode-free — like `renderProgressChrome`). Only integers +
- * fixed literals are interpolated (NO free text → no escaping needed; keep it that way). The `data-mv-flags` hook makes
- * the readout clickable → the host opens the flag list (mirrors the `data-fc-*` chrome-click channel).
- *
- * - `error` (a source — a `.crl` that failed to parse, OR a corrupt flag-store record) → `⚠ flags unreadable` (blocks the gate).
- * - `open > 0` → `⚑ N open flag(s)` (blocks the gate).
- * - `open === 0 && resolved > 0` → `✓ flags clear` (all resolved — a positive all-clear; still clickable to reopen).
- * - no flags at all (`open===0 && resolved===0`) → "" (nothing to say, like the progress readout).
- */
+/** The whole-policy list stays accessible even when all flags are closed. */
 export function renderFlagChrome(f: FlagChrome): string {
-  if (f.error) return `<div class="mv-flags mv-flags-error" data-mv-flags title="Flag state is unknown — a policy .crl could not be parsed, or a stored flag record is unreadable or invalid">⚠ flags unreadable</div>`;
-  if (f.open > 0) {
-    const label = f.open === 1 ? "1 open flag" : `${f.open} open flags`;
-    return `<div class="mv-flags mv-flags-open" data-mv-flags title="Open review flags block Medical Validation completion — click to review">⚑ ${label}</div>`;
-  }
-  if (f.resolved > 0) return `<div class="mv-flags mv-flags-clear" data-mv-flags title="All review flags resolved — click to review or reopen">✓ flags clear</div>`;
-  return "";
+  const label = f.error ? "⚠ Flags unreadable" : `Flags (${f.open} open)`;
+  const style = f.error ? " mv-flags-error" : f.open ? " mv-flags-open" : "";
+  const hint = f.error ? "Flag status is incomplete. Check the policy and stored flags."
+    : `Review all policy flags — ${f.open} open, ${f.resolved} closed`;
+  return `<button type="button" class="fc-toggle-btn${style}" data-mv-flags title="${hint}">${label}</button>`;
 }

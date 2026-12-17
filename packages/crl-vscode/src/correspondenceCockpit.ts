@@ -512,11 +512,26 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const questions=questionReviewPresentation(ctx.result.questionnaire,ctx.prepared.definitionOrigins);
     if (ctx.savedResult && ctx.caseId) {
       const reason=canReviewCase(ctx.caseId)?undefined:'This case is no longer available for review.';
-      return {questions,outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
+      const reached=routesForCase(ctx.caseId);
+      const terminal=reached.some(r=>r.terminalKind==='produced') &&
+        !reached.some(r=>r.terminalKind==='paused'||r.terminalKind==='error');
+      return {questions,terminal,outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
     }
     const routes=interactiveRoutes(ctx);
     const entries=tableEntries();
-    return {questions,outcomes:ctx.result.activities.map((_,index)=>{
+    // A returned activity may be accompanied by another branch still asking questions.
+    const answered=new Set<string>();
+    const collect=(items:any[]=[])=>{
+      for(const item of items){
+        if(item.answer?.some((answer:any)=>Object.keys(answer).some(k=>k.startsWith('value')&&answer[k]!=null)))answered.add(item.linkId);
+        collect(item.item);
+        for(const answer of item.answer??[])collect(answer.item);
+      }
+    };
+    collect(ctx.result.response?.item);
+    const mapped=routes.length>0 && routes.length===ctx.result.activities.length && routes.every(r=>r.keys?.length);
+    const terminal=(mapped || !!ctx.result.nativeDeterminations) && questions.every(q=>answered.has(q.linkId));
+    return {questions,terminal,outcomes:ctx.result.activities.map((_,index)=>{
       const route=routes.length===ctx.result.activities.length?routes[index]:undefined;
       const match=reviewCasesForRoute(route?.keys,entries),reason=route?.reason??(!route?'Native route identity is unavailable.':match.reason);
       return reason?{label:'Unavailable',reason}:{label:pinnedVerdict(match.caseIds).label};
@@ -1469,13 +1484,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     // overlay's `scenarioByCaseId.keys()` paintable set relies on; this readout is no more fragile than the overlay it pairs with.
     // #156 slice 6 (cases half) + #203 Todo 4 (flags half). The two are composed at the DISPLAY level only: when BOTH are
     // clean the gate collapses to a single "✓ Medical validation complete"; otherwise each half shows what's blocking. The
-    // flag counts are conservative — only an explicit `; status resolved` clears (absent/unknown status blocks), matching
+    // flag counts use the same open and fixed states as the policy list and Case Reviewer, matching
     // openFlags. `flagStateError` (an unparseable `.crl`) forces the gate open (mvComplete must never silently pass).
-    let progress = "";
+    let progress = "", flagButton = "";
     if (mode === "medical-validation") {
       const p = reviewProgress(reviewByCaseId, [...scenarioByCaseId.keys()], scenarios?.scenarios.length ?? 0, inactiveReviewIds);
       const resolvedCount = flagsList.filter((f) => !isOpen(f)).length;
       const fc: FlagChrome = { open: flagsList.length - resolvedCount, resolved: resolvedCount, error: flagStateError };
+      flagButton = renderFlagChrome(fc);
       // #224 ii.3 Slice 2b — the THIRD gate half: model-level criterion verdicts. `criterionProgress` tallies the LIVE
       // rendered single-criterion identities (a stale-or-changed pass is NOT a pass); it is "" / inert when the policy has
       // no criteria, so a criterion-free policy's chrome is byte-unchanged. Composed at the DISPLAY level with the other two.
@@ -1484,7 +1500,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const proposals = proposalSrc ? pendingPresentationProposals(proposalSrc) : { pending: 0, unreadable: 0 };
       progress = reviewDefinitionsCurrent() && !mvRecoveryBlock && !mvEditBusy && !proposals.pending && !proposals.unreadable && mvComplete(p, fc, cp)
         ? `<div class="mv-progress mv-progress-done mv-gate-complete">✓ Medical validation complete</div>`
-        : renderProgressChrome(p) + renderFlagChrome(fc) + renderCriterionChrome(cp) + (proposals.pending || proposals.unreadable ? `<div class="mv-progress">CRL wording patches: ${proposals.pending} pending, ${proposals.unreadable} unreadable</div>` : "");
+        : renderProgressChrome(p) + renderCriterionChrome(cp) + (proposals.pending || proposals.unreadable ? `<div class="mv-progress">CRL wording patches: ${proposals.pending} pending, ${proposals.unreadable} unreadable</div>` : "");
     }
     const btn = (mode: "blocking" | "all", label: string): string =>
       `<button class="fc-toggle-btn${failedCriteriaMode === mode ? " fc-active" : ""}" data-fc-mode="${mode}">${label}</button>`;
@@ -1546,7 +1562,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       + `<button class="fc-toggle-btn${failedCriteriaMode === 'blocking' ? ' fc-active' : ''}" data-fc-mode="blocking" aria-pressed="${failedCriteriaMode === 'blocking'}" title="Highlight conditions or earlier matches that prevented the test's expected result">Expected-result blockers</button>`
       + `<button class="fc-toggle-btn${failedCriteriaMode === 'all' ? ' fc-active' : ''}" data-fc-mode="all" aria-pressed="${failedCriteriaMode === 'all'}" title="Highlight every evaluated false condition, including conditions on other branches">All unmet conditions</button></div>`;
     const explanation = diverterToggle.replace('Details:', 'Explain outcome:');
-    return definitionStatus + renderMvTreeChrome({ reviewerOpen:!!reviewer.panel, sourceOpen:views.has('source'), fhirOpen:interactiveQuestionnaire.isOpen,
+    return definitionStatus + renderMvTreeChrome({ flagButton, reviewerOpen:!!reviewer.panel, sourceOpen:views.has('source'), fhirOpen:interactiveQuestionnaire.isOpen,
       status: progress, highlighting, explanation, tools: reviewVerdictsBtn + exportBtn, questionnaires, legend: flowLegendChrome(mode), documents, documentToken: token, nautilusLog: { token: nautilusLogSnapshot?.token ?? '', present: hasNautilusLog(nautilusLogSnapshot?.report), message: !nautilusLogSnapshot ? 'Nautilus log availability is unknown for this selection.' : nautilusLogSnapshot.report.kind === 'unavailable' ? nautilusLogSnapshot.report.message : undefined }, history: !!src && hasReviewEditHistory(src), recovery: mvRecoveryAvailable || !!mvRecoveryBlock }) + banner;
   }
 
@@ -1702,7 +1718,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const additions=proposed.filter(id=>!selected.includes(id));
       const eligible=additions.length ? reviewerInventory().eligible : undefined;
       const next=eligible ? proposed.filter(id=>selected.includes(id)||eligible.has(id)) : proposed;
-      const problem=next.length<proposed.length?'Some flagged cases have no verified answers and could not be added.':'';
+      const missing=observed.some(flag=>flag.fields[CASE_FIELD]&&!inventory.includes(flag.fields[CASE_FIELD]));
+      const problem=missing?'Some flags refer to cases missing from this policy.':next.length<proposed.length?'Some flagged cases have no verified answers and could not be added.':'';
       if(isDeepStrictEqual(next,selected)){
         knownCaseFlags=rememberFlagSelection(selected,next,knownCaseFlags,observed);
         reportFlagSelection(problem);return;
@@ -1760,7 +1777,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     // ── the `medical-validation/flags/` store (the single flag home) ──
     const storeDir = flagStoreDir(currentCel); // undefined when the .cel isn't in a discoverable policy src/ → no store flags, no warning (I8)
     if (storeDir) {
-      const loaded = loadStoredFlags(storeDir);
+      const loaded = loadStoredFlags(storeDir,{checkCaseLinks:!!reviewLists});
       if (loaded.warning) {
         flagStateError = true; // a corrupt/unreadable store record → flag state partially UNKNOWN → block the gate
         flagStoreWarning = true; // …AND specifically a STORE read problem → the action drawer keeps its record rather than closing it
@@ -7209,11 +7226,7 @@ body[data-mode="medical-validation"] .flow-svg{box-sizing:content-box;padding-ri
 .mv-progress{padding:4px 2px 2px;font-size:.85em;opacity:.85}
 .mv-progress-done{color:var(--vscode-testing-iconPassed,var(--vscode-charts-green,#89d185));opacity:1;font-weight:bold}
 /* #203 Todo 4: the review-flag readout (the flags half of the MV gate) — all clickable (→ the flag list). */
-.mv-flags{padding:2px 2px 4px;font-size:.85em;cursor:pointer}
-.mv-flags-open{color:var(--vscode-testing-iconQueued,var(--vscode-charts-yellow,#cca700));font-weight:bold}
-.mv-flags-clear{color:var(--vscode-testing-iconPassed,var(--vscode-charts-green,#89d185));opacity:.9}
-.mv-flags-error{color:var(--vscode-testing-iconErrored,var(--vscode-charts-red,#f14c4c));font-weight:bold}
-.mv-flags:hover{text-decoration:underline}
+.mv-quick .mv-flags-error{color:var(--vscode-testing-iconErrored,var(--vscode-charts-red,#f14c4c));font-weight:bold}
 /* #224 ii.3 Slice 2b: the criterion-encoding readout (the third gate half). Mirrors .mv-progress/.mv-flags spacing so the
    three halves stack consistently; the all-clean variant gets the same green done treatment as .mv-progress-done. */
 .mv-criteria{padding:2px 2px 4px;font-size:.85em;opacity:.85}

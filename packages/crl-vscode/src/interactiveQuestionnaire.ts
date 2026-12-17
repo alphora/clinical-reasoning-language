@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { retainInteractiveQuestionnaire } from "./interactiveQuestionnaireResponse";
 import { singletonAnswerBindings, prepareSingletonAnswers, adoptSingletonAnswers } from './interactiveQuestionnaireAnswers';
-import { displayDetermination, emitCrlBundle, resolveCelSuite, listPublicationOptions, localCanonicalHandoffs, type LocalCanonicalReviewProjection } from "@smile-digital-health/crl";
+import { displayDetermination, determinationCategory, emitCrlBundle, resolveCelSuite, listPublicationOptions, localCanonicalHandoffs, type LocalCanonicalReviewProjection } from "@smile-digital-health/crl";
 import type { DefinitionPublicationOptions } from '@smile-digital-health/crl';
 import type { ApplySessionRequestV1, ApplySessionResult, ApplySessionOptions } from "@smile-digital-health/crl/session";
 
@@ -115,7 +115,7 @@ export function prepareInteractivePolicy(celPath: string, definitionOptions: Def
     }) };
 }
 
-export interface InteractiveResult { questionnaire?: Fhir; response?: Fhir; activities: string[]; warnings?: string[]; nativeData?: Fhir; nativeResult?: Fhir }
+export interface InteractiveResult { questionnaire?: Fhir; response?: Fhir; activities: string[]; nativeDeterminations?: boolean; warnings?: string[]; nativeData?: Fhir; nativeResult?: Fhir }
 // REFACTOR:grounded: append deliberate local handoffs after ordinary native activities, in the same review order.
 export function withLocalCanonicalResults(result: InteractiveResult, planId: string, projection?: LocalCanonicalReviewProjection): InteractiveResult {
   if (!projection || !result.nativeResult) return result;
@@ -151,7 +151,9 @@ export function readInteractiveResult(native: Fhir): InteractiveResult {
   if (response && (!questionnaire || url !== questionnaire.url || version && version !== questionnaire.version))
     throw new Error("The engine returned an unbound QuestionnaireResponse.");
   const activities=outcomes.map(o=>displayDetermination(o.label));
-  return { questionnaire, response, activities };
+  // A determination can be final even when provenance cannot identify one route for a verdict.
+  const nativeDeterminations=outcomes.length>0 && outcomes.every(o=>!!determinationCategory(o.label));
+  return { questionnaire, response, activities, nativeDeterminations };
 }
 
 export function interactiveRequest(definitions: Fhir, planId: string, initial: InitialState, questionnaire?: Fhir, response?: Fhir, answers: Fhir[] = []): ApplySessionRequestV1 {

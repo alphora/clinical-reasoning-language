@@ -13,9 +13,10 @@
 // tree). Confirmed with KELP (folder-entity, content-agnostic capture).
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
-import { findPolicySrc } from "../provenance/policyLayout";
+import { findPolicySrc, findPolicySrcFromDir } from "../provenance/policyLayout";
+import { CASE_ID_RE, DERIVED_CASE_ID_RE } from "../cel/ast/caseId";
 import { coerceFlag, isValidFlagId, type MvFlag } from "./mvFlag";
 
 const isEnoent = (e: unknown): boolean => (e as NodeJS.ErrnoException)?.code === "ENOENT";
@@ -47,12 +48,36 @@ export interface FlagStoreLoad {
   warning?: string;
 }
 
+export const MV_CASE_ID_FIELD = "mv-case-id";
+export const MV_CASE_ADDED_FIELD = "mv-case-added";
+
+/** REFACTOR:grounded: a link survives resolution. Only deleting the last link removes that reason. */
+export function requiredCaseIdsForFlags(flags: readonly MvFlag[]): string[] {
+  const ids = new Set<string>();
+  for (const flag of flags) {
+    const id = flag.fields[MV_CASE_ID_FIELD];
+    if (id) ids.add(id);
+  }
+  return [...ids];
+}
+
+/** Check before coercion, which discards non-string values in ordinary extension fields. */
+function validCaseLink(fields: unknown): boolean {
+  if (fields === undefined) return true;
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) return false;
+  const link = fields as Record<string, unknown>;
+  const id = link[MV_CASE_ID_FIELD], added = link[MV_CASE_ADDED_FIELD];
+  if (id === undefined) return added === undefined;
+  return typeof id === "string" && CASE_ID_RE.test(id) && !DERIVED_CASE_ID_RE.test(id)
+    && (added === undefined || added === "true" || added === "false");
+}
+
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** Load every `<id>.json` under the store dir. Missing dir → empty, no warning (a fresh policy). A file that is unreadable /
  *  malformed JSON / not a valid flag record is NOT dropped silently — it sets `warning` (→ the gate blocks). Valid records
  *  load. NEVER throws (read at panel-open; a transient failure must not crash the show-command). */
-export function loadFlags(storeDir: string): FlagStoreLoad {
+export function loadFlags(storeDir: string, options?: { checkCaseLinks: boolean }): FlagStoreLoad {
   let names: string[];
   try {
     names = readdirSync(storeDir).filter((f) => f.toLowerCase().endsWith(".json")).sort();
@@ -66,14 +91,16 @@ export function loadFlags(storeDir: string): FlagStoreLoad {
     const p = join(storeDir, name);
     let flag: MvFlag | undefined;
     try {
-      flag = coerceFlag(JSON.parse(readFileSync(p, "utf8")));
+      const raw = JSON.parse(readFileSync(p, "utf8"));
+      flag = coerceFlag(raw);
+      // Save and remove depend on the file name matching the flag's own id.
+      if (flag && basename(name, ".json") !== flag.id) flag = undefined;
+      // Keep an identifiable finding visible even if its case link is unusable.
+      // List consumers block reconciliation on the warning.
+      if (options?.checkCaseLinks && flag && !validCaseLink(raw?.fields)) bad.push(name);
     } catch {
       flag = undefined; // unreadable / malformed JSON
     }
-    // Reconcile the filename with the record's own id: `<id>.json` is the identity contract saveFlag/removeFlag rely on. A
-    // mismatch (external edit, merge, a crafted id) means the store's on-disk identity is UNKNOWN → treat as bad (warn, block),
-    // never load it under the wrong key (which would break removeFlag idempotency + let a "removed" flag reappear).
-    if (flag && basename(name, ".json") !== flag.id) flag = undefined;
     if (flag) flags.push(flag);
     else bad.push(name);
   }
@@ -90,6 +117,21 @@ export function hasLegacyFlagStore(celPath: string): { present: boolean; count: 
   if (!dir) return { present: false, count: 0 };
   const { flags, warning } = loadFlags(dir);
   return { present: flags.length > 0 || warning !== undefined, count: flags.length, warning };
+}
+
+/** Read-only, before or after list initialization. Never present partial discovery as an empty set.
+ * IDs absent from the current inventory are intentional evidence for reconciliation by the caller. */
+export function readFlagCaseRequirements(policyRoot: string):
+  | { ok: true; caseIds: string[]; flags: MvFlag[] }
+  | { ok: false; reason: string } {
+  const src = resolve(policyRoot, "src");
+  if (findPolicySrcFromDir(src) !== src) return { ok: false, reason: "Choose the policy root containing src." };
+  const legacy = hasLegacyFlagStore(join(src, "cel"));
+  if (legacy.present) return { ok: false, reason: legacy.warning ?? "Migrate the legacy .crl/flags store first." };
+  const loaded = loadFlags(join(src, "medical-validation", "flags"), {checkCaseLinks:true});
+  if (loaded.warning) return { ok: false, reason: loaded.warning };
+  const flags = loaded.flags.filter(flag => flag.fields[MV_CASE_ID_FIELD]);
+  return { ok: true, caseIds: requiredCaseIdsForFlags(flags), flags };
 }
 
 /** Write one flag as `<storeDir>/<id>.json` via write-tmp-then-rename (tear-free; per-CALL-unique tmp — pid + a fresh uuid —

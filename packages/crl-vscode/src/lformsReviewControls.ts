@@ -3,9 +3,12 @@ export interface InteractiveQuestionControl { linkId: string; reason?: string }
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
 export function installLformsReviewControls(mount: HTMLElement, questions: InteractiveQuestionControl[],
-  action: (kind: 'focus' | 'edit' | 'flag', linkId: string) => void, enabled: () => boolean): () => void {
+  action: (kind: 'focus' | 'edit' | 'flag', linkId: string) => void, enabled: () => boolean,
+  changes?: ReadonlyMap<string,{previous?:string}>): () => void {
   const doc = mount.ownerDocument, win = doc.defaultView!;
   const owned = new Map<HTMLElement, HTMLElement>();
+  const badges = new WeakMap<HTMLElement, HTMLElement>();
+  function remove(toolbar: HTMLElement) { badges.get(toolbar)?.remove(); toolbar.remove(); }
   const identities = new WeakMap<HTMLElement, string>();
   let stopped = false, pending = false;
   const paths = {
@@ -22,10 +25,10 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
       const prefix = 'item-' + q.linkId + '/';
       return [q.linkId, items.filter(n => n.id.startsWith(prefix) && /^\d+(\/\d+)*$/.test(n.id.slice(prefix.length)))] as const;
     }));
-    for (const [node, toolbar] of owned) if (!mount.contains(node)) { toolbar.remove(); owned.delete(node); }
+    for (const [node, toolbar] of owned) if (!mount.contains(node)) { remove(toolbar); owned.delete(node); }
     for (const [node, toolbar] of owned) {
       const linkId = identities.get(toolbar), nodes = linkId === undefined ? undefined : matches.get(linkId);
-      if (!nodes || nodes.length !== 1 || nodes[0] !== node) { toolbar.remove(); owned.delete(node); }
+      if (!nodes || nodes.length !== 1 || nodes[0] !== node) { remove(toolbar); owned.delete(node); }
     }
     for (const q of questions) {
       const nodes = matches.get(q.linkId)!;
@@ -37,8 +40,22 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
       if (!heading || heading.closest('lhc-item') !== node) continue;
       let toolbar = owned.get(node);
       if (!toolbar || !heading.contains(toolbar)) {
-        toolbar?.remove();
+        if (toolbar) remove(toolbar);
         toolbar = doc.createElement('span'); toolbar.className = 'crl-question-review-tools';
+        const change = changes?.get(q.linkId);
+        if (change) {
+          const badge = doc.createElement('span');
+          const prior = change.previous;
+          badge.className = 'crl-case-change';
+          badge.textContent = prior === undefined ? 'New' : 'Changed';
+          badge.tabIndex = 0;
+          badge.title = prior === undefined ? 'This question was absent from the previous case.' : 'Previous answer: ' + prior;
+          const detail = doc.createElement('span');
+          detail.textContent = badge.title;
+          badge.append(detail);
+          heading.prepend(badge);
+          badges.set(toolbar,badge);
+        }
         toolbar.setAttribute('role', 'group'); toolbar.setAttribute('aria-label', 'Question review controls');
         for (const kind of ['focus', 'edit', 'flag'] as const) {
           const button = doc.createElement('button'); button.type = 'button';
@@ -77,11 +94,15 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
   observer.observe(mount, { subtree: true, childList: true, attributes: true, attributeFilter: ['id', 'inert', 'aria-busy'] });
   mount.addEventListener('crl-review-state', refresh);
   refresh();
-  return () => { stopped = true; observer.disconnect(); mount.removeEventListener('crl-review-state', refresh); for (const toolbar of owned.values()) toolbar.remove(); owned.clear(); };
+  return () => { stopped = true; observer.disconnect(); mount.removeEventListener('crl-review-state', refresh); for (const toolbar of owned.values()) remove(toolbar); owned.clear(); };
 }
 
 export const LFORMS_REVIEW_STYLE = `
 lhc-item-question:has(>.crl-question-review-tools){position:relative;display:block;padding-right:78px;min-height:24px}
+.crl-case-change{display:block;width:fit-content;max-width:calc(100% - 78px);font:600 12px/18px var(--vscode-font-family,sans-serif);color:#533600;background:#ffe39a;border-radius:3px;padding:0 5px;overflow-wrap:anywhere}
+.crl-case-change:focus-visible{outline:2px solid var(--vscode-focusBorder,#007fd4)}
+.crl-case-change>span{display:none;font-weight:400}
+.crl-case-change:focus>span{display:block}
 .crl-question-review-tools{position:absolute;right:0;top:0;display:inline-flex;gap:2px;align-items:center;width:auto!important}
 .crl-question-review-tools button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:3px;border:1px solid transparent;background:transparent;color:inherit;cursor:pointer}
 .crl-question-review-tools button:hover{border-color:currentColor}

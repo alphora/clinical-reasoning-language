@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { flagStoreDir, legacyFlagStoreDir, hasLegacyFlagStore, loadFlags, saveFlag, removeFlag } from "../mvFlagStore";
+import { flagStoreDir, legacyFlagStoreDir, hasLegacyFlagStore, loadFlags, saveFlag, removeFlag, readFlagCaseRequirements } from "../mvFlagStore";
 import type { MvFlag } from "../mvFlag";
 
 const mkFlag = (id: string, over: Partial<MvFlag> = {}): MvFlag =>
@@ -11,6 +11,40 @@ const mkFlag = (id: string, over: Partial<MvFlag> = {}): MvFlag =>
     status: "open", fields: {}, anchor: { scope: "library", name: "L", label: "lib" }, createdAt: "2026-07-13T00:00:00.000Z", ...over,
   }) as MvFlag;
 const tmp = () => mkdtempSync(join(tmpdir(), "mvflagstore-"));
+
+test("flag requirements preserve every linked record and deduplicate case IDs in store order before list creation", () => {
+  const root = tmp(), dir = join(root, "src/medical-validation/flags");
+  expect(readFlagCaseRequirements(root).ok).toBe(false);
+  mkdirSync(join(root, "src/provenance"), { recursive: true });
+  expect(readFlagCaseRequirements(root)).toEqual({ ok: true, caseIds: [], flags: [] });
+  const flags = (["approved", "resolved", "open", "fixed"] as const).map((status, i) =>
+    mkFlag("f" + i, { status, fields: { "mv-case-id": ["z", "z", "a", "unknown"][i], "mv-case-added": "true", ref: "keep" } }));
+  for (const flag of [...flags].reverse()) saveFlag(dir, flag);
+  saveFlag(dir, mkFlag("other"));
+  saveFlag(dir, mkFlag("ke", {category:"extraction", tag:"customer-confirmable"}));
+  expect(readFlagCaseRequirements(root)).toEqual({ ok: true, caseIds: ["z", "a", "unknown"], flags });
+  expect(existsSync(join(root, "src/cel/mv/selected.json"))).toBe(false);
+  saveFlag(join(root, ".crl/flags"), mkFlag("stranded"));
+  expect(readFlagCaseRequirements(root)).toMatchObject({ ok: false, reason: expect.stringContaining("legacy") });
+});
+
+test("one bad flag prevents a partial requirements list", () => {
+  const root = tmp(), dir = join(root, "src/medical-validation/flags");
+  mkdirSync(join(root, "src/provenance"), { recursive: true });
+  saveFlag(dir, mkFlag("good", {fields: {"mv-case-id": "a"}}));
+  for (const fields of [{"mv-case-id": 1}, {"mv-case-id": " "}, {"mv-case-id": "k1"}, {"mv-case-added":"true"}, {"mv-case-id":"a","mv-case-added":true}]) {
+    writeFileSync(join(dir, "broken.json"), JSON.stringify({...mkFlag("broken"), fields}));
+    expect(loadFlags(dir).flags.map(f=>f.id)).toEqual(["broken","good"]);
+    const checked = loadFlags(dir,{checkCaseLinks:true});
+    expect(checked.flags.map(f=>f.id)).toEqual(["broken","good"]);
+    expect(checked.warning).toContain("broken.json");
+    const result = readFlagCaseRequirements(root);
+    expect(result).toMatchObject({ ok: false, reason: expect.stringContaining("broken.json") });
+    expect(result).not.toHaveProperty("caseIds");
+  }
+  writeFileSync(join(dir, "broken.json"), "{");
+  expect(readFlagCaseRequirements(root).ok).toBe(false);
+});
 
 test("loadFlags: a missing dir → empty, NO warning (a fresh policy)", () => {
   const r = loadFlags(join(tmp(), "does-not-exist"));

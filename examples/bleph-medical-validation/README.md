@@ -22,7 +22,9 @@ Run **CRL: Show Medical Validation** in the example workspace. The Case Reviewer
 - Under **Open**, a Pass or Fail removes that row from view and selects the next open case. A pending case stays open.
 - With the original 18 cases, focus **Cosmetic Surgical Purpose** in the tree. The glowing pin appears on focus. Click it to compare six rows. Expand **U** to reveal the seventh branch. Use **Shallower** or **Deeper** to change the scope. Exploring the table leaves your case selection in the Case Reviewer.
 
-The open KE flag under `src/medical-validation/flags/` is a labeled UI demonstration. It lets you test inspecting and resolving an authoring flag in MV. Saved example verdicts in `review-samples/` are separate from active review state.
+Choose **Met** and set review status to **All** to compare the three upper blepharoplasty examples with the four ptosis examples, including cases you already reviewed. The four ptosis examples reach the same Met node and cite the same passage. Compare their answers to the daily activity question.
+
+**Flags** beside **Nautilus log** opens both demo flags. The KE flag concerns the policy. The MV flag belongs to **Ptosis repair — actual-margin MRD 2.0 mm or less**. Hover over its flag in the case row to read the note, then click it to review. Approving it changes the open count and keeps the case link. Saved example verdicts in `review-samples/` are separate from active review state.
 
 ## Try the new tree displays
 

@@ -874,7 +874,8 @@ check("#233 Todo 2b host: resolveCriterionFromReveal resolves a ROOT when (topCr
 check("#224 Slice 2b host: the MV gate + chrome compose the criterion half (criterionProgress → mvComplete + renderCriterionChrome)", () => {
   assert.match(COCKPIT_SRC, /const cp = criterionProgress\(buildLiveCriterionIdentities\(\), criterionVerdicts\)/);
   assert.match(COCKPIT_SRC, /mvComplete\(p, fc, cp\)/);
-  assert.match(COCKPIT_SRC, /renderProgressChrome\(p\) \+ renderFlagChrome\(fc\) \+ renderCriterionChrome\(cp\)/);
+  assert.match(COCKPIT_SRC, /renderProgressChrome\(p\) \+ renderCriterionChrome\(cp\)/);
+  assert.match(COCKPIT_SRC, /flagButton = renderFlagChrome\(fc\)/);
 });
 check("#224 Slice 2b host: persistMv marries the 3rd map (default = current) so a case/note change preserves criterion verdicts", () => {
   assert.match(COCKPIT_SRC, /nextCriterionVerdicts: Record<string, PersistedCriterionVerdict> = criterionVerdicts/);
@@ -949,7 +950,7 @@ check("#212 S3: reloadReviewFlags is STORE-ONLY (no collectFlags/legacyToMvFlag)
   const m = COCKPIT_SRC.match(/function reloadReviewFlags\(\)[^{]*\{([\s\S]*?)\n  \}/);
   assert.ok(m, "reloadReviewFlags body");
   assert.doesNotMatch(m[1], /collectFlags|legacyToMvFlag|storeReadFlag/); // the legacy read leg is GONE
-  assert.match(m[1], /const loaded = loadStoredFlags\(storeDir\)/); // store is the single source
+  assert.match(m[1], /const loaded = loadStoredFlags\(storeDir,\s*\{checkCaseLinks:\s*!!reviewLists\}\)/); // store is the single source
   assert.match(m[1], /flagsList = loaded\.flags/); // MvFlag[] directly (no ReadFlag wrap)
   assert.match(m[1], /if \(loaded\.warning\)/); // a corrupt store record → block the gate
   // SAFETY NET: still-embedded `.crl` flags (the pure, unit-tested countEmbeddedFlags detector) → flagStateError + a specific note

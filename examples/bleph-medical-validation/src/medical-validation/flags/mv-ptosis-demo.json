@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "mv-ptosis-demo",
+  "category": "validation",
+  "tag": "validation-concern",
+  "gist": "Demo — review the margin question",
+  "description": "Check whether the wording of the margin question is clear in this example. Open this flag from the case row or the question to review it.",
+  "status": "open",
+  "fields": {
+    "mv-case-id": "ptosis-mrd-met"
+  },
+  "anchor": {
+    "scope": "concept",
+    "name": "Ptosis Margin Requirement Met",
+    "library": "Blepharoplasty And Blepharoptosis Repair",
+    "label": "Ptosis Margin Requirement Met"
+  },
+  "createdAt": "2026-12-17T00:00:00.000Z"
+}

@@ -1,10 +1,14 @@
 # FHIR Questionnaire in Medical Validation
 
-**FHIR Questionnaire** opens to the right of the Decision Tree when you launch Medical Validation. Use **Highlighted Source**, **Case Reviewer** and **FHIR Questionnaire** beside **Nautilus log** to show or hide these panels. Switching cases leaves a closed panel closed.
+**FHIR Questionnaire** opens to the right of the Decision Tree when you launch Medical Validation. Use **Highlighted Source**, **Case Reviewer** and **FHIR Questionnaire** beside **Nautilus log** to show or hide these panels. Switching cases leaves a closed panel closed. **Flags** shows the policy-wide open count and opens the full list.
 
 Select a row in **Case Reviewer** to follow its path in the tree, see the cited source and load the questionnaire with the saved answers. Two cases can share the same terminal and citation. When a case has several paths, the tree highlights them together.
 
-For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. Changing an answer clears the determination. Select **Continue** to evaluate the answers. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
+The numbers beside **Open**, **Reviewed** and **All** count cases for the chosen result. Use **All** in the review status group to include cases with a Pass or Fail verdict.
+
+When you switch cases, **Changed** marks a different saved answer. Hover over the marker or tab to it to read the previous answer. **New** marks a question that was absent from the previous form. The comparison stays in this panel and skips repeated or ambiguous questions. Editing the form clears the markers.
+
+For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. **Continue** turns gray at a terminal result. Changing an answer clears the determination and lets you continue. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
 
 During loading, a spinner appears and the questionnaire controls are disabled. **Cancel** is available during a manual evaluation. Expand **Warnings** at the bottom to read any warnings.
 

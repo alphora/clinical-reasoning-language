@@ -4,6 +4,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sta
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { editSelectedCases } from "../editSelectedCases";
+import { saveFlag, removeFlag } from "../../flags/mvFlagStore";
 import { resolveCelSuite } from "../suite";
 import { verifyRegressionResults, type RegressionCaseIndex } from "../../results/verifiedRegression";
 
@@ -19,6 +20,19 @@ function put(name: string, text: string) {
   return path;
 }
 function list(...caseIds: string[]) { return JSON.stringify({schemaVersion:1,caseIds}); }
+it("protects linked rows even after approval, without writing over human selections",()=>{
+  const dir=join(root,"src/medical-validation/flags");
+  saveFlag(dir,{schemaVersion:1,id:"review",category:"validation",tag:"other",status:"approved",
+    gist:"Check",createdAt:"2026-12-17T00:00:00.000Z",fields:{"mv-case-id":"left"},anchor:{scope:"library",name:"Policy",label:"Policy"}});
+  const replace={expectedCaseIds:["left"],caseIds:["right"]};
+  expect(editSelectedCases(root,replace)).toMatchObject({ok:false,code:"ineligible"});
+  put("src/medical-validation/flags/bad.json","{");
+  removeFlag(dir,"review");
+  expect(editSelectedCases(root,replace)).toMatchObject({ok:false,code:"unverified"});
+  expect(readFileSync(selected,"utf8")).toEqual(list("left"));
+  removeFlag(dir,"bad");
+  expect(editSelectedCases(root,replace)).toMatchObject({ok:true,changed:true});
+});
 beforeEach(()=>{
   root = mkdtempSync(join(tmpdir(),"selection-"));
   put("package.json", JSON.stringify({name:"example",version:"1.0.0"}));

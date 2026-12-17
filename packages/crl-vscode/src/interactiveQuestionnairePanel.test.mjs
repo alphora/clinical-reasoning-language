@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {transformSync} from 'esbuild';
+import {caseAnswerComparison} from './caseAnswerChanges';
 
 const src=ts.createSourceFile('panel.ts',readFileSync(new URL('./interactiveQuestionnairePanel.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
 const body=src.statements.find(s=>ts.isFunctionDeclaration(s)&&s.name.text==='createInteractiveQuestionnairePanel').getText(src).replace(/^export /,'');
@@ -22,7 +23,7 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
   cancelAndWait(){this.cancel();return cleanup;}
   async evaluate(){this.evaluated=true;if(deferEvaluation)await new Promise(resolve=>finishEvaluation=resolve);if(failEvaluation)throw Error('Native failure');return this.result={questionnaire:{resourceType:'Questionnaire',id:String(this.definitions.revision),item:[{linkId:'one',type:'boolean'}]},activities:['Met'],nativeData:{private:'data'},nativeResult:{private:'result'}};}
  }
- const c=vm.createContext({join,randomUUID,InteractiveSession:Session,
+ const c=vm.createContext({join,randomUUID,InteractiveSession:Session,caseAnswerComparison,
   nativeInteractiveRunner:()=>({cleanupSafe:()=>cleanupSafe}),require:()=>{if(failAdapter)throw Error('Adapter unavailable');return {applySession:()=>{}};},
   prepareInteractivePolicy:()=>{if(failPrepare)throw Error('Invalid current definitions');return {definitions:{revision},definitionOrigins:[{kind:'CaseFeature',canonical:'urn:answer'}],planId:'plan',executionDefinitionClosureSha256:'digest',initialStates,warnings:[]};},
   interactiveQuestionnaireDependencies:()=>({}),interactiveQuestionnaireHtml:()=>'<main>Actual HTML tested separately</main>',nextQuestionnaireColumn:()=>2,
@@ -304,6 +305,30 @@ for(const action of ['failed','cancelled','interrupted','rollback','new result']
  assert.equal(invalidations(),['failed','cancelled'].includes(action)?1:0);
  if(action!=='new result')valid=false;
  f.api.caseAvailability(true);assert.equal(invalidations(),1);
+});
+
+for(const label of ['Met',undefined]) for(const refresh of [true,false])
+test(`case comparison skips an invalidated mount (result ${label}, refresh ${refresh})`,async()=>{
+ let selected='a',valid=true;
+ const f=fixture(undefined,{defaults:{reviewerCase:()=>selected,savedResult:id=>id==='a'?undefined:id==='b'?label:'Met',describe:()=>({}),
+   load:()=>({caseId:selected,initial:defaultState,current:()=>true,saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,
+     q:{resourceType:'Questionnaire',item:[{linkId:'1',type:'boolean',definition:'urn:q'}]},
+     qr:{item:[{linkId:'1',answer:[{valueBoolean:selected!=='a'}]}]}}})}});
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ const ack=async()=>{const form=f.messages.filter(m=>m.type==='result').at(-1);
+   await f.receive({type:'savedCaseReady',token:form.token,evaluationId:form.evaluationId});return form;};
+ f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await settle();
+ assert.equal((await ack()).caseChanges.length,0);
+ selected='b';f.api.caseChanged();await settle();
+ valid=false;if(refresh)f.api.caseChanged();
+ await ack();
+ assert.equal(f.messages.at(-1).type,'savedCaseInvalid');
+ valid=true;
+ selected='c';f.api.caseChanged();await settle();
+ assert.equal((await ack()).caseChanges[0].previous,'No');
+ await f.receive({type:'default',token:f.token()});
+ assert.equal((await ack()).caseChanges[0].previous,'No');
+ f.api.close();
 });
 
 test('saved results allow only a verified single-case verdict until answers or ownership change',async()=>{

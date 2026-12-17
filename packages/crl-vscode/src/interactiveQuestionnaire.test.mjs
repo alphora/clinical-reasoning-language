@@ -315,6 +315,8 @@ describe("interactive native request lifecycle", () => {
   it("extracts nested Q/QR and multiple activities and refuses ambiguous forms", () => {
     const native = { resourceType: "Parameters", parameter: [{ resource: { resourceType: "Bundle", entry: [{ resource: q }, { resource: qr() }, { resource: { resourceType: "RequestGroup", action: [{ title: "certify.Met", resource: { reference: "#one" } }, { title: "not-certify.Unmet", resource: { reference: "#two" } }] } }] } }] };
     expect(readInteractiveResult(native).activities).toEqual(["Met", "Unmet"]);
+    expect(readInteractiveResult(native).nativeDeterminations).toBe(true);
+    expect(readInteractiveResult({resourceType:'RequestGroup',action:[{title:'Pending task',resource:{reference:'#other'}}]}).nativeDeterminations).toBe(false);
     native.parameter.push({ resource: { ...q, url: "urn:other" } });
     expect(() => readInteractiveResult(native)).toThrow(/multiple/);
   });

@@ -34,7 +34,8 @@ function installCaseReviewer() {
   });
   document.addEventListener('pointerdown',e=>{if(!$('find').contains(e.target as Node))clearSearch();});
   for(const button of document.querySelectorAll<HTMLButtonElement>('[data-filter]')){
-    button.onclick=()=>send('filter',{filter:button.dataset.filter,value:button.textContent});
+    button.dataset.value=button.textContent!;
+    button.onclick=()=>send('filter',{filter:button.dataset.filter,value:button.dataset.value});
   }
   function cell(parent:HTMLElement,text:string,cls=''){
     const el=document.createElement('td');el.textContent=text;el.className=cls;parent.append(el);return el;
@@ -56,7 +57,9 @@ function installCaseReviewer() {
     const restore=active?.className;
     for(const button of document.querySelectorAll<HTMLButtonElement>('[data-filter]')){
       const key=button.dataset.filter as 'outcome'|'review';
-      button.setAttribute('aria-pressed',String(view[key]===button.textContent));
+      const value=button.dataset.value!;
+      button.setAttribute('aria-pressed',String(view[key]===value));
+      if(key==='review'&&view.counts)button.textContent=value+' ('+view.counts[value as ReviewerView['review']]+')';
     }
     $('count').textContent=view.rows.length+' of '+view.total;
     $('empty').hidden=!!view.rows.length;
@@ -107,6 +110,16 @@ function installCaseReviewer() {
     if(fromGrid&&!view.rows.length)search.focus();
   }
   window.addEventListener('message',({data:m})=>{
+    if(m.type==='focus' && m.token===token){
+      current=m.focus;
+      $('message').textContent='';
+      for(const tr of rows.querySelectorAll('tr')){
+        if(tr.dataset.case===current){
+          tr.setAttribute('aria-current','true');
+          tr.scrollIntoView({block:'nearest'});
+        }else tr.removeAttribute('aria-current');
+      }
+    }
     if(m.type==='view') {
       const reset=token!==m.token;
       token=m.token;

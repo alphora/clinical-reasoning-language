@@ -25,11 +25,15 @@ export function createCaseReviewer(host:ReviewerHost) {
   let token=randomUUID(), version=-1, ready=false, last='', message='', unavailable=false;
   let offers=new Set<string>();
   function post(content:unknown){ if(ready)void panel?.webview.postMessage(content); }
-  function render(force=false) {
-    const view:ReviewerView={...filters,focus,total:all.length,rows:visible,message};
+  function render(force=false, focusOnly=false) {
+    const matches=all.filter(row=>matchesFilters(row,{...filters,review:'All'}));
+    const reviewed=matches.filter(row=>matchesFilters(row,{...filters,review:'Reviewed'})).length;
+    const view:ReviewerView={...filters,focus,total:all.length,rows:visible,message,
+      counts:{Open:matches.length-reviewed,Reviewed:reviewed,All:matches.length}};
     const signature=JSON.stringify([version,view]);
     if(!force && last===signature)return;
     last=signature;
+    if(focusOnly){post({type:'focus',token,focus});return;}
     token=randomUUID();
     offers.clear();
     post({type:'view',token,view});
@@ -79,7 +83,14 @@ export function createCaseReviewer(host:ReviewerHost) {
       }
       const row=visible.find(entry=>entry.id===id);
       if(!row)return;
-      if(msg.type==='focus')select(id,true);
+      if(msg.type==='focus'){
+        // A second click on this same grid may already be in flight. Focus alone
+        // does not change which rows, flags or actions belong to this view.
+        focus=id;
+        advanceFrom=undefined;
+        render(false,true);
+        host.focus(id);
+      }
       if(msg.type==='remove'&&!row.removeReason)host.edit(id,false);
       if(msg.type==='verdict'&&isReviewState(msg.value)){
         if(filters.review==='Open' && (msg.value==='pass'||msg.value==='fail'))advanceFrom=id;

@@ -59,7 +59,24 @@ their IDs in the new order. The list must retain at least one case. Every
 case must have a verified saved questionnaire. The API checks the existing
 inventory and both lists before saving. It preserves unchanged bytes on a
 no-op. It never generates results, changes the baseline or deletes history.
-Pipeline still checks coverage before delivery.
+A case with a linked flag stays selected, even after approval or resolution.
+Deleting the final flag releases that requirement. Baseline and manually added
+cases keep their independent reasons for inclusion.
+
+Before initializing or validating a list, call
+`readFlagCaseRequirements(policyRoot)` from the CRL SDK. On success,
+`caseIds` contains each explicitly linked case once in first-seen flag
+filename order. `flags` contains the linked records, including their IDs,
+status and `fields["mv-case-id"]`. An absent optional store under a valid
+policy gives an empty list. An invalid record or a stranded legacy store
+returns `{ ok: false, reason }`. Stop and reconcile that error before relying
+on the list.
+
+The read works before selection and does not filter by inventory. Compare
+the required IDs with the verified cases and the preserved selection.
+If a required case is missing, reconcile it in the source policy. Preserve
+human-selected bytes and flag records during packaging. Pipeline still
+checks coverage before delivery.
 
 If the result code is `conflict`, reload and reconcile the reviewer’s choices.
 For `busy`, wait for the other edit to finish. The API serializes cooperating

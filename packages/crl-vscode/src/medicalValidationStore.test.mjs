@@ -804,22 +804,17 @@ check("mvComplete: cases not clean → false regardless of flags", () => {
   assert.equal(mvComplete(P({ total: 2, passed: 1, pending: 1 }), { open: 0, resolved: 0, error: false }), false);
 });
 
-check("renderFlagChrome: open>0 → clickable ⚑ count (singular/plural)", () => {
-  const one = renderFlagChrome({ open: 1, resolved: 0, error: false });
-  assert.ok(one.includes("data-mv-flags"), "clickable hook");
-  assert.ok(one.includes(">⚑ 1 open flag<"), "singular label");
-  assert.ok(renderFlagChrome({ open: 3, resolved: 0, error: false }).includes(">⚑ 3 open flags<"), "plural label");
-});
-check("renderFlagChrome: open 0 with resolved → ✓ flags clear (clickable)", () => {
-  const c = renderFlagChrome({ open: 0, resolved: 2, error: false });
-  assert.ok(c.includes("✓ flags clear") && c.includes("data-mv-flags"));
-});
-check("renderFlagChrome: no flags at all → '' (nothing to say)", () => {
-  assert.equal(renderFlagChrome({ open: 0, resolved: 0, error: false }), "");
-});
-check("renderFlagChrome: a load error → ⚠ flags unreadable (still clickable)", () => {
-  const e = renderFlagChrome({ open: 0, resolved: 0, error: true });
-  assert.ok(e.includes("⚠ flags unreadable") && e.includes("data-mv-flags"));
+check("renderFlagChrome keeps the policy list clickable and emphasizes only an accurate open count", () => {
+  for (const open of [0,1,3]) {
+    const html=renderFlagChrome({open,resolved:open===0?2:0,error:false});
+    assert.match(html,/<button[^>]*data-mv-flags/);
+    assert.ok(html.includes(`Flags (${open} open)`));
+    assert.equal(html.includes('mv-flags-open'),open>0);
+  }
+  assert.match(renderFlagChrome({open:0,resolved:0,error:false}),/data-mv-flags/);
+  const error=renderFlagChrome({open:2,resolved:0,error:true});
+  assert.match(error,/data-mv-flags.*Flags unreadable/);
+  assert.doesNotMatch(error,/mv-flags-open|2 open/);
 });
 
 

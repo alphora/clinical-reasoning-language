@@ -274,7 +274,7 @@ test('actual host propagates authored concept IDs into badge placement and drawe
  const tree={conceptOccurrences:[{gid:'current',lib:'L',name:'New'},{gid:'replacement',lib:'OldLib',name:'Old'}],criterionOccurrences:[]};
  const c=vm.createContext({queueMicrotask,reconcileCaseFlags:()=>{},mode:'medical-validation',currentCel:'policy',findPolicySrc:()=>'/policy/src',readdirSync:()=>[],join:(...s)=>s.join('/'),
   crlStructure:[],conceptLayer:[{lib:'L',name:'New',id:'stable'},{lib:'OldLib',name:'Old',id:'other'}],
-  flagStoreDir:()=>'/flags',loadStoredFlags:()=>({flags:[flag]}),hasLegacyFlagStore:()=>({present:false}),
+  reviewLists:undefined,flagStoreDir:()=>'/flags',loadStoredFlags:()=>({flags:[flag]}),hasLegacyFlagStore:()=>({present:false}),
   flagsList:[],flagStateError:false,flagStoreWarning:false,flagStateNote:undefined,anchorCtx:undefined,
   computeFlagPlacement,resolveAnchor,views:new Map([['tree',tree]])});
  for(const name of ['reloadReviewFlags','flagPlacementFor','gidsForFlag'])vm.runInContext(transformSync(bodies.get(name),{loader:'ts'}).code,c);
