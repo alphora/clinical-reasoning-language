@@ -920,7 +920,7 @@ check("#203 Slice B + GAP 3: nodeMenu offers verdict + one 'Add flag on <target>
   assert.match(m[1], /choices\.map\(\(c\) =>/); // one menu item per target choice
   assert.match(m[1], /Add flag on \$\{c\.label\}/); // labeled per choice
   assert.match(m[1], /const ver = indexVersion/); // ver/cel captured BEFORE the menu
-  assert.match(m[1], /openFlagDrawer\(\{ target: pick\.choice \},session\)/); // #211: opens the drawer on the RESOLVED target
+  assert.match(m[1], /openFlagDrawer\(\{ target: pick\.choice \},session,caseId\)/); // capture both the resolved target and case
 });
 check("#203 GAP 3: flagTargetChoices — decision root → object-decision; a `when` → concept (object) + this condition (occurrence); a leaf → this recommendation", () => {
   const m = COCKPIT_SRC.match(/function flagTargetChoices\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/);
@@ -987,14 +987,14 @@ check("#203 Slice B: findDeclaration re-parses src/crl (live-buffer via crlText)
 check("#211: nodeMenu opens the drawer on the RESOLVED target (Option A) — openFlagDrawer, not a native gist chain", () => {
   const m = COCKPIT_SRC.match(/async function nodeMenu\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/);
   assert.ok(m, "nodeMenu body");
-  assert.match(m[1], /openFlagDrawer\(\{ target: pick\.choice \},session\)/); // the ONE seam; the webview never names a target
+  assert.match(m[1], /openFlagDrawer\(\{ target: pick\.choice \},session,caseId\)/); // the webview never names a target or case
   assert.doesNotMatch(m[1], /addFlagAtNode/); // the old scratch-editor chain is gone
 });
 check("#211: openFlagDrawer is a STANDALONE seam — MV-only, captures ver/cel, posts the drawer", () => {
   const m = COCKPIT_SRC.match(/function openFlagDrawer\(prefill[^)]*\)[^{]*\{([\s\S]*?)\n  \}/);
   assert.ok(m, "openFlagDrawer body");
   assert.match(m[1], /mode !== "medical-validation"\) return/); // MV-only
-  assert.match(m[1], /flagDraft = \{ \.\.\.prefill, cel: currentCel \}/); // capture the POLICY identity for the commit guard (not indexVersion)
+  assert.match(m[1], /flagDraft = \{ \.\.\.prefill, cel: currentCel,\s*caseId:\s*caseId\s*\?\?\s*undefined \}/); // capture both identities when opening
   assert.match(m[1], /postFlagDrawer\(\)/);
 });
 check("#211: commitFlagDraft — in-flight guard + DRY-RUN before any POST; identity keyed on currentCel/mode (NOT indexVersion)", () => {
@@ -1011,7 +1011,7 @@ check("#211: commitFlagDraft — in-flight guard + DRY-RUN before any POST; iden
   assert.match(m[1], /if \(currentCel !== cel \|\| mode !== "medical-validation"\)[\s\S]*?fail\("policy changed/);
   assert.doesNotMatch(m[1], /indexVersion !== ver/); // the buggy guard is gone
   assert.match(m[1], /if \(!built\.ok\) return fail/);
-  assert.match(m[1], /if \(loadStoredFlags\(storeDir\)\.warning\) return fail/);
+  assert.match(m[1], /const prior\s*=\s*loadStoredFlags\(storeDir\);\s*if \(prior\.warning\) return fail/);
   assert.doesNotMatch(m[1], /createGithubIssue|githubRepoForFile|githubToken/);
   // #210 Todo C [critical, both reviewers]: the in-flight lock MUST be armed BEFORE the first await, or two rapid Inserts
   // (or an agent submit racing the live webview Insert) both pass the top `if (flagCommitting)` check and double-POST/write.
@@ -1023,7 +1023,7 @@ check("MV flag submission is local: no issue creation, authentication or missing
   const m = COCKPIT_SRC.match(/async function commitFlagDraft\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/);
   assert.match(m[1], /flagCommitting = true;[\s\S]*?try \{/);
   assert.match(m[1], /\} finally \{\s*\n\s*flagCommitting = false;/);
-  assert.match(m[1], /saveFlag\(storeDir, built\.flag\)/);
+  assert.match(m[1], /const flag\s*=\s*linkCase\(built\.flag,\s*draft\.caseId,[^;]+prior\.flags,inserted\);[\s\S]*?saveFlag\(storeDir, flag\)/);
   assert.match(m[1], /flagDraft !== draft/);
   assert.doesNotMatch(m[1], /createGithubIssue|githubToken|githubRepoForFile|reportNoIssue|new vscode\.WorkspaceEdit/);
   assert.match(m[1], /return \{ ok: true, note: "flag saved" \}/);

@@ -9,7 +9,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   presentationGroups?: typeof installPresentationChoiceGroups, reviewControls?: typeof installLformsReviewControls) {
   const w = globalThis as any, doc = w.document, api = w.acquireVsCodeApi();
   const select = doc.getElementById("codeset"), start = doc.getElementById("start"), next = doc.getElementById("continue");
-  // REFACTOR:grounded: Default is explicit; availability updates never replace the mounted form.
+  // REFACTOR:grounded: changing cases resets the form. Availability alone never replaces edits.
   const restart = doc.getElementById("restart"), defaults=doc.getElementById('default');
   let defaultReason='Select a covered Decision Table row to use Default.', defaultLabel='', defaultBusy=false;
   let stale=false;
@@ -172,12 +172,20 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   cancel.addEventListener("click", () => { if (transitioning || !busy) return; transitioning = true; controls(); send("cancel"); });
   w.addEventListener("message", (event: any) => {
     const m = event.data;
+    if(m.type==='caseAvailability' && m.token===token){
+      doc.body.inert=!m.available;
+      const reason='Waiting for the policy to load. Your answers are retained.';
+      if(!m.available)status.textContent=reason;
+      else if(status.textContent===reason)status.textContent='';
+      return;
+    }
     if(m.type==='defaults'&&m.token===token){defaultReason=m.reason??'';defaultLabel=m.label??'';controls();return;}
     // Reset, select and cancel acknowledge with a new token. Ignore the outgoing request until then.
     if(transitioning && m.token===token && (m.type==="result" || m.type==="error"))return;
     if(m.type === "definitionStale"){if(typeof m.token!=="number" || m.token<=token)return;token=m.token;stale=true;busy=false;transitioning=false;mount.inert=true;restart.hidden=false;status.textContent=m.message;controls();return;}
     if(m.type === "restartError"){if(m.token!==token)return;status.textContent=m.message;return;}
     if (m.type === "initial") {
+      if(m.token<token)return;
       stale=false;mount.inert=false;restart.hidden=true;
       dependencies = m.dependencies ?? {};
       defaultReason=m.defaults?(m.defaults.reason??''):'Default is unavailable.';defaultLabel=m.defaults?.label??'';defaultBusy=false;
@@ -189,6 +197,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       doc.getElementById("codeset-label").hidden = m.states.length < 2;
       subject = m.subject;
       status.textContent = m.error || (m.initialStateError ? `Initial requests could not be loaded: ${m.initialStateError} Open More and select Default to load the selected row.` : m.states.length ? "Select Start, or open More and select Default to load the selected row." : "Open More and select Default to load the selected row, or add an initial request to start an empty assessment.");
+      if(m.loadingCase){busy=true;status.textContent='Loading '+(defaultLabel||'case')+'…';}
       controls();
     } else if (m.type === "cancelled") {
       token = m.token;if(!defaultBusy)outcomeValid=false;defaultBusy=false; busy = false; transitioning = false; if (m.id) select.value = m.id; status.textContent = m.message; controls();

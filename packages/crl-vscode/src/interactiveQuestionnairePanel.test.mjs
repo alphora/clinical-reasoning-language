@@ -224,3 +224,96 @@ test('the actual chrome callback waits for retargeting to finish and is inert af
  c.interactivePanelChanged();c.cockpitDisposed=true;pending.shift()();assert.deepEqual(painted,['new']);
  assert.deepEqual(widthRequests,['new'],'open/close restores widths only after retargeting, never after disposal');
 });
+
+// REFACTOR:grounded: open, reviewer change, advance and clearing selection share one tokenized owner.
+test('automatic saved case switch supersedes a pending load and preserves edits across an identical focus',async()=>{
+ let selected='alpha',requests=[];
+ const saved=id=>({caseId:id,initial:{...defaultState,id:'row-default:'+id,label:id},current:()=>id===selected,
+  saved:{planId:'plan',executionSha256:'digest',matches:()=>true,q:{resourceType:'Questionnaire',url:'urn:'+id},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:'+id}}});
+ const f=fixture(undefined,{defaults:{reviewerCase:()=>selected,describe:()=>({label:selected}),
+  load:()=>new Promise(resolve=>requests.push(resolve))}});
+ f.api.open('owner.cel');await f.receive({type:'ready'});const first=f.token();
+ assert.equal(requests.length,1);assert.equal(f.messages.at(-1).loadingCase,true);
+ selected='beta';f.api.caseChanged();assert.notEqual(f.token(),first);
+ f.finishCleanup();requests[1](saved('beta'));await new Promise(resolve=>setImmediate(resolve));
+ requests[0](saved('alpha'));await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(f.messages.filter(m=>m.type==='result').map(m=>m.questionnaire.url),['urn:beta']);
+ assert.equal(f.sessions.some(s=>s.evaluated),false);
+ await f.receive({type:'answersChanged',evaluationId:f.messages.at(-1).evaluationId,token:f.token()});
+ f.api.caseChanged();f.api.defaultsChanged();
+ assert.equal(requests.length,2);
+ f.api.caseAvailability(false);
+ assert.equal(f.messages.at(-1).available,false);
+ f.api.caseAvailability(true);
+ assert.equal(requests.length,2,'a temporary case parse failure preserves edited answers');
+ selected='gamma';f.api.caseChanged();
+ assert.equal(requests.length,3);
+ requests[2](saved('gamma'));await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.messages.at(-1).questionnaire.url,'urn:gamma','no Restart for unchanged definitions');
+ selected=undefined;f.api.caseChanged();
+ assert.equal(f.messages.at(-1).type,'initial');assert.equal(f.messages.at(-1).loadingCase,false);
+ assert(!f.messages.at(-1).states.some(x=>x.id.startsWith('row-default:')));
+});
+test('failed automatic switch clears the previous case and never evaluates a saved pair as fallback',async()=>{
+ let id='alpha';
+ const f=fixture(undefined,{defaults:{reviewerCase:()=>id,describe:()=>({label:id}),load:()=>{
+   if(id==='beta')throw Error('Missing verified pair');
+   return {caseId:id,initial:defaultState,current:()=>true,saved:{matches:()=>true,planId:'plan',executionSha256:'digest',q:{resourceType:'Questionnaire'},qr:{}}};
+ }}});
+ f.finishCleanup();f.api.open('policy.cel');await f.receive({type:'ready'});await new Promise(r=>setImmediate(r));
+ assert.equal(f.messages.at(-1).type,'result');
+ id='beta';f.api.caseChanged();await new Promise(r=>setImmediate(r));
+ assert.equal(f.messages.at(-2).type,'initial');assert.match(f.messages.at(-1).message,/Missing verified/);
+ assert.equal(f.sessions.some(s=>s.evaluated),false);
+});
+
+for(const early of [false,true])test('interrupted automatic load retries after recovery '+(early?'before':'after')+' cleanup',async()=>{
+ let version=0;
+ const loaded=[];
+ const f=fixture(undefined,{defaults:{reviewerCase:()=> 'beta',describe:()=>({label:'Beta'}),load:()=>{
+  const captured=version;
+  loaded.push(captured);
+  return {caseId:'beta',initial:defaultState,current:()=>version===captured,saved:{
+   planId:'plan',executionSha256:'digest',matches:()=>true,
+   q:{resourceType:'Questionnaire',url:'urn:beta:'+captured},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:beta:'+captured}}};
+ }}});
+ f.api.open('owner.cel');await f.receive({type:'ready'});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(loaded,[0]);
+ f.api.caseAvailability(false);version++;
+ if(early)f.api.caseAvailability(true);
+ f.finishCleanup();
+ await new Promise(resolve=>setImmediate(resolve));
+ if(!early)f.api.caseAvailability(true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(loaded,[0,1]);
+ const availability=f.messages.filter(m=>m.type==='caseAvailability');
+ assert.equal(availability[0].token,availability[1].token);
+ assert.deepEqual(f.messages.filter(m=>m.type==='result').map(m=>m.questionnaire.url),['urn:beta:1']);
+ assert.equal(f.messages.some(m=>m.type==='error'),false);
+ assert.equal(f.sessions.some(s=>s.evaluated),false);
+});
+
+test('a definition restart retires an interrupted case even if the new policy has no matching row',async()=>{
+ let selected='beta',calls=0;
+ const f=fixture(undefined,{defaults:{reviewerCase:()=>selected,describe:()=>({label:'Beta'}),load:()=>{
+  if(++calls>1)throw Error('Manual default unavailable');
+  return {caseId:'beta',initial:defaultState,current:()=>true};
+ }}});
+ f.api.open('owner.cel');await f.receive({type:'ready'});
+ f.api.caseAvailability(false);
+ f.api.definitionsChanged('owner.cel');selected=undefined;
+ f.api.caseAvailability(true);f.finishCleanup();
+ await f.receive({type:'restart',token:f.token()});
+ await f.receive({type:'start',token:f.token()});
+ const result=f.messages.at(-1);
+ assert.equal(result.type,'result');
+ await f.receive({type:'answersChanged',token:f.token(),evaluationId:result.evaluationId});
+ await f.receive({type:'default',token:f.token()});
+ assert.match(f.messages.at(-1).message,/Manual default unavailable/);
+ const token=f.token();
+ f.api.caseAvailability(false);f.api.caseAvailability(true);
+ assert.equal(f.token(),token);
+ assert.equal(f.messages.at(-1).type,'caseAvailability');
+ assert.equal(calls,2);
+});

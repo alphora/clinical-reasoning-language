@@ -1,0 +1,134 @@
+// REFACTOR:grounded: the host owns case order, filters and the IDs valid for each rendered view.
+import * as vscode from 'vscode';
+import { randomUUID } from 'node:crypto';
+import type { MvFlag } from '@smile-digital-health/crl';
+import { chooseFocus, findExamples, matchesFilters, revealFilters, type CaseExample, type CaseFilters,
+  type ReviewerRow, type ReviewerView } from './caseReviewer';
+import { caseReviewerHtml } from './caseReviewerHtml';
+import { isReviewState, type ReviewState } from './medicalValidationStore';
+
+export const reviewerType='crlCockpit.caseReviewer';
+export interface ReviewerHost {
+  focus(id:string|undefined):void;
+  verdict(id:string,value:ReviewState):boolean;
+  flag(id:string,flag:MvFlag['id']):Promise<void>;
+  edit(id:string,add:boolean):void;
+  inventory():{examples:CaseExample[];eligible:ReadonlySet<string>};
+  layout():void;
+}
+
+export function createCaseReviewer(host:ReviewerHost) {
+  let panel:vscode.WebviewPanel|undefined;
+  let all:ReviewerRow[]=[], visible:ReviewerRow[]=[], focus:string|undefined;
+  let advanceFrom:string|undefined;
+  let filters:CaseFilters={outcome:'Met',review:'Open'};
+  let token=randomUUID(), version=-1, ready=false, last='', message='', unavailable=false;
+  let offers=new Set<string>();
+  function post(content:unknown){ if(ready)void panel?.webview.postMessage(content); }
+  function render(force=false) {
+    const view:ReviewerView={...filters,focus,total:all.length,rows:visible,message};
+    const signature=JSON.stringify([version,view]);
+    if(!force && last===signature)return;
+    last=signature;
+    token=randomUUID();
+    offers.clear();
+    post({type:'view',token,view});
+  }
+  function select(id?:string, explicit=false) {
+    const before=focus;
+    const row=all.find(entry=>entry.id===id);
+    if(row)filters=revealFilters(row,filters);
+    const previous=visible;
+    visible=all.filter(item=>matchesFilters(item,filters));
+    focus=row?.id??chooseFocus(previous,visible,advanceFrom??focus);
+    advanceFrom=undefined;
+    render();
+    if(explicit||focus!==before)host.focus(focus);
+  }
+  function search(query:string,seq:number) {
+    offers.clear();
+    try {
+      const {examples,eligible}=host.inventory();
+      const selected=new Set(all.map(row=>row.id));
+      const items=findExamples(examples,query).map(({id,title,description,result})=>{
+        if(eligible.has(id)||selected.has(id))offers.add(id);
+        return {id,title,description,result,selected:selected.has(id),available:eligible.has(id)};
+      });
+      post({type:'matches',token,seq,items});
+    }catch(error){post({type:'matches',token,seq,items:[],reason:String(error)});}
+  }
+  async function receive(msg:any) {
+    if(msg?.type==='ready'){ready=true;render(true);return;}
+    if(!msg || msg.token!==token || unavailable)return;
+    message='';
+    try{
+      if(msg.type==='search' && typeof msg.query==='string' && Number.isSafeInteger(msg.seq)){
+        search(msg.query.slice(0,512),msg.seq);return;
+      }
+      if(msg.type==='filter'){
+        if(msg.filter==='outcome'&&['Met','Unmet','All'].includes(msg.value))filters.outcome=msg.value;
+        else if(msg.filter==='review'&&['Open','Reviewed','All'].includes(msg.value))filters.review=msg.value;
+        else return;
+        select();return;
+      }
+      const id=msg.id;
+      if(msg.type==='add'&&offers.has(id)){
+        if(all.some(row=>row.id===id))select(id,true);
+        else host.edit(id,true);
+        return;
+      }
+      const row=visible.find(entry=>entry.id===id);
+      if(!row)return;
+      if(msg.type==='focus')select(id,true);
+      if(msg.type==='remove'&&!row.removeReason)host.edit(id,false);
+      if(msg.type==='verdict'&&isReviewState(msg.value)){
+        if(filters.review==='Open' && (msg.value==='pass'||msg.value==='fail'))advanceFrom=id;
+        let saved=false;
+        try {saved=host.verdict(id,msg.value);}
+        finally {if(!saved)advanceFrom=undefined;}
+        if(!saved){
+          message='The verdict could not be saved. Check the review status and try again.';render(true);
+        }
+      }
+      if(msg.type==='flag'&&row.flags.some(f=>f.id===msg.flag))await host.flag(id,msg.flag);
+    }catch(error){
+      if(msg.token===token){message=error instanceof Error?error.message:String(error);render(true);}
+    }
+  }
+  return {
+    get panel(){return panel;},
+    get id(){return focus;},
+    open(column:vscode.ViewColumn) {
+      if(panel){panel.reveal(column,true);return;}
+      const view=panel=vscode.window.createWebviewPanel(reviewerType,'Medical Validation — Case Reviewer',
+        {viewColumn:column,preserveFocus:true},{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[]});
+      const listener=view.webview.onDidReceiveMessage(msg=>{if(panel===view)return receive(msg);});
+      view.onDidDispose(()=>{
+        listener.dispose();
+        if(panel===view){panel=undefined;ready=false;host.layout();}
+      });
+      view.webview.html=caseReviewerHtml(randomUUID());
+    },
+    reset() {
+      unavailable=false;
+      all=[];visible=[];focus=undefined;advanceFrom=undefined;message='';version=-1;
+      filters={outcome:'Met',review:'Open'};
+      render(true);
+    },
+    unavailable() {
+      // Retain the case and filters across a temporary build failure, with no actionable rows.
+      unavailable=true;all=[];visible=[];advanceFrom=undefined;
+      message='Cases are unavailable until the policy loads successfully.';
+      render(true);
+    },
+    update(rows:ReviewerRow[],revision:number,requested?:string,policyLoaded=false) {
+      // Flag and verdict changes cannot unlock a failed policy build.
+      if(unavailable && !policyLoaded)return;
+      const recovering=unavailable;
+      if(unavailable){unavailable=false;message='';}
+      all=rows;version=revision;
+      select(requested,!!requested||recovering);
+    },
+    dispose(){panel?.dispose();}
+  };
+}

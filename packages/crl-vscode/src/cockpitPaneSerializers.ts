@@ -50,6 +50,10 @@ export function registerCockpitPaneSerializers(
       }),
     );
   }
+  // REFACTOR:grounded: a restored case list must never retain the previous policy's row actions.
+  context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('crlCockpit.caseReviewer', {
+    async deserializeWebviewPanel(panel:vscode.WebviewPanel):Promise<void>{panel.dispose();},
+  }));
   // REFACTOR:grounded: retire persisted saved-FHIR tabs without restoring their UI or session.
   context.subscriptions.push(vscode.window.registerWebviewPanelSerializer('crlCockpit.fhirQuestionnaire', {
     async deserializeWebviewPanel(panel:vscode.WebviewPanel):Promise<void>{panel.dispose();},

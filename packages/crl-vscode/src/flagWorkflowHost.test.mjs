@@ -14,6 +14,14 @@ import {HOST_FLAG_CORRELATION_FIELDS, flagDisplayNameOf, flagFieldRulesOf, valid
 // Execute the actual private host handlers with controlled disk reads and modal completion.
 // VS Code refuses native modal dialogs in extension-test hosts.
 const source=ts.createSourceFile('cockpit.ts',readFileSync(fileURLToPath(new URL('./correspondenceCockpit.ts',import.meta.url)),'utf8'),ts.ScriptTarget.Latest,true);
+import {linkCase} from './caseReviewer';
+test('draft case is supplied by the host and preserved when saving',async()=>{
+ const h=submissionHarness();h.draft.caseId='first';
+ const outcome=await h.context.commitFlagDraft({tag:'other',summary:'Check',fields:{'mv-case-id':'wrong','mv-case-added':'true'}});
+ assert.equal(outcome.ok,true);
+ assert.equal(h.saved[0].fields['mv-case-id'],'first');
+ assert.equal(h.saved[0].fields['mv-case-added'],undefined);
+});
 const names=['writeFlagStatus','saveFlagEdit','deleteFlagFromDrawer','nodeFlagAction','openNodeFlags','reloadReviewFlags','flagPlacementFor','gidsForFlag','flagActionToggle','refreshFlagActionDrawer','commitFlagDraft','flagActionViewModel','assertMvWriteAllowed'];const bodies=new Map();
 function visit(node){if(ts.isFunctionDeclaration(node)&&names.includes(node.name?.text))bodies.set(node.name.text,node.getText(source));ts.forEachChild(node,visit);}visit(source);
 function submissionHarness(options={}) {
@@ -21,7 +29,8 @@ function submissionHarness(options={}) {
  let unblock;
  const document={getText:()=> 'saved CRL'};
  const pending=options.deferred?new Promise(resolve=>unblock=()=>resolve(document)):Promise.resolve(document);
- const context=vm.createContext({mvEditBusy:!!options.busy,mvRecoveryBlock:options.recovery,HOST_FLAG_CORRELATION_FIELDS,flagDraft:draft,flagCommitting:false,mode:'medical-validation',currentCel:'policy.cel',
+ // REFACTOR:grounded: the host captures ownership before any asynchronous request.
+ const context=vm.createContext({linkCase,reviewLists:{selected:['first']},mvEditBusy:!!options.busy,mvRecoveryBlock:options.recovery,HOST_FLAG_CORRELATION_FIELDS,flagDraft:draft,flagCommitting:false,mode:'medical-validation',currentCel:'policy.cel',
   flagNote:note=>notes.push(note),closeFlagDrawer:()=>context.flagDraft=undefined,findDeclaration:()=>({filePath:'policy.crl'}),
   hasForbiddenGistChars:text=>/[`;]/.test(text),flagStoreDir:()=>'/flags',loadStoredFlags:()=>({flags:[],warning:options.warning}),
   vscode:{workspace:{openTextDocument:()=>pending}},validateAndBuildMvFlagDraft:(_text,_target,args)=>{built.push(args);return {ok:true,flag:{...args,id:'new'}};},
@@ -245,7 +254,7 @@ test('retained issue-close warning allows explicit sign-in after an earlier decl
 test('node flag controls open disjoint categories and only MV can create',async()=>{
  const ke={id:'ke',category:'extraction'},mv={id:'mv',category:'validation'},opened=[],created=[],notes=[];
  const tree={gen:1,reveals:{node:{nodeKey:'q'}},flaggableGids:['gid']};
- const c=vm.createContext({views:new Map([['tree',tree]]),indexVersion:1,currentCel:'policy',mode:'medical-validation',
+ const c=vm.createContext({treeFlagCase:()=> 'first',CASE_FIELD:'mv-case-id',reviewer:{id:'first'},views:new Map([['tree',tree]]),indexVersion:1,currentCel:'policy',mode:'medical-validation',
    flagsByGid:new Map([['gid',[ke,mv]]]),flagsList:[ke,mv],flagStoreWarning:false,flagStateNote:undefined,
    guardDrawerDiscard:async()=>true,flagTargetChoices:()=>[{label:'Q'}],openFlagDrawer:v=>created.push(v),flagNote:v=>notes.push(v),
    toggleFlagActionView:f=>opened.push(f.id),vscode:{window:{showQuickPick:()=>{throw Error('Categories must not be combined in the chooser');}}},
@@ -263,7 +272,7 @@ test('actual host propagates authored concept IDs into badge placement and drawe
  const {computeFlagPlacement}=await import('./flagPlacement.ts');
  const flag={id:'f',anchor:{scope:'concept',name:'Old',library:'OldLib',entityId:'stable',label:'Old'}};
  const tree={conceptOccurrences:[{gid:'current',lib:'L',name:'New'},{gid:'replacement',lib:'OldLib',name:'Old'}],criterionOccurrences:[]};
- const c=vm.createContext({mode:'medical-validation',currentCel:'policy',findPolicySrc:()=>'/policy/src',readdirSync:()=>[],join:(...s)=>s.join('/'),
+ const c=vm.createContext({queueMicrotask,reconcileCaseFlags:()=>{},mode:'medical-validation',currentCel:'policy',findPolicySrc:()=>'/policy/src',readdirSync:()=>[],join:(...s)=>s.join('/'),
   crlStructure:[],conceptLayer:[{lib:'L',name:'New',id:'stable'},{lib:'OldLib',name:'Old',id:'other'}],
   flagStoreDir:()=>'/flags',loadStoredFlags:()=>({flags:[flag]}),hasLegacyFlagStore:()=>({present:false}),
   flagsList:[],flagStateError:false,flagStoreWarning:false,flagStateNote:undefined,anchorCtx:undefined,
@@ -279,4 +288,24 @@ test('actual host propagates authored concept IDs into badge placement and drawe
  assert.deepEqual([...c.gidsForFlag(flag)],[]);
  c.conceptLayer.pop();c.reloadReviewFlags();
  assert.equal(c.flagStateError,false);assert.equal(c.flagStateNote,undefined);assert.deepEqual([...c.gidsForFlag(flag)],['current']);
+});
+
+test('only a committed insertion can give a new off-list flag ownership of its case',async()=>{
+ for(const failure of ['none','list','flag']){
+  const h=submissionHarness({failSave:failure==='flag'}), writes=[];
+  h.draft.caseId='second';
+  h.context.writeReviewerList=next=>{if(failure==='list')throw Error('stale list');writes.push([...next]);};
+  h.context.rebuild=()=>{};
+  const result=await h.context.commitFlagDraft({tag:'other',summary:'Check',stub:'Review this case'});
+  assert.equal(result.ok,failure==='none',result.note);
+  assert.deepEqual(writes,failure==='list'?[]:[['first','second']]);
+  if(failure==='none'){
+   assert.equal(h.saved[0].fields['mv-case-id'],'second');
+   assert.equal(h.saved[0].fields['mv-case-added'],'true');
+  }else{
+   assert.equal(h.saved.length,0);
+   assert.equal(h.context.flagDraft,h.draft);
+   assert.match(result.note,failure==='flag'?/Case added.*flag not saved/:/stale list/);
+  }
+ }
 });

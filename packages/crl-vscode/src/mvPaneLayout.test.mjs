@@ -66,3 +66,31 @@ test('command failure is reported and a later request can recover',async()=>{
   },e=>errors.push(e));
   try{c.request();await settle();assert.equal(errors.length,1);fail=false;c.request();await settle();assert.equal(writes.length,1);}finally{c.dispose();}
 });
+
+// REFACTOR:grounded: layout leaf order stays stable around the vertically stacked center.
+test('reviewer sits over the tree, full-height side panes share compact widths, resize keeps the user split',()=>{
+ const stack=compactMvLayout(layout(300,300,300,1100),3,[1,4],2);
+ assert.deepEqual(stack.groups.map(g=>g.size),[380,1240,380]);
+ assert.equal(stack.groups[1].groups.length,2);
+ assert.equal(stack.groups[1].groups[0].size,.29);
+ const resized={orientation:0,groups:[{size:250},{size:250,groups:[{size:201},{size:580}]},{size:1500}]};
+ const next=compactMvLayout(resized,3,[1,4],2);
+ assert.deepEqual(next.groups.map(g=>g.size),[380,1240,380]);
+ assert.deepEqual(next.groups[1].groups,resized.groups[1].groups);
+ assert.equal(compactMvLayout(next,3,[1,4],2),undefined);
+});
+
+test('opening side panes after a vertical split gives the side panes full height',()=>{
+ const center={size:1500,groups:[{size:241},{size:590,groups:layout(850,650).groups}]};
+ const original={orientation:0,groups:[{size:300},center]};
+ const next=compactMvLayout(original,3,[1,4],2);
+ assert.deepEqual(next,{orientation:0,groups:[{size:380},{size:1040,groups:[{size:241},{size:590}]},{size:380}]});
+ assert.equal(compactMvLayout(next,3,[1,4],2),undefined);
+ assert.equal(compactMvLayout(original,3,[1],2),undefined,'never lift an unrelated lower tab');
+ for(const [top,bottom,tree,side] of [[layout(600,700).groups,undefined,3,1],[undefined,layout(600,700).groups,2,3]]) {
+   const restored=compactMvLayout({orientation:1,groups:[{size:241,groups:top},{size:590,groups:bottom}]},tree,[side],tree-1);
+   assert.equal(restored.orientation,0);
+   assert.equal(restored.groups[side===1?0:1].size,380);
+   assert.deepEqual(restored.groups[tree-2],{size:920,groups:[{size:241},{size:590}]});
+ }
+});

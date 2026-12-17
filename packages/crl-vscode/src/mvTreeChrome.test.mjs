@@ -55,7 +55,8 @@ test('Nautilus log stays enabled before any report exists and carries only the e
 test('Nautilus log is the first Actions button and glows only when the log is available',()=>{
   const x=input();x.nautilusLog={token:'owned',present:true};x.tools='<button>Review verdicts</button>';
   let html=renderMvTreeChrome(x);
-  assert.match(html,/aria-label="Actions"[^]*?<button[^>]*mv-log-present[^>]*>Nautilus log<\/button>[^]*?Review verdicts/);
+  // REFACTOR:grounded: reviewers keep the log in view while the old dashboard is collapsed.
+  assert.match(html,/mv-quick[^]*?<button[^>]*mv-log-present[^>]*>Nautilus log<\/button>[^]*?<details class="mv-more"><summary>More<\/summary>[^]*?Review verdicts/);
   x.nautilusLog.present=false;html=renderMvTreeChrome(x);
   assert.match(html,/<button[^>]*data-open-mv-fix-log[^>]*>Nautilus log<\/button>/);
   assert.doesNotMatch(html,/<button[^>]*mv-log-present[^>]*>Nautilus log/);

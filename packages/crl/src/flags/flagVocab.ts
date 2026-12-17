@@ -14,7 +14,8 @@
 // validation-concern is AI-only finer metadata — descriptive, never gate/label-affecting.
 import type { FlagStatus, MvFlagCategory } from "./mvFlag";
 import { FLAG_CONTEXT_FIELDS, type FlagContext } from "./flagContext";
-export const HOST_FLAG_CORRELATION_FIELDS = ["ke-flag", "ke-question-revision", "ke-content-revision", "mv-answer"] as const;
+// REFACTOR:grounded: case links, like answer links, come from the owning host context.
+export const HOST_FLAG_CORRELATION_FIELDS = ["ke-flag", "ke-question-revision", "ke-content-revision", "mv-answer", "mv-case-id", "mv-case-added"] as const;
 
 export type { FlagStatus } from "./mvFlag"; // re-home point: the flag surfaces import `FlagStatus` from the vocab (or the barrel)
 

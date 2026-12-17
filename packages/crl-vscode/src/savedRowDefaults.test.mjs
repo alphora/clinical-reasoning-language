@@ -101,3 +101,14 @@ it("refuses missing or replaced results, different ownership and a changed selec
   expect(next.current()).toBe(false);
   expect(()=>forms.load(cel,row,lists)).toThrow(/list changed/);
 });
+
+// REFACTOR:grounded: selection is a review filter, never a reason to lose another case's edits.
+it('preserves the current verified form across unrelated selection edits but requires live membership',()=>{
+ put(manifest,{});
+ const prior=forms.load(cel,row,lists);
+ put('src/cel/mv/selected.json',{schemaVersion:1,caseIds:['beta','alpha']});
+ forms.invalidate();
+ expect(prior.saved.matches()).toBe(true);
+ put('src/cel/mv/selected.json',{schemaVersion:1,caseIds:['beta']});
+ expect(prior.saved.matches()).toBe(false);
+});

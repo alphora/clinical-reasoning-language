@@ -7,6 +7,7 @@
 // its generate-<svc>.ts + golden/<svc>.json land.
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -29,7 +30,8 @@ for (const svc of services) {
       platform: "node",
       format: "cjs",
       target: "node18",
-      alias: { vscode: stub },
+      // Match esbuild.js. The UMD entry hides relative imports inside a factory.
+      alias: { vscode: stub, "jsonc-parser": createRequire(import.meta.url).resolve("jsonc-parser/lib/esm/main.js") },
       outfile: bundle,
       logLevel: "silent",
     });

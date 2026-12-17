@@ -34,7 +34,9 @@ describe("registerCockpitPaneSerializers", () => {
     for (const pane of ALL_PANES) {
       assert.ok(vscode.__registered.has(cockpitViewType(pane)), `no serializer for pane '${pane}'`);
     }
-    assert.equal(c.subscriptions.length, ALL_PANES.length + 2, "retained panes, retired-tab cleanup and Branch Questionnaire registrations are disposable");
+    // REFACTOR:grounded: the case reviewer also owns an independent editor group.
+    assert.ok(vscode.__registered.has("crlCockpit.caseReviewer"));
+    assert.equal(c.subscriptions.length, ALL_PANES.length + 3, "all panes and retired-tab cleanup are disposable");
   });
 
   it("DISPOSES the restored panel rather than adopting it", () => {

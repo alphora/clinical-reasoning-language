@@ -12,7 +12,8 @@ function setup() {
   const created = [], opened = [], choices = [{ kind: 'concept', label: 'Concept' }, { kind: 'decision', label: 'This condition' }];
   const state = {
     views: new Map([['tree', tree]]), mode: 'medical-validation', indexVersion: 1, currentCel: 'policy.cel',
-    flagsByGid: new Map(), flagTargetChoices: () => choices,
+    // REFACTOR:grounded: the clicked case is captured before the scope chooser.
+    treeFlagCase:()=> 'case-A', reviewer:{id:'case-A'}, CASE_FIELD:'mv-case-id', flagsByGid: new Map(), flagTargetChoices: () => choices,
     flagNote: () => {}, openNodeFlags: gid => opened.push(gid), openFlagDrawer: draft => created.push(draft),
     guardDrawerDiscard: async () => true,
     vscode: { window: { showQuickPick: async items => items[1] } },
@@ -45,4 +46,19 @@ test('single target skips scope picker and discard cancellation preserves the dr
   s.state.vscode.window.showQuickPick = async () => { throw Error('Unexpected scope picker'); };
   s.state.guardDrawerDiscard = async () => false; await s.run('r','g',3); expect(s.created).toEqual([]);
   s.state.guardDrawerDiscard = async () => true; await s.run('r','g',3); expect(s.created[0].target).toBe(s.choices[0]);
+});
+
+test('another case at this node cannot consume the create action, including during confirmation',async()=>{
+ for(const when of ['before','during']){
+  const {state,run,opened,created}=setup();
+  const other=()=>state.flagsByGid.set('g',[{category:'validation',fields:{'mv-case-id':'case-B'}}]);
+  if(when==='before')other();
+  else state.guardDrawerDiscard=async()=>{other();return true;};
+  await run('r','g',3);
+  expect(opened).toEqual([]);
+  expect(created).toHaveLength(1);
+  state.flagsByGid.set('g',[{category:'validation',fields:{'mv-case-id':'case-A'}}]);
+  await run('r','g',3);
+  expect(opened).toEqual(['g']);
+ }
 });

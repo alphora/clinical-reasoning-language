@@ -8,6 +8,7 @@ import { planPresentationEdit, planTerminologyEdit } from '@smile-digital-health
 import type { WordingTarget } from './presentationProposal';
 import type { AnswerTarget, AnswerChange } from './answerEditing';
 import type { RouteCard } from './routeCards';
+import { linkCase } from './caseReviewer';
 
 const localSourceFile = (root: string, file: string):string|undefined => {
   const rel = relative(root, file).replace(/\\/g, '/');
@@ -37,22 +38,28 @@ export function answerSourceState(target:AnswerTarget,system:string,code:string)
   return {display:member.display,description:member.description??'',qualifications};
 }
 function currentFlags(dir:string){const loaded=loadFlags(dir);if(loaded.warning)throw new Error(loaded.warning);return loaded.flags;}
-function persistRequest(dir:string,request:QaEditRequest,authored:unknown=request.before):MvFlag|undefined {
-  const current=currentFlags(dir).find(f=>f.id===qaEditFlagId(request.target));
+// REFACTOR:grounded: a shared wording request keeps its originating case across later edits.
+function persistRequest(dir:string,request:QaEditRequest,authored:unknown=request.before,caseId?:string):MvFlag|undefined {
+  const flags=currentFlags(dir);
+  const current=flags.find(f=>f.id===qaEditFlagId(request.target));
   const applied=!!current?.editRequest && canonicalMvValue(current.editRequest.desired)===canonicalMvValue(authored);
   const next=buildQaEditFlag(request,current,undefined,applied);
+  if(next && next!==current){
+    if(current)next.fields={...current.fields,...next.fields};
+    else if(caseId)next.fields=linkCase(next,caseId,[caseId],flags).fields;
+  }
   if(next)saveFlag(dir,next);else if(current)removeFlag(dir,current.id);
   return next;
 }
-export function saveQuestionRequest(root:string,dir:string,target:WordingTarget,text:string,description:string){
+export function saveQuestionRequest(root:string,dir:string,target:WordingTarget,text:string,description:string,caseId?:string){
   if(target.editable===false)throw new Error(target.readOnlyReason??'Question wording is read-only.');
   if(readFileSync(target.filePath,'utf8')!==target.baseline)throw new Error('Question wording changed. Re-pin before saving.');
   const identity=questionFlagTarget(root,target),before={text:target.questionText,description:target.questionDescription};
   if(text!==before.text || description!==before.description)planPresentationEdit(target.baseline,
     {library:target.library,concept:target.concept,context:identity.context,questionText:text,questionDescription:description});
-  return persistRequest(dir,{kind:'question-edit',target:identity,before,desired:{text,description}});
+  return persistRequest(dir,{kind:'question-edit',target:identity,before,desired:{text,description}},before,caseId);
 }
-export function saveAnswerRequest(root:string,dir:string,target:AnswerTarget,change:AnswerChange){
+export function saveAnswerRequest(root:string,dir:string,target:AnswerTarget,change:AnswerChange,caseId?:string){
   if(!target.editable)throw new Error(target.readOnlyReason??'Answer terminology is read-only.');
   if(readFileSync(target.filePath,'utf8')!==target.baseline || target.consumers.some(c=>readFileSync(c.filePath,'utf8')!==c.baseline))
     throw new Error('Answer terminology or its consuming questions changed. Re-pin before saving.');
@@ -80,7 +87,7 @@ export function saveAnswerRequest(root:string,dir:string,target:AnswerTarget,cha
     members.delete(JSON.stringify([change.system,change.code]));if(!members.size)throw new Error('Add a replacement before deleting the final answer.');
   }
   const inputBefore=before ?? (change.operation==='delete' ? existing?.before??existing?.desired??null : null);
-  return persistRequest(dir,{kind:'answer-crud',target:identity,before:inputBefore,desired},before);
+  return persistRequest(dir,{kind:'answer-crud',target:identity,before:inputBefore,desired},before,caseId);
 }
 export interface QaFlagView { id:string; status:'pending-fix'|'fixed'|'approved'; authored:string; requested:string }
 const view=(flag:MvFlag,authored:string,requested:string):QaFlagView=>({id:flag.id,status:mvReviewStatus(flag),authored,requested});

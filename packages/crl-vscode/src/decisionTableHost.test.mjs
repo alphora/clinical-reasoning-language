@@ -102,7 +102,8 @@ test('Default context follows the focused full case; uncovered/stale rows cannot
  let mode='medical-validation',currentCel='policy',indexVersion=1,focusedBranchSession,questionnaireDefaultIdentity,questionnaireDefaultRevision=0,questionnaireDefaultClock=new Date();
  const cockpitDisposed=false,caseDisplayName=x=>x,rowQuestionnaireDefaults=()=>({id:'row-default:a'});
  let decisionTable={epoch:'table',sessions:new Map(deps.rows.map(row=>[row.id,row]))};
- const currentDefinitions={digest:'one'},state={selection:{caseId:'legacy'}};
+ // REFACTOR:grounded: table fallback applies when the reviewer has no active case.
+ const reviewer={},reviewLists=undefined,currentDefinitions={digest:'one'},state={selection:{caseId:'legacy'}};
  const scenarioByCaseId=new Map([['aCase',{case:{name:'A'},compartmentDir:'a'}],['legacy',{case:{name:'Legacy'}}]]);
  const focusedCaseId=state=>state.selection.caseId,focusedScenario=()=>scenarioByCaseId.get('legacy');
  let updates=0;const interactiveQuestionnaire={defaultsChanged:()=>updates++};
@@ -218,6 +219,7 @@ test('opening Result moves the existing FHIR pane after it, while row updates pr
 function sourcePaneHost(options={}){
  return host(['toggleQuestionnairePane','openHighlightedSourceLeft','focusTreeForHighlightedSource','ensurePane'],`
  let mode='medical-validation',currentCel='policy',indexVersion=1,cockpitDisposed=false,highlightedSourceOpening=false;
+ const reviewer={panel:undefined};
  const created=[],visibility=[],paint=[],errors=[],calls=[],listeners=new Set();let disposedListeners=0;
  const treeGroup={viewColumn:1,tabs:['tree']},resultGroup={viewColumn:2,tabs:['result']},fhirGroup={viewColumn:3,tabs:['fhir']};
  let groups=[treeGroup,resultGroup,fhirGroup],active=fhirGroup;
@@ -281,4 +283,71 @@ test('closing a table restores support widths even with Result Questionnaire alr
  const syncQuestionnaireDefaults=()=>{},branchQuestionnaire={close(){}},snapshotCapture={settleEmpty(){}},coord={disposePane(){}},views=new Map();
  `,`return{close:closeDecisionTable};`,{layoutRequests});
  h.close();assert.equal(layoutRequests.length,1);h.close();assert.equal(layoutRequests.length,1,'already closed is inert');
+});
+
+test('flag membership follows committed changes and retries a blocked removal without taking manual ownership',async()=>{
+ const {flagSelection,rememberFlagSelection}=await import('./caseReviewer');
+ const {isDeepStrictEqual}=await import('node:util');
+ const h=host(['reconcileCaseFlags'],`
+ const mode='medical-validation',cockpitDisposed=false,flagStoreWarning=false;
+ const {flagSelection,rememberFlagSelection,isDeepStrictEqual}=deps;
+ const reviewLists={selected:['a'],default:['a'],inventory:['a','b']};
+ let knownCaseFlags=[],flagsList=[],blocked=false;
+ const saved=[],warnings=[],reviewerInventory=()=>({eligible:new Set(['a','b'])});
+ function reportFlagSelection(msg){if(msg)warnings.push(msg);}
+ function refreshReviewer(){}
+ function rebuild(){}
+ function saveFlag(dir,f){saved.push(f);}
+ function loadStoredFlags(){return {flags:flagsList};}
+ function writeReviewerList(next){if(blocked)throw Error('busy');reviewLists.selected=next;}
+ `,`return {saved,warnings,reviewLists,sync(flags,lock=false){blocked=lock;flagsList=flags;reconcileCaseFlags('flags',flags);}}`,
+ {flagSelection,rememberFlagSelection,isDeepStrictEqual});
+ const flag={id:'check',category:'validation',fields:{'mv-case-id':'b'}};
+ h.sync([flag],true);
+ assert.equal(h.saved.length,0);
+ h.reviewLists.selected=['a','b'];
+ h.sync([flag]);h.sync([]);
+ assert.deepEqual(h.reviewLists.selected,['a','b'],'competing manual insertion wins');
+ h.reviewLists.selected=['a'];
+ h.sync([flag]);
+ assert.deepEqual(h.reviewLists.selected,['a','b']);
+ const edited={...flag,gist:'Changed concurrently'};
+ h.sync([edited]);
+ assert.equal(h.saved.length,0,'reconciling ownership never rewrites observed flags');
+ h.sync([],true);
+ assert.deepEqual(h.reviewLists.selected,['a','b']);
+ h.sync([]);
+ assert.deepEqual(h.reviewLists.selected,['a']);
+ assert.equal(h.warnings.length,2);
+});
+
+test('only an explicit case owns a tree action and a saved form stays with the reviewer during table exploration',()=>{
+ const h=host(['treeFlagCase','questionnaireDefaultContext'],`
+ const mode='medical-validation', currentCel='policy', currentDefinitions={digest:'one'},indexVersion=4,reviewer={id:'a'};
+ const state={caseId:'a'},focusedCaseId=s=>s.caseId;
+ const decisionTable={suspended:false},focusedBranchSession={id:'session',caseId:'b',mounted:true},branchSessionCurrent=()=>true;
+ const scenarioByCaseId=new Map([['a',{name:'Case A',compartmentDir:'a'}],['b',{name:'Case B',compartmentDir:'b'}]]);
+ `,`return {owner:treeFlagCase,context:questionnaireDefaultContext,state};`);
+ assert.equal(h.owner(),'a');
+ h.state.caseId='b';
+ assert.equal(h.owner(),undefined);
+ assert.equal(h.owner({row:{cases:[{},{}]},caseId:'b'}),undefined);
+ assert.equal(h.owner({row:{cases:[{}]},caseId:'b'}),'b');
+ assert.equal(h.context().scenario.name,'Case A');
+});
+
+test('adding a different case drops old cards while removing an unrelated case preserves them',()=>{
+ const h=host(['restoreCasePin'],`
+ const mode='medical-validation',reviewer={id:'b'},events=[];
+ let pinnedCards;
+ const branchQuestionnaire={close:()=>events.push('closed')};
+ function pinCards(id){pinnedCards={caseId:id};events.push(id);}
+ `,`return {reviewer,events,restore:restoreCasePin};`);
+ const original={caseId:'a',payload:{showQuestions:true}};
+ h.restore(original,'a');
+ assert.deepEqual(h.events,['closed']);
+ h.reviewer.id='a';
+ h.restore(original,'a');
+ h.restore({...original,caseId:'other'},'a');
+ assert.deepEqual(h.events,['closed','a','other']);
 });

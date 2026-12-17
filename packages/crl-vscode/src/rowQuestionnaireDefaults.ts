@@ -11,7 +11,7 @@ export interface SavedDefault {
   qr:Fhir;
   planId:string;
   executionSha256:string;
-  /** A change in row focus alone does not change a form already loaded by the reviewer. */
+  /** Verify the loaded case independently of other cases entering or leaving review. */
   matches:()=>boolean;
 }
 
@@ -25,7 +25,7 @@ function resultStamp({projectRoot:root,files}:CelSuite):string {
   const digest=createHash('sha256');
   // A frozen ID can survive a change to its facts. Include the physical sources even
   // when an edit races the VS Code watcher or leaves the lists and manifest unchanged.
-  const paths=new Set(['package.json','src/cel/mv/default.json','src/cel/mv/selected.json',
+  const paths=new Set(['package.json','src/cel/mv/default.json',
     suiteResultsManifestPath("regression")].map(file=>join(root,file)));
   for(const file of files) {
     paths.add(file.path);
@@ -43,6 +43,16 @@ function resultStamp({projectRoot:root,files}:CelSuite):string {
 export class SavedRowDefaults {
   private cache?: {root:string; stamp:string; index:RegressionCaseIndex};
   invalidate(){ this.cache=undefined; }
+  // REFACTOR:grounded: search and form loading share one verified inventory per snapshot.
+  inventory(suite:CelSuite) {
+    const root=suite.projectRoot,stamp=resultStamp(suite);
+    if(this.cache?.root!==root || this.cache.stamp!==stamp) {
+      const checked=verifyRegressionResults(root);
+      if(!checked.ok)throw Error(checked.reason);
+      this.cache={root,stamp,index:checked.index};
+    }
+    return this.cache;
+  }
   load(cel:string,scenario:ScenarioViewModel,rendered:CaseLists) {
     const selected=resolveCelSuite(cel,"regression");
     if(!selected.ok)throw Error(selected.diagnostics.map(d=>d.message).join('; '));
@@ -54,13 +64,7 @@ export class SavedRowDefaults {
     if(!existsSync(join(root,suiteResultsManifestPath("regression")))) {
       throw Error('Install the verified regression results before opening this saved form.');
     }
-    const stamp=resultStamp(selected.suite);
-    if (this.cache?.root!==root || this.cache.stamp!==stamp) {
-      const checked=verifyRegressionResults(root);
-      if(!checked.ok)throw Error(checked.reason);
-      this.cache={root,stamp,index:checked.index};
-    }
-    const snapshot=this.cache, {index}=snapshot;
+    const snapshot=this.inventory(selected.suite), {index,stamp}=snapshot;
     const input=index.cases.get(id);
     if(!input || input.sourceFile!==scenario.case.sourceFile || input.caseName!==scenario.case.name ||
         input.compartmentDir!==scenario.compartmentDir || !index.eligible.has(id)) {
@@ -71,7 +75,7 @@ export class SavedRowDefaults {
         // Re-enumerate membership too. A newly added file can duplicate an ID
         // without touching any of the original files.
         const latest=resolveCelSuite(root,"regression");
-        if(!latest.ok || !latest.suite.caseLists || resultStamp(latest.suite)!==stamp)return false;
+        if(!latest.ok || !latest.suite.caseLists?.selected.includes(id) || resultStamp(latest.suite)!==stamp)return false;
         index.load(id);
         return true;
       } catch {return false;}

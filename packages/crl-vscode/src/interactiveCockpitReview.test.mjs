@@ -51,7 +51,8 @@ it('actual question handler routes focus to the chosen table row and flags to it
  const f=fixture();f.target.session={id:'row'};
  await f.c.interactiveQuestionAction(f.context,'focus','q');expect(f.actions[0]).toEqual(['row',f.target.session]);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='armQuestionFocus'&&a[1].key==='key')).toBe(true);
  f.c.acceptQuestionFocusResult(f.target.view,{...f.target.view.questionFocus,status:'armed'},f.target.session);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='focusQuestionNode')).toBe(true);
- await f.c.interactiveQuestionAction(f.context,'flag','q');expect(f.actions.at(-1)).toEqual(['flag','reveal','gid',2,'validation',f.target.session]);
+ // REFACTOR:grounded: a standalone assessment has no case, even over a focused table.
+ await f.c.interactiveQuestionAction(f.context,'flag','q');expect(f.actions.at(-1)).toEqual(['flag','reveal','gid',2,'validation',f.target.session,null]);
 });
 it('question Focus selects the structural owner then waits for the exact question render ACK',async()=>{
  const f=fixture();f.target.view.acked=false;
@@ -98,7 +99,7 @@ it('real owner disclosure renders synchronously before Focus arms the new genera
 it('actual pencil handler opens the existing editor expanded and saves an MV question request',async()=>{
  const f=fixture();await f.c.interactiveQuestionAction(f.context,'edit','q');const payload=f.payloads[0];expect(payload.cards[0].editing).toBe(true);expect(payload.cards[0].text).toBe('Question');
  await f.c.saveInteractiveQuestion({type:'routeCardSave',token:payload.token,key:payload.cards[0].id,fields:{questionText:'Updated',questionDescription:'More'}});
- expect(f.actions.find(a=>a[0]==='save').slice(-2)).toEqual(['Updated','More']);expect(f.payloads.at(-1).ok).toBe(true);
+ expect(f.actions.find(a=>a[0]==='save').slice(-3)).toEqual(['Updated','More',undefined]);expect(f.payloads.at(-1).ok).toBe(true);
  expect(f.payloads.findLast(p=>p.cards)?.authoritativeDrafts).toBe(true);
 });
 it('opens pending requested wording and preserves it when saved unchanged or description-only edited',async()=>{
@@ -107,7 +108,7 @@ it('opens pending requested wording and preserves it when saved unchanged or des
   f.c.flagsList=[buildQaEditFlag({kind:'question-edit',target:identity,before:{text:'Question',description:'Description'},desired:{text:'Requested question',description:'Requested description'}})];
   await f.c.interactiveQuestionAction(f.context,'edit','q');const card=f.payloads[0].cards[0];expect(card.text).toBe('Requested question');expect(card.description).toBe('Requested description');expect(card.questionRequest.id).toBe(f.c.flagsList[0].id);
   await f.c.saveInteractiveQuestion({type:'routeCardSave',token:f.c.interactiveEdit.token,key:card.id,fields:{questionText:card.text,questionDescription:description}});
-  expect(f.actions.find(a=>a[0]==='save').slice(-2)).toEqual(['Requested question',description]);
+  expect(f.actions.find(a=>a[0]==='save').slice(-3)).toEqual(['Requested question',description,undefined]);
  }
 });
 it('rechecks dirty source on save and keeps the editor draft',async()=>{
