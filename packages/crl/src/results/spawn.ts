@@ -10,7 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 
 /** The engine entry point. ⚠ `applyR5` ONLY — the R4 processor re-opens the null-behaviour findings. */
@@ -213,16 +213,39 @@ export type JarVerification =
 export function verifyJar(jarPath: string, expectedSha256: string): JarVerification {
   if (!existsSync(jarPath)) return { ok: false, reason: "missing" };
   if (!statSync(jarPath).isFile()) return { ok: false, reason: "not-a-file" };
-  const buf = readFileSync(jarPath);
-  const actual = createHash("sha256").update(buf).digest("hex");
+  // REFACTOR:grounded: verify every reservation, including a warm worker, in one bounded pass.
+  // ZIP entry names are stored uncompressed. A name may span even several short reads.
+  const marker = Buffer.from(LAUNCHER_ENTRY);
+  const chunkSize = 256 * 1024;
+  const buffer = Buffer.allocUnsafe(chunkSize + marker.length - 1);
+  const hash = createHash("sha256");
+  let hasLauncher = false;
+  const fd = openSync(jarPath, "r");
+  try {
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) return { ok: false, reason: "not-a-file" };
+    const size = opened.size;
+    let position = 0, carry = 0;
+    while (position < size) {
+      const count = readSync(fd, buffer, carry, Math.min(chunkSize, size - position), position);
+      if (!count) throw new Error("Engine JAR ended during verification.");
+      const end = carry + count;
+      hash.update(buffer.subarray(carry, end));
+      position += count;
+      if (hasLauncher) continue;
+      hasLauncher = buffer.subarray(0, end).includes(marker);
+      carry = hasLauncher ? 0 : Math.min(marker.length - 1, end);
+      buffer.copyWithin(0, end - carry, end);
+    }
+    if (fstatSync(fd).size !== size) throw new Error("Engine JAR size changed during verification.");
+  } finally {
+    closeSync(fd);
+  }
+  const actual = hash.digest("hex");
   if (actual !== expectedSha256.toLowerCase()) {
     return { ok: false, reason: "sha-mismatch", actualSha256: actual };
   }
-  // ⚠ SAME READ. The buffer is already here and the jar is approximately 217 MB; scanning it for the launcher entry
-  // costs nothing, while reading the file twice to answer a second question about it costs a lot.
-  // A zip stores entry names uncompressed in both the local header and the central directory, so a
-  // plain substring search answers "is this class in the archive" without a zip reader.
-  return { ok: true, sha256: actual, hasLauncher: buf.includes(LAUNCHER_ENTRY) };
+  return { ok: true, sha256: actual, hasLauncher };
 }
 
 /**
