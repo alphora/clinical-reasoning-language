@@ -1,7 +1,7 @@
 // REFACTOR:grounded: case identity, actual clinical result and human verdict are independent.
 import { determinationCategory, displayDetermination, isOpen, MV_CASE_ID_FIELD as CASE_FIELD,
   MV_CASE_ADDED_FIELD as AUTOMATIC_FIELD, requiredCaseIdsForFlags,
-  type MvFlag, type ScenarioViewModel, type ViewNode } from '@smile-digital-health/crl';
+  type CaseLists, type MvFlag, type ScenarioViewModel, type ViewNode } from '@smile-digital-health/crl';
 import { caseDisplayName } from './caseDisplayName';
 import type { ReviewState } from './medicalValidationStore';
 
@@ -27,6 +27,7 @@ export interface ReviewerView extends CaseFilters {
   total: number;
   counts: Record<ReviewFilter, number>;
   rows: ReviewerRow[];
+  resetList?: { enabled:boolean; title:string };
   message?: string;
 }
 
@@ -83,6 +84,30 @@ export function chooseFocus(previous:readonly ReviewerRow[], visible:readonly Re
 export { CASE_FIELD, AUTOMATIC_FIELD };
 export function caseFlags(flags:readonly MvFlag[],id:string) {
   return flags.filter(flag=>flag.fields[CASE_FIELD]===id);
+}
+
+// REFACTOR:grounded: restore the entire ordered baseline, retaining extra cases still required by flags.
+export type ListReset = {caseIds:string[]; detail:string} | {disabled:string};
+export function planListReset(lists:Pick<CaseLists,'selected'|'default'>|undefined,
+  flags:readonly MvFlag[], incomplete:boolean):ListReset|undefined {
+  if(!lists)return undefined;
+  if(incomplete)return {disabled:'Check the flag records before resetting the list.'};
+  const {selected,default:baseline}=lists;
+  const defaults=new Set(baseline), required=new Set(requiredCaseIdsForFlags(flags));
+  const added=selected.filter(id=>!defaults.has(id));
+  const kept=added.filter(id=>required.has(id));
+  const caseIds=[...baseline,...kept];
+  if(caseIds.length===selected.length && caseIds.every((id,i)=>id===selected[i])){
+    return {disabled:kept.length?'Already reset. Extra cases with flags stay on the list.':'Already using the default list.'};
+  }
+  const restored=baseline.length-(selected.length-added.length), removed=added.length-kept.length;
+  const count=(n:number)=>n+(n===1?' case':' cases');
+  const detail=['Restore the default order for the entire list, including hidden cases.',
+    restored && count(restored)+' will return.',
+    removed && count(removed)+' will be removed from the list.',
+    kept.length && count(kept.length)+' will stay on the list because of flags.',
+    'Saved verdicts and flags will be kept.'].filter(Boolean).join(' ');
+  return {caseIds,detail};
 }
 
 // Only remove rows whose last recorded reason was an automatic flag.

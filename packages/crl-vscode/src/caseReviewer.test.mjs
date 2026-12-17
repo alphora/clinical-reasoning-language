@@ -1,6 +1,6 @@
 // REFACTOR:grounded: persist only selected IDs and explicit case ownership, never infer from shared paths.
 import {it,expect,vi} from 'vitest';
-import {caseExample,findExamples,reviewerRows,chooseFocus,linkCase,flagSelection,rememberFlagSelection,matchesFilters,revealFilters} from './caseReviewer';
+import {caseExample,findExamples,reviewerRows,chooseFocus,linkCase,flagSelection,rememberFlagSelection,matchesFilters,revealFilters,planListReset} from './caseReviewer';
 import {caseReviewerHtml} from './caseReviewerHtml';
 import {browserExecutable,browserFixture} from '../test/browserHarness.mjs';
 import {createCaseReviewer} from './caseReviewerPanel';
@@ -163,6 +163,60 @@ it('confirms only removable defaults, cancels safely, and ignores stale or overl
   reviewer.dispose();
 });
 
+const linked=id=>({id:'flag-'+id,fields:{'mv-case-id':id},status:'resolved',gist:'Check'});
+it('restores the policy order, retaining each flagged addition once in selection order',()=>{
+  const lists={default:baseline,selected:['d','b','e','c']};
+  const flags=[linked('c'),linked('b'),linked('d'),linked('d')];
+  const result=planListReset(lists,flags,false);
+  expect(result.caseIds).toEqual(['a-one','b','d','c']);
+  expect(result.detail).toContain('1 case will return');
+  expect(result.detail).toContain('1 case will be removed');
+  expect(result.detail).toContain('2 cases will stay');
+  expect(lists.selected).toEqual(['d','b','e','c']);
+  expect(planListReset({...lists,selected:result.caseIds},flags,false).disabled).toContain('flags');
+  expect(planListReset({...lists,selected:baseline},[],false).disabled).toContain('default');
+  expect(planListReset({...lists,selected:['b','a-one']},[],false)).toEqual({
+    caseIds:baseline,detail:expect.stringContaining('default order')});
+  expect(planListReset(lists,[],true).disabled).toContain('flag');
+  expect(planListReset(undefined,[],false)).toBeUndefined();
+});
+it('resets across empty filters, ignores webview IDs and invalidates approval if hidden links swap',async()=>{
+  controls.confirm.mockReset();
+  const resetList=vi.fn();
+  const reviewer=createCaseReviewer({focus(){},resetList,layout(){}});
+  reviewer.open(1);
+  const lists={default:baseline,selected:['b','c','d']};
+  const update=(flags,incomplete=false)=>reviewer.update(
+    reviewerRows(examples.slice(1,4),{},flags,baseline,incomplete),5,undefined,true,
+    planListReset(lists,flags,incomplete));
+  const latest=()=>controls.messages.at(-1);
+  const send=()=>controls.receive({type:'resetList',token:latest().token,caseIds:['forged']});
+  update([linked('c')]);
+  await controls.receive({type:'ready'});
+  await controls.receive({type:'filter',filter:'review',value:'Reviewed',token:latest().token});
+  expect(latest().view.rows).toEqual([]);
+  expect(latest().view.resetList.enabled).toBe(true);
+  await send();
+  expect(resetList).not.toHaveBeenCalled();
+  let complete;
+  controls.confirm.mockImplementationOnce(()=>new Promise(resolve=>{complete=resolve;}));
+  const first=send();
+  await send();
+  expect(controls.confirm).toHaveBeenCalledTimes(2);
+  update([linked('d')]);
+  complete('Reset list');await first;
+  expect(resetList).not.toHaveBeenCalled();
+  controls.confirm.mockResolvedValueOnce('Reset list');
+  await send();
+  expect(resetList).toHaveBeenCalledExactlyOnceWith(['a-one','b','d']);
+  update([],true);
+  expect(latest().view.resetList.enabled).toBe(false);
+  await send();
+  reviewer.unavailable();
+  await send();
+  expect(controls.confirm).toHaveBeenCalledTimes(3);
+  reviewer.dispose();
+});
 it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe policy labels, flags and verdict controls',async()=>{
   const html=caseReviewerHtml('test').replace('<script nonce="test">','<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script><script nonce="test">');
   const browser=await browserFixture(html);
@@ -172,12 +226,22 @@ it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe pol
     await browser.until(()=>run("window.sent?.[0]?.type==='ready'"));
     const rows=build({}).slice(0,3);
     rows[0].title='<b>malicious</b>';rows[0].flags=[{id:'check',description:'Review it'}];
-    await post({type:'view',token:'a',view:{...filters,rows,total:3,focus:'a-one'}});
+    const view={...filters,rows,total:3,focus:'a-one',counts:{Open:3,Reviewed:0,All:3}};
+    await post({type:'view',token:'a',view});
+    expect(await run("document.getElementById('reset-list').hidden")).toBe(true);
+    await post({type:'view',token:'a',view:{...view,resetList:{enabled:false,title:'Already reset'}}});
+    expect(await run("document.getElementById('reset-list').disabled")).toBe(true);
+    await post({type:'view',token:'a',view:{...view,resetList:{enabled:true,title:'Restore defaults'}}});
+    await run("document.getElementById('reset-list').click()");
+    expect(await run('sent.at(-1)')).toEqual({type:'resetList',token:'a'});
     expect(await run("document.querySelectorAll('#rows tr').length")).toBe(3);
     expect(await run("document.querySelectorAll('#rows b').length")).toBe(0);
     expect(await run("[...document.querySelectorAll('.origin')].map(e=>[e.textContent,e.title,e.nextElementSibling.getAttribute('aria-description')])"))
       .toEqual([['◆','Default case','Default case'],['◆','Default case','Default case'],['+','Added case','Added case']]);
     expect(await run("getComputedStyle(document.querySelector('fieldset+fieldset')).borderInlineStartWidth")).toBe('1px');
+    await browser.rpc('Emulation.setDeviceMetricsOverride',{width:434,height:240,deviceScaleFactor:1,mobile:false});
+    expect(await run(`document.getElementById('find').offsetTop===document.getElementById('reset-list').offsetTop &&
+      document.querySelector('fieldset').offsetTop===document.querySelector('fieldset+fieldset').offsetTop`)).toBe(true);
     await post({type:'mode',token:'a',adHoc:true});
     expect(await run(`getComputedStyle(document.querySelector('tr[aria-current] .name'),'::before').content`)).toContain('Ad hoc');
     await run("document.querySelector('tr[aria-current] .origin').click()");

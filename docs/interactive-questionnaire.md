@@ -4,7 +4,11 @@
 
 Select a row in **Case Reviewer** to follow its path in the tree, see the cited source and load the questionnaire with the saved answers. Two cases can share the same terminal and citation. When a case has several paths, the tree highlights them together.
 
-The numbers beside **Open**, **Reviewed** and **All** count cases for the chosen result. Use **All** in the review status group to include cases with a Pass or Fail verdict.
+A **◆** marks a default case. A **+** marks a case added through search or a flag. Hover over either icon to see its meaning. **Remove** asks for confirmation when you remove a default case. You can remove an added case in one click. A case with a linked flag stays on the list.
+
+**Reset list** restores the default cases in their original order, including any hidden by filters. It keeps extra cases with flags and removes the other additions from the list. Your saved verdicts and flags stay intact.
+
+The divider separates result filters from review status filters. The numbers beside **Open**, **Reviewed** and **All** count cases for the chosen result. Use **All** in the review status group to include cases with a Pass or Fail verdict.
 
 When you switch cases, **Changed** marks a different saved answer. Hover over the marker or tab to it to read the previous answer. **New** marks a question that was absent from the previous form. Comparisons stay in this panel and skip repeated or ambiguous questions.
 

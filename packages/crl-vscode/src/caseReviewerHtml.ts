@@ -8,8 +8,10 @@ function installCaseReviewer() {
   const $=(id:string)=>document.getElementById(id)!;
   const search=$('search') as HTMLInputElement;
   const results=$('results'), rows=$('rows');
+  const resetList=$('reset-list') as HTMLButtonElement;
   let token='', current:string|undefined, timer:ReturnType<typeof setTimeout>|undefined, ticket=0;
   const send=(type:string,extra={})=>api.postMessage({type,token,...extra});
+  resetList.onclick=()=>send('resetList');
   function clearSearch(){
     ++ticket;
     clearTimeout(timer);
@@ -62,6 +64,9 @@ function installCaseReviewer() {
       if(key==='review'&&view.counts)button.textContent=value+' ('+view.counts[value as ReviewerView['review']]+')';
     }
     $('count').textContent=view.rows.length+' of '+view.total;
+    resetList.hidden=!view.resetList;
+    resetList.disabled=!view.resetList?.enabled;
+    resetList.title=view.resetList?.title??'';
     $('empty').hidden=!!view.rows.length;
     $('message').textContent=view.message??'';
     rows.replaceChildren();
@@ -183,8 +188,11 @@ button:disabled{opacity:.55;cursor:default}button[aria-pressed=true]{background:
 #count,small,th,#empty{color:var(--vscode-descriptionForeground,#aaa)}small{font-size:.92em;overflow-wrap:anywhere}
 #message:empty{display:none}#message{max-height:3em;overflow:auto;color:var(--vscode-editorWarning-foreground,#fc6)}
 main{overflow:auto;min-height:0;scroll-padding-top:26px}table{width:100%;border-spacing:0;table-layout:fixed;min-width:385px}
-@media(max-width:595px){#find{flex-basis:100%}header{row-gap:4px}fieldset button{padding-inline:5px}}
-@media(max-width:390px){fieldset+fieldset{flex-basis:100%;padding:4px 0 0;border-inline-start:0;border-top:1px solid var(--vscode-descriptionForeground,#999)}}
+@media(max-width:740px){
+  #find{flex-basis:calc(100% - 160px)}header{row-gap:4px}
+  fieldset{order:1}fieldset button{padding-inline:5px}
+}
+@media(max-width:360px){fieldset+fieldset{flex-basis:100%;padding:4px 0 0;border-inline-start:0;border-top:1px solid var(--vscode-descriptionForeground,#999)}}
 th{text-align:left;font-weight:600;position:sticky;top:0;background:var(--vscode-editor-background,#202020);height:25px;z-index:1}
 td,th{padding:2px 5px;border-bottom:1px solid var(--vscode-panel-border,#444)}
 tr{cursor:pointer}tr:hover{background:var(--vscode-list-hoverBackground,#292929)}
@@ -203,11 +211,12 @@ select{width:100%;background:var(--vscode-dropdown-background,#333);color:var(--
 .origin{flex:0 0 14px;text-align:center;font-size:11px;line-height:1}.origin.added{font-size:17px;font-weight:600}
 .flags button{padding:0 3px;font-size:16px}.flags .flag{color:var(--vscode-editorWarning-foreground,#ffcc00)}.flags .resolved{color:var(--vscode-testing-iconPassed,#73c991)}
 .remove{padding:1px 3px}col:nth-child(2){width:15%}col:nth-child(3){width:14%}col:nth-child(4){width:94px}col:last-child{width:75px}#empty{text-align:center;padding:9px;margin:0}
+@media(max-width:460px){table{min-width:326px}td,th{padding-inline:3px}col:nth-child(4){width:84px}col:last-child{width:64px}}
 </style></head><body>
 <header><div id="find"><input type="search" id="search" placeholder="Search Case Examples" aria-label="Search Case Examples" autocomplete="off" aria-controls="results" aria-expanded="false"><div id="results" hidden></div></div>
 <fieldset aria-label="Result">${['Met','Unmet','All'].map(v=>'<button data-filter="outcome">'+v+'</button>').join('')}</fieldset>
 <fieldset aria-label="Review status">${['Open','Reviewed','All'].map(v=>'<button data-filter="review">'+v+'</button>').join('')}</fieldset>
-<span id="count" aria-live="polite"></span></header>
+<span id="count" aria-live="polite"></span><button id="reset-list" hidden disabled>Reset list</button></header>
 <div id="message" role="status"></div>
 <main><table aria-label="Case examples"><colgroup><col><col><col><col><col></colgroup>
 <thead><tr><th>Case</th><th>Result</th><th>Flags</th><th>Verdict</th><th aria-label="Actions"></th></tr></thead>

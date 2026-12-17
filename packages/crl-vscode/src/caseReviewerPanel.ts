@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { randomUUID } from 'node:crypto';
 import type { MvFlag } from '@smile-digital-health/crl';
 import { chooseFocus, findExamples, matchesFilters, revealFilters, type CaseExample, type CaseFilters,
-  type ReviewerRow, type ReviewerView } from './caseReviewer';
+  type ListReset, type ReviewerRow, type ReviewerView } from './caseReviewer';
 import { caseReviewerHtml } from './caseReviewerHtml';
 import { isReviewState, type ReviewState } from './medicalValidationStore';
 
@@ -13,6 +13,7 @@ export interface ReviewerHost {
   verdict(id:string,value:ReviewState):boolean;
   flag(id:string,flag:MvFlag['id']):Promise<void>;
   edit(id:string,add:boolean):void;
+  resetList(caseIds:readonly string[]):void;
   inventory():{examples:CaseExample[];eligible:ReadonlySet<string>};
   layout():void;
 }
@@ -26,6 +27,7 @@ export function createCaseReviewer(host:ReviewerHost) {
   let adHocId:string|undefined;
   let offers=new Set<string>();
   let confirming=false;
+  let reset:ListReset|undefined;
   // REFACTOR:grounded: consent is only for the list the reviewer actually saw.
   async function confirmListChange(question:string,detail:string,action:string,apply:()=>void) {
     const view=panel, observed=token;
@@ -41,8 +43,11 @@ export function createCaseReviewer(host:ReviewerHost) {
     const matches=all.filter(row=>matchesFilters(row,{...filters,review:'All'}));
     const reviewed=matches.filter(row=>matchesFilters(row,{...filters,review:'Reviewed'})).length;
     const view:ReviewerView={...filters,focus,total:all.length,rows:visible,message,
+      resetList:reset && ('disabled' in reset ? {enabled:false,title:reset.disabled}
+        : {enabled:true,title:'Restore the default case list and keep cases with flags'}),
       counts:{Open:matches.length-reviewed,Reviewed:reviewed,All:matches.length}};
-    const signature=JSON.stringify([version,view]);
+    // A flag can move between two filtered-out rows without changing any of the visible counts.
+    const signature=JSON.stringify([version,view,reset]);
     if(!force && last===signature)return;
     last=signature;
     if(adHocId!==focus)adHocId=undefined;
@@ -77,7 +82,7 @@ export function createCaseReviewer(host:ReviewerHost) {
   async function receive(msg:any) {
     if(msg?.type==='ready'){ready=true;render(true);return;}
     if(!msg || msg.token!==token || unavailable)return;
-    if(confirming && (msg.type==='add'||msg.type==='remove'))return;
+    if(confirming && (msg.type==='add'||msg.type==='remove'||msg.type==='resetList'))return;
     message='';
     try{
       if(msg.type==='search' && typeof msg.query==='string' && Number.isSafeInteger(msg.seq)){
@@ -88,6 +93,14 @@ export function createCaseReviewer(host:ReviewerHost) {
         else if(msg.filter==='review'&&['Open','Reviewed','All'].includes(msg.value))filters.review=msg.value;
         else return;
         select();return;
+      }
+      if(msg.type==='resetList'){
+        // Capture the host's complete list, even if filters leave no rows on screen.
+        const plan=reset;
+        if(plan && 'caseIds' in plan){
+          await confirmListChange('Reset your review list?',plan.detail,'Reset list',()=>host.resetList(plan.caseIds));
+        }
+        return;
       }
       const id=msg.id;
       if(msg.type==='add'&&offers.has(id)){
@@ -148,22 +161,23 @@ export function createCaseReviewer(host:ReviewerHost) {
     },
     reset() {
       unavailable=false;
+      reset=undefined;
       all=[];visible=[];focus=undefined;advanceFrom=undefined;message='';version=-1;
       filters={outcome:'Met',review:'Open'};
       render(true);
     },
     unavailable() {
       // Retain the case and filters across a temporary build failure, with no actionable rows.
-      unavailable=true;all=[];visible=[];advanceFrom=undefined;
+      unavailable=true;all=[];visible=[];advanceFrom=undefined;reset=undefined;
       message='Cases are unavailable until the policy loads successfully.';
       render(true);
     },
-    update(rows:ReviewerRow[],revision:number,requested?:string,policyLoaded=false) {
+    update(rows:ReviewerRow[],revision:number,requested?:string,policyLoaded=false,listReset?:ListReset) {
       // Flag and verdict changes cannot unlock a failed policy build.
       if(unavailable && !policyLoaded)return;
       const recovering=unavailable;
       if(unavailable){unavailable=false;message='';}
-      all=rows;version=revision;
+      all=rows;version=revision;reset=listReset;
       select(requested,!!requested||recovering);
     },
     dispose(){panel?.dispose();}

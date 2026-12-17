@@ -3,7 +3,7 @@ import { caseReviewReach, criterionReviewMembership, projectCriterionReview } fr
 import { createRouteReviewMatcher } from './routeReviewMatch';
 import { createMvPaneLayout } from './mvPaneLayout';
 import { editSelectedCases } from '@smile-digital-health/crl';
-import { CASE_FIELD, caseExample, caseFlags, flagSelection, linkCase, rememberFlagSelection, reviewerRows, type CaseExample } from './caseReviewer';
+import { CASE_FIELD, caseExample, caseFlags, flagSelection, linkCase, planListReset, rememberFlagSelection, reviewerRows, type CaseExample } from './caseReviewer';
 import { createCaseReviewer } from './caseReviewerPanel';
 import { listSourceDocuments, resolveSourceDocument, showSourceDocuments, type SourceDocument } from './sourceDocuments';
 import { openReadonlySourceDocument, ReadonlyDocumentError } from './sourceDocumentOpener';
@@ -782,6 +782,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     focus:focusReviewCase,
     verdict:(id,value)=>canReviewCase(id) && applyVerdict(id,value),
     edit:changeReviewerMembership,
+    resetList:resetReviewerList,
     inventory:reviewerInventory,
     async flag(id,flagId) {
       const version=indexVersion;
@@ -816,7 +817,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   }
   function refreshReviewer(requested?:string,policyLoaded=false) {
     if(mode!=='medical-validation')return;
-    reviewer.update(reviewerRows(reviewExamples,reviewByCaseId,flagsList,reviewLists?.default,flagStoreWarning),indexVersion,requested,policyLoaded);
+    const rows=reviewerRows(reviewExamples,reviewByCaseId,flagsList,reviewLists?.default,flagStoreWarning);
+    reviewer.update(rows,indexVersion,requested,policyLoaded,planListReset(reviewLists,flagsList,flagStoreWarning));
   }
   function focusReviewCase(id?:string) {
     if(mode!=='medical-validation')return;
@@ -857,6 +859,20 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     });
     if(result.lockWarning)void vscode.window.showWarningMessage(result.lockWarning);
     if(!result.ok)throw Error(result.reason);
+  }
+  // REFACTOR:grounded: the confirmed target includes flag-linked cases hidden by the current filters.
+  function resetReviewerList(confirmed:readonly string[]) {
+    const dir=currentCel && flagStoreDir(currentCel);
+    if(!dir || !reviewLists)throw Error('This policy has no editable case list.');
+    const live=loadStoredFlags(dir,{checkCaseLinks:true});
+    if(live.warning)throw Error('Check the flag records before resetting the list.');
+    const next=planListReset(reviewLists,live.flags,false);
+    if(!next || !('caseIds' in next) || !isDeepStrictEqual(confirmed,next.caseIds)){
+      throw Error('The review list or its flags changed. Check the list and try again.');
+    }
+    writeReviewerList(next.caseIds);
+    reviewerTarget=undefined;
+    rebuild(true);
   }
   function changeReviewerMembership(id:string,add:boolean) {
     if(!currentCel || !reviewLists || !reviewLists.inventory.includes(id))throw Error('This case is no longer available.');
