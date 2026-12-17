@@ -217,9 +217,9 @@ test('opening Result moves the existing FHIR pane after it, while row updates pr
 });
 
 function sourcePaneHost(options={}){
- return host(['toggleQuestionnairePane','openHighlightedSourceLeft','focusTreeForHighlightedSource','ensurePane'],`
+ return host(['toggleQuestionnairePane','openLeftOfTree','focusTreeForHighlightedSource','ensurePane'],`
  let mode='medical-validation',currentCel='policy',indexVersion=1,cockpitDisposed=false,highlightedSourceOpening=false;
- const reviewer={panel:undefined};
+ const state={},reviewer={panel:undefined,open(column){groups[column-1].tabs.push('reviewer');this.panel={viewColumn:column};}};
  const created=[],visibility=[],paint=[],errors=[],calls=[],listeners=new Set();let disposedListeners=0;
  const treeGroup={viewColumn:1,tabs:['tree']},resultGroup={viewColumn:2,tabs:['result']},fhirGroup={viewColumn:3,tabs:['fhir']};
  let groups=[treeGroup,resultGroup,fhirGroup],active=fhirGroup;
@@ -234,10 +234,16 @@ function sourcePaneHost(options={}){
   const panel={viewColumn:options.viewColumn,webview:{onDidReceiveMessage:()=>({dispose(){}})},onDidDispose:fn=>panel.closed=fn,dispose(){group.tabs=group.tabs.filter(t=>t!==type);panel.closed();if(!group.tabs.length){groups=groups.filter(g=>g!==group);renumber();}}};created.push(panel);return panel;}}};
  const context={extensionUri:{}},cockpitViewType=p=>p,paneTitle=p=>p,columnFor=()=>1,nextQuestionnaireColumn=()=>9,shellHtml=()=>'',onWebviewMessage=()=>{},coord={setPaneCapability(){},disposePane(){}},
  dispatch=event=>visibility.push(event),renderPane=()=>{},renderTreeChrome=()=>paint.push(views.has('source'));
- `,`return{open:openHighlightedSourceLeft,toggle:toggleQuestionnairePane,created,views,visibility,paint,errors,calls,focus,
+ `,`return{open:()=>openLeftOfTree('source'),reviewer:()=>openLeftOfTree('reviewer'),toggle:toggleQuestionnairePane,created,views,visibility,paint,errors,calls,focus,
   get listenerCount(){return listeners.size},get disposedListeners(){return disposedListeners},get groups(){return groups},
   stale(){currentCel='new-policy';},closeTree(){views.delete('tree');}};`,options);
 }
+
+test('Case Reviewer reopens before Tree without stacking an existing questionnaire',async()=>{
+ const h=sourcePaneHost();await h.reviewer();
+ assert.deepEqual(h.groups.map(g=>g.tabs),[['reviewer'],['tree'],['result'],['fhir']]);
+ assert.deepEqual(h.errors,[]);
+});
 
 test('Highlighted Source inserts a separate column before tree, preserving both right questionnaires and manual closure',async()=>{
  const h=sourcePaneHost();await h.open();assert(h.views.has('source'));assert.equal(h.created.length,1);assert.equal(h.paint.at(-1),true);

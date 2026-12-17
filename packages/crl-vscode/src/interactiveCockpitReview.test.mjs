@@ -15,7 +15,7 @@ import {buildQaEditFlag,emitCrlBundle} from '@smile-digital-health/crl';
 import {fileURLToPath} from 'node:url';
 const file=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ast=ts.createSourceFile('host.ts',file,ts.ScriptTarget.Latest,true);
 const root=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='registerCorrespondenceCockpit');
-const names=['interactiveContextCurrent','interactiveRoutes','interactiveVerdict','interactiveWordingTarget','interactiveQuestionAction','refreshInteractiveQuestionRequest','saveInteractiveQuestion','invalidateInteractiveEdit','flushQuestionFocus','acceptQuestionFocusResult','handleDecisionTableMessage'];
+const names=['describeInteractiveReview','interactiveContextCurrent','interactiveRoutes','interactiveVerdict','interactiveWordingTarget','interactiveQuestionAction','refreshInteractiveQuestionRequest','saveInteractiveQuestion','invalidateInteractiveEdit','flushQuestionFocus','acceptQuestionFocusResult','handleDecisionTableMessage'];
 const code=names.map(name=>root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
 function fixture(){
  const writes=[],paints=[],actions=[],payloads=[];let pick={state:'pass'},failPersist=false,allow=true;
@@ -38,6 +38,24 @@ function fixture(){
  vm.runInContext(transformSync(code,{loader:'ts',target:'es2022'}).code,c);
  return{c,context,target,writes,paints,actions,payloads,pick:p=>pick=p,deny:()=>allow=false,failPersist:()=>failPersist=true};
 }
+it('a saved result reviews only the current case and rechecks ownership after the menu',async()=>{
+ for (const change of ['none','edited','advanced','reloaded','removed']) {
+  const f=fixture();let finish,member=true;
+  f.context.caseId='one';f.context.savedResult='Met';f.context.result.activities=[];
+  f.c.canReviewCase=id=>id==='one'&&member;
+  f.c.applyVerdict=(id,state)=>{f.writes.push({id,state});return true;};
+  f.c.nativeReviewRoutes=()=>{throw Error('No native replay');};
+  expect(f.c.describeInteractiveReview(f.context).outcomes[0].label).toBe('To do');
+  f.pick(new Promise(resolve=>finish=resolve));const menu=f.c.interactiveVerdict(f.context,0);
+  if(change==='edited')f.context.outcomeCurrent=()=>false;
+  if(change==='advanced')f.context.current=()=>false;
+  if(change==='reloaded')f.c.indexVersion++;
+  if(change==='removed')member=false;
+  finish({value:'pass'});
+  if(change==='none')await menu;else await expect(menu).rejects.toThrow();
+  expect(f.writes).toEqual(change==='none'?[{id:'one',state:'pass'}]:[]);
+ }
+});
 it('actual cockpit verdict handler writes only the resolved route cases and paints after successful persistence',async()=>{
  const f=fixture();await f.c.interactiveVerdict(f.context,0);expect(f.writes).toEqual([{one:'pass'}]);expect(f.paints).toContain('tree');
  const failed=fixture();failed.failPersist();await failed.c.interactiveVerdict(failed.context,0);expect(failed.writes).toEqual([]);expect(failed.paints).toEqual([]);

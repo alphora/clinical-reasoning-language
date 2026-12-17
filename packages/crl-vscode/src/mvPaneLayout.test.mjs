@@ -72,7 +72,10 @@ test('reviewer sits over the tree, full-height side panes share compact widths, 
  const stack=compactMvLayout(layout(300,300,300,1100),3,[1,4],2);
  assert.deepEqual(stack.groups.map(g=>g.size),[380,1240,380]);
  assert.equal(stack.groups[1].groups.length,2);
- assert.equal(stack.groups[1].groups[0].size,.29);
+ const [reviewer,tree]=stack.groups[1].groups;
+ assert.ok(reviewer.size>70 && tree.size>70);
+ assert.equal(reviewer.size,240);
+ assert.equal(Math.round(100*reviewer.size/(reviewer.size+tree.size)),29);
  const resized={orientation:0,groups:[{size:250},{size:250,groups:[{size:201},{size:580}]},{size:1500}]};
  const next=compactMvLayout(resized,3,[1,4],2);
  assert.deepEqual(next.groups.map(g=>g.size),[380,1240,380]);

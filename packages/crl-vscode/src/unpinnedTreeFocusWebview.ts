@@ -4,6 +4,7 @@ import type { TreeFocusPaint } from './unpinnedTreeFocus';
 export interface UnpinnedFocusMessage extends TreeFocusPaint {
   gen: number;
   token: string;
+  reveal?: boolean;
   navigation?: { current: number; total: number };
 }
 
@@ -104,6 +105,7 @@ export function installUnpinnedTreeFocus(root: HTMLElement, bridge: { postMessag
     show(message: UnpinnedFocusMessage) {
       if(message.gen!==generation() || pinned())return;
       selected=message;refresh();
+      if(message.reveal)root.querySelector('.tree-focus-selected')?.scrollIntoView({block:'center',inline:'center'});
       const pending=pendingFocus;pendingFocus=undefined;
       if(pending?.gen===message.gen && pending.token===message.token && pending.key===message.key){
         const node=Array.from(root.querySelectorAll<SVGGElement>('[data-flow-key]')).find(n=>n.dataset.flowKey===pending.key);

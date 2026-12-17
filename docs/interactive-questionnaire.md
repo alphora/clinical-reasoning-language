@@ -1,8 +1,12 @@
 # FHIR Questionnaire in Medical Validation
 
-Open **FHIR Questionnaire** from the MV tree toolbar. This opens the native interactive session for the policy currently open in MV. The former saved-results FHIR pane is removed.
+**FHIR Questionnaire** opens to the right of the Decision Tree when you launch Medical Validation. Use **Highlighted Source**, **Case Reviewer** and **FHIR Questionnaire** beside **Nautilus log** to show or hide these panels. Switching cases leaves a closed panel closed.
 
-Selecting a case in **Case Reviewer** opens its questionnaire and answers automatically. When a saved form opens, select **Continue** to evaluate it. During loading, a spinner appears and the questionnaire controls are disabled. **Cancel** is available during a manual evaluation. The result appears beside **Result**. Expand **Warnings** at the bottom to read any warnings.
+Select a row in **Case Reviewer** to follow its path in the tree, see the cited source and load the questionnaire with the saved answers. Two cases can share the same terminal and citation. When a case has several paths, the tree highlights them together.
+
+For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. Changing an answer clears the determination. Select **Continue** to evaluate the answers. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
+
+During loading, a spinner appears and the questionnaire controls are disabled. **Cancel** is available during a manual evaluation. Expand **Warnings** at the bottom to read any warnings.
 
 Open **More** to see the current case name, choose an initial state or use **Default**. **Default** loads the selected example again without requiring an initial request folder. **Default** uses the case selected in **Case Reviewer** first. If no reviewer case is selected, it uses the focused Decision Table row or tree case. A failed or cancelled manual load preserves the previous form and answers.
 

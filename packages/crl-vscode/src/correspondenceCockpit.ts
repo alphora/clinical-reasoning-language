@@ -491,8 +491,9 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   const interactiveQuestionnaire = createInteractiveQuestionnairePanel(context, unrenderableQuestionnaireFeatures,interactivePublication,interactivePanelChanged,
     {describe:describeInteractiveReview,question:interactiveQuestionAction,verdict:interactiveVerdict,invalidated:invalidateInteractiveEdit},
     {defaults:{describe:()=>{const value=questionnaireDefaultContext();return {label:value.scenario?caseDisplayName(value.scenario.case.name):undefined,reason:value.reason};},
-      reviewerCase:()=>mode==='medical-validation'?reviewer.id:undefined,load:loadQuestionnaireDefault},
-      column:()=>{const column=views.get('tree')?.panel.viewColumn;return column===undefined?nextQuestionnaireColumn():column+(branchQuestionnaire.isOpen?2:1);}});
+      reviewerCase:()=>mode==='medical-validation'?reviewer.id:undefined,
+      savedResult:id=>reviewExamples.find(row=>row.id===id)?.result,load:loadQuestionnaireDefault},
+      column:()=> (views.get('tree')?.panel.viewColumn ?? columnFor('tree')) + (branchQuestionnaire.isOpen ? 2 : 1)});
   let interactiveEdit: {token:string;context:QuestionReviewContext;target:WordingTarget;version:number;revision:number;card:any} | undefined;
   const interactiveEditPanel=createBranchQuestionnairePanel(message=>{void saveInteractiveQuestion(message);},()=>{interactiveEdit=undefined;},()=>interactiveQuestionnaire.layoutPanel?.viewColumn??nextQuestionnaireColumn(),'Medical Validation — Edit Question');
   context.subscriptions.push({dispose:()=>interactiveEditPanel.close()});
@@ -509,6 +510,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   }
   function describeInteractiveReview(ctx:InteractiveReviewContext):InteractiveReviewPresentation {
     const questions=questionReviewPresentation(ctx.result.questionnaire,ctx.prepared.definitionOrigins);
+    if (ctx.savedResult && ctx.caseId) {
+      const reason=canReviewCase(ctx.caseId)?undefined:'This case is no longer available for review.';
+      return {questions,outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
+    }
     const routes=interactiveRoutes(ctx);
     const entries=tableEntries();
     return {questions,outcomes:ctx.result.activities.map((_,index)=>{
@@ -522,6 +527,20 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   }
   async function interactiveVerdict(ctx:InteractiveReviewContext,index:number):Promise<void> {
     const version=indexVersion,revision=mvRevision,sidecar=mvSidecarPath;
+    // REFACTOR:grounded: a saved pair owns one case. Only Continue supplies evidence for route-wide review.
+    if (ctx.savedResult) {
+      const id=ctx.caseId;
+      const current=()=>!!id && canReviewCase(id) && mvSidecarPath===sidecar
+        && interactiveContextCurrent(ctx,version,revision) && ctx.outcomeCurrent();
+      if (index!==0 || !id || !current()) throw new Error('Select the current case again before setting a verdict.');
+      const state=pinnedVerdict([id]).state;
+      const pick=await vscode.window.showQuickPick(REVIEW_ORDER.map(value=>({label:REVIEW_LABEL[value],value,
+        description:value===state?'current case verdict':''})),{placeHolder:'Set verdict for this case only'});
+      if (!pick) return;
+      if (!current()) throw new Error('The case or answers changed. Select the case again.');
+      if (pick.value!==state && applyVerdict(id,pick.value)) cockpitAgentBridge.notifyChanged();
+      return;
+    }
     const resolve=()=>{const routes=interactiveRoutes(ctx);
       const route=routes.length===ctx.result.activities.length?routes[index]:undefined;
       if(!route?.keys)throw new Error(route?.reason??'Native route identity is unavailable.');
@@ -787,12 +806,25 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(mode!=='medical-validation')return;
     if(decisionTable&&!decisionTable.suspended)suspendDecisionTable();
     if(pinnedCards){pinnedCards=undefined;closeQuestionPanel();}
-    if(id && scenarioByCaseId.has(id)){
+    ++routeSelectionRequest;
+    const scenario=id && scenarioByCaseId.get(id);
+    if(id && scenario){
       if(state.primary!=='cel')dispatch({type:'setPrimary',primary:'cel'});
-      dispatch({type:'select',selection:{primary:'cel',caseId:id}});
+      // REFACTOR:grounded: a shared terminal's first example need not be the case selected by the reviewer.
+      const routes=routesForCase(id), route=routes.length===1 ? routes[0] : undefined;
+      const key=route?.terminalKind==='produced' && !route.gaps.length ? route.nodeKeys.at(-1) : undefined;
+      if (key && route && views.has('tree')) {
+        const entry=treeTraversal(id,scenario,route,whenKeyResolver(scenario));
+        unpinnedFocus={epoch:indexVersion,key,token:randomUUID(),options:[entry],index:0,entries:[entry],revealCase:id};
+        selectTreeTraversal();
+      } else {
+        // No unique terminal. Keep all of the case's available paths highlighted.
+        dispatch({type:'select',selection:{primary:'cel',caseId:id}});
+      }
     }else{
       clearTreeFocus();
       state={...state,selection:undefined};
+      for (const pane of PANES) coord.clearPending(pane);
       clearAllHighlights();driveFailedCriteriaPeek();driveLeafMarks();driveDiverters();
       renderPane('questionnaire');syncQuestionnaireDefaults();
       cockpitAgentBridge.notifyChanged();
@@ -1062,8 +1094,15 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   /** Reassert the full pane layout from paneOrder by revealing each OPEN panel at its slot (ascending column). */
   const applyPaneOrder = (): void => {
     const open = paneOrder.filter((p) => views.has(p));
-    if(mode==='medical-validation'&&open.includes('tree'))reviewer.open(ORDERED_COLUMNS[open.indexOf('tree')]);
-    open.forEach((pane, i) => views.get(pane)?.panel.reveal(ORDERED_COLUMNS[i+reviewerOffset(open,i)] ?? vscode.ViewColumn.One, true));
+    // Re-revealing already visible editors can collapse the reviewer in VS Code's vertical stack.
+    if(mode==='medical-validation'&&open.includes('tree')){
+      const column=ORDERED_COLUMNS[open.indexOf('tree')];
+      if(!reviewer.panel?.visible || reviewer.panel.viewColumn!==column)reviewer.open(column);
+    }
+    open.forEach((pane, i) => {
+      const panel=views.get(pane)?.panel,column=ORDERED_COLUMNS[i+reviewerOffset(open,i)] ?? vscode.ViewColumn.One;
+      if(panel && (!panel.visible || panel.viewColumn!==column))panel.reveal(column,true);
+    });
     mvPaneLayout.request();
   };
 
@@ -1305,10 +1344,29 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     } else {
       // celCase — both case-display panes light the same case block/row (fanned to each; each paints its own DOM).
       if (pane === "cel" || pane === "worklist") highlightRows(v, [target.id], noScroll);
-      else if (pane === "source") highlightRows(v, (mode === "medical-validation" ? [...new Set(inspectedRoutes(target.id).flatMap(r => r.nodeKeys.flatMap(k => unitsForRow(k,m))))] : unitsForCase(target.id, m)).filter((u) => m.sourceBearingUnits.has(u)), noScroll);
+      else if (pane === "source") {
+        const cited=unitsForCase(target.id,m);
+        if(mode!=="medical-validation") highlightRows(v,cited.filter(u=>m.sourceBearingUnits.has(u)),noScroll);
+        else {
+          const routes=inspectedRoutes(target.id);
+          // A reviewer selection leads with the case citation, then terminal-to-root support.
+          const reviewing=target.id===reviewer.id;
+          const units=routes.flatMap(r=>(reviewing?[...r.nodeKeys].reverse():r.nodeKeys).flatMap(k=>unitsForRow(k,m)));
+          const anchors=reviewing?[...cited,...units]:units;
+          highlightRows(v,[...new Set(anchors)].filter(u=>m.sourceBearingUnits.has(u)),noScroll);
+        }
+      }
       // #166 3b-fix: case → its units' driving decisions (direct + containment) AND their applicable concept rows.
       else if (pane === "crl" || pane === "tree") {
-        const keys = mode === "medical-validation" ? inspectedRoutes(target.id).flatMap(r => r.nodeKeys) : crlAnchorsForUnits(unitsForCase(target.id, m), m);
+        const routes=mode==="medical-validation" ? inspectedRoutes(target.id) : undefined;
+        const keys=routes ? routes.flatMap(r=>r.nodeKeys) : crlAnchorsForUnits(unitsForCase(target.id,m),m);
+        if (pane==='tree' && routes && routes.length>1 && target.id===reviewer.id) {
+          // Show the shared path to the fork. Do not choose one terminal on the reviewer's behalf.
+          const prefix=routes[0].nodeKeys;
+          let common=0;
+          while(common<prefix.length && routes.every(r=>r.nodeKeys[common]===prefix[common])) common++;
+          keys.unshift(...prefix.slice(0,common).reverse());
+        }
         highlightRows(v, [...new Set(keys)], noScroll);
       }
     }
@@ -1472,7 +1530,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
         : "";
     // #218: the color KEY sits AFTER the banner so a transient ⚠ gap alert stays adjacent to the toggles. MV-only (the
     // helper returns "" in cockpit mode — verdict fills only paint in MV, and the operator scoped the legend to MV).
-    const questionnaires=mode==='medical-validation'?`<div class="fc-toggle mv-questionnaires"><span class="fc-toggle-label">Show Questionnaire:</span> <span class="mv-questionnaire-buttons">${(['questionnaire'] as const).map(p=>`<button class="fc-toggle-btn${views.has(p)?" fc-active":""}" data-questionnaire-pane="${p}" aria-pressed="${views.has(p)}">${PANE_TITLE[p]}</button>`).join(' ')} <button class="fc-toggle-btn${interactiveQuestionnaire.isOpen?" fc-active":""}" data-interactive-questionnaire aria-pressed="${interactiveQuestionnaire.isOpen}">FHIR Questionnaire</button></span></div>`:'';
+    const questionnaires=mode==='medical-validation'?`<div class="fc-toggle mv-questionnaires"><span class="fc-toggle-label">Show Questionnaire:</span> <button class="fc-toggle-btn${views.has('questionnaire')?" fc-active":""}" data-questionnaire-pane="questionnaire" aria-pressed="${views.has('questionnaire')}">${PANE_TITLE.questionnaire}</button></div>`:'';
     const sourceDocumentsBtn = mode === "medical-validation" ? `<div class="fc-toggle"><button class="fc-toggle-btn" data-open-source-documents title="Open a Source or Refined source document">Source documents…</button></div>` : "";
     const definitionMessage=definitionStatusMessage();
     const definitionStatus=mode==='medical-validation' && definitionMessage?`<div role="status" class="fc-gaps">${escapeHtml(definitionMessage)}</div>`:'';
@@ -1488,8 +1546,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       + `<button class="fc-toggle-btn${failedCriteriaMode === 'blocking' ? ' fc-active' : ''}" data-fc-mode="blocking" aria-pressed="${failedCriteriaMode === 'blocking'}" title="Highlight conditions or earlier matches that prevented the test's expected result">Expected-result blockers</button>`
       + `<button class="fc-toggle-btn${failedCriteriaMode === 'all' ? ' fc-active' : ''}" data-fc-mode="all" aria-pressed="${failedCriteriaMode === 'all'}" title="Highlight every evaluated false condition, including conditions on other branches">All unmet conditions</button></div>`;
     const explanation = diverterToggle.replace('Details:', 'Explain outcome:');
-    const panels = `<div class="fc-toggle"><span class="fc-toggle-label">Show Panel:</span><button class="fc-toggle-btn${views.has('source') ? ' fc-active' : ''}" data-highlighted-source aria-pressed="${views.has('source')}">Highlighted Source</button></div>`;
-    return definitionStatus + renderMvTreeChrome({ reviewerClosed:!reviewer.panel, status: progress, highlighting, explanation, panels, tools: reviewVerdictsBtn + exportBtn, questionnaires, legend: flowLegendChrome(mode), documents, documentToken: token, nautilusLog: { token: nautilusLogSnapshot?.token ?? '', present: hasNautilusLog(nautilusLogSnapshot?.report), message: !nautilusLogSnapshot ? 'Nautilus log availability is unknown for this selection.' : nautilusLogSnapshot.report.kind === 'unavailable' ? nautilusLogSnapshot.report.message : undefined }, history: !!src && hasReviewEditHistory(src), recovery: mvRecoveryAvailable || !!mvRecoveryBlock }) + banner;
+    return definitionStatus + renderMvTreeChrome({ reviewerOpen:!!reviewer.panel, sourceOpen:views.has('source'), fhirOpen:interactiveQuestionnaire.isOpen,
+      status: progress, highlighting, explanation, tools: reviewVerdictsBtn + exportBtn, questionnaires, legend: flowLegendChrome(mode), documents, documentToken: token, nautilusLog: { token: nautilusLogSnapshot?.token ?? '', present: hasNautilusLog(nautilusLogSnapshot?.report), message: !nautilusLogSnapshot ? 'Nautilus log availability is unknown for this selection.' : nautilusLogSnapshot.report.kind === 'unavailable' ? nautilusLogSnapshot.report.message : undefined }, history: !!src && hasReviewEditHistory(src), recovery: mvRecoveryAvailable || !!mvRecoveryBlock }) + banner;
   }
 
   /** Keep this action available before the first report arrives; resolve its current mapping on click. */
@@ -2901,7 +2959,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const snapshot=reviewLists?savedDefaults.load(cel,captured.scenario,reviewLists):undefined;
     const initial=snapshot?.initial??rowQuestionnaireDefaults(cel,captured.scenario,questionnaireDefaultClock);
     initial.label=caseDisplayName(captured.scenario.case.name);
-    return {initial,saved:snapshot?.saved,caseId:captured.scenario.case.caseId,current:()=>{const now=questionnaireDefaultContext();return !cockpitDisposed&&currentCel===cel&&questionnaireDefaultRevision===revision&&!now.reason&&now.identity===captured.identity&&(!snapshot||snapshot.current());}};
+    const caseId=captured.scenario.case.caseId;
+    return {initial,saved:snapshot?.saved,caseId,current:()=>{const now=questionnaireDefaultContext();return !cockpitDisposed&&currentCel===cel&&questionnaireDefaultRevision===revision&&!now.reason&&now.identity===captured.identity&&(!snapshot||snapshot.current());}};
   }
   function focusBranchSession(session: BranchSession, fromPanel=focusedBranchSession?.questionMode==='panel'): void {
     if(!branchSessionCurrent(session)||!session.mounted)return;
@@ -2935,7 +2994,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     return sel?.primary === "cel" && sel.caseId === caseId && sel.routeId ? routes.filter(r => r.terminalId === sel.routeId) : routes;
   }
   let selectingTreeFocus = false;
-  let unpinnedFocus: { epoch: number; key: string; token: string; options?: TreeTraversal[]; index: number; entries: TreeTraversal[] } | undefined;
+  let unpinnedFocus: { epoch: number; key: string; token: string; options?: TreeTraversal[]; index: number; entries: TreeTraversal[]; revealCase?: string } | undefined;
   let traversalCache: { epoch: number; entries: TreeTraversal[] } | undefined;
   function treeTraversalEntries(): TreeTraversal[] {
     if (traversalCache?.epoch !== indexVersion) {
@@ -2953,6 +3012,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   function postTreeFocus(): void {
     const tree = views.get('tree'), focus = unpinnedFocus;
     if (!tree || !focus || focus.epoch !== indexVersion || pinnedCards || mode !== 'medical-validation') return;
+    // Keep the pending reveal with this focus token until the latest render is acknowledged.
+    if (focus.revealCase && (!tree.acked || tree.indexVersion!==indexVersion)) return;
     if (!tree.focusNodes?.[focus.key]) {
       clearTreeFocus();
       const selected = state.selection;
@@ -2962,7 +3023,9 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     }
     const entries = focus.options ? [focus.options[focus.index]] : focus.entries;
     const paint = treeFocusPaint(entries, focus.key, tree.focusNodes ?? {});
-    void tree.panel.webview.postMessage({ type: 'unpinnedTreeFocus', gen: tree.gen, token: focus.token, ...paint,
+    const reveal=!!focus.revealCase && focus.revealCase===reviewer.id && focus.revealCase===focusedCaseId(state);
+    focus.revealCase=undefined;
+    void tree.panel.webview.postMessage({ type: 'unpinnedTreeFocus', gen: tree.gen, token: focus.token, reveal, ...paint,
       navigation: focus.options ? { current: focus.index + 1, total: focus.options.length } : undefined });
   }
   function selectTreeTraversal(): void {
@@ -3821,7 +3884,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       }
       if(msg.type==='toggleQuestionnairePane' && msg.value==='questionnaire'){toggleQuestionnairePane(msg.value);return;}
       if(msg.type==='toggleHighlightedSource'){toggleQuestionnairePane('source');return;}
-      if(msg.type==='reopenReviewer' && mode==='medical-validation'){applyPaneOrder();renderTreeChrome();return;}
+      if(msg.type==='toggleReviewer' && mode==='medical-validation'){
+        if(reviewer.panel)reviewer.dispose();else void openLeftOfTree('reviewer');
+        return;
+      }
       if(msg.type==='openInteractiveQuestionnaire' && mode==='medical-validation' && currentCel){interactiveQuestionnaire.toggle(currentCel);return;}
       if (msg.type === "routeCardSave" || msg.type === "routeCardAnswerSave") { void saveCard(msg); return; }
       if (msg.type === "qaRequestAction") { qaRequestAction(msg);return; }
@@ -4174,14 +4240,15 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       try { panel.reveal(panel.viewColumn, false); check(); } catch { finish(false); }
     });
   }
-  async function openHighlightedSourceLeft(): Promise<void> {
+  async function openLeftOfTree(pane:'source'|'reviewer'): Promise<void> {
+    const label = pane==='source'?'Highlighted Source':'Case Reviewer';
     if (highlightedSourceOpening) return;
     const tree = views.get('tree'), cel = currentCel, version = indexVersion;
     if (!tree || tree.panel.viewColumn === undefined) return;
     const anchor = reviewer.panel ?? tree.panel;
     const samePolicy = () => !cockpitDisposed && mode === 'medical-validation' && currentCel === cel
       && indexVersion === version && views.get('tree') === tree && (reviewer.panel ?? tree.panel) === anchor;
-    const current = () => samePolicy() && !views.has('source');
+    const current = () => samePolicy() && (pane==='source' ? !views.has('source') : !reviewer.panel);
     highlightedSourceOpening = true;
     try {
       if (!await focusTreeForHighlightedSource(anchor, current)) {
@@ -4195,12 +4262,15 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const added = vscode.window.tabGroups.all.filter(group => !before.has(group));
       const target = added.length === 1 ? added[0] : undefined;
       if (!target || target.tabs.length || target.viewColumn + 1 !== anchor.viewColumn)
-        throw new Error('The editor layout changed while opening Highlighted Source. Please try again.');
-      ensurePane('source', target.viewColumn);
-      dispatch({type:'setPaneVisible',pane:'source',visible:true}); renderPane('source');
+        throw new Error(`The editor layout changed while opening ${label}. Please try again.`);
+      if(pane==='reviewer') reviewer.open(target.viewColumn);
+      else {
+        ensurePane('source', target.viewColumn);
+        dispatch({type:'setPaneVisible',pane:'source',visible:true}); renderPane('source');
+      }
       if (vscode.window.tabGroups.activeTabGroup === target) tree.panel.reveal(tree.panel.viewColumn, false);
     } catch (error) {
-      if (samePolicy()) void vscode.window.showErrorMessage(`Could not open Highlighted Source: ${error instanceof Error ? error.message : String(error)}`);
+      if (samePolicy()) void vscode.window.showErrorMessage(`Could not open ${label}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       highlightedSourceOpening = false;
       if (!cockpitDisposed) { renderTreeChrome(); mvPaneLayout.request(); }
@@ -4210,7 +4280,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(mode!=='medical-validation')return;
     const existing=views.get(pane);
     if(existing) { dispatch({type:'setPaneVisible',pane,visible:false});existing.panel.dispose(); }
-    else if (pane === 'source') { void openHighlightedSourceLeft(); return; }
+    else if (pane === 'source') { void openLeftOfTree('source'); return; }
     else {
       ensurePane(pane,nextQuestionnaireColumn());dispatch({type:'setPaneVisible',pane,visible:true});renderPane(pane);
     }
@@ -4704,6 +4774,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     clearFlagDraft("retarget"); // #210 (disc 239): a (re)show/retarget SETTLES any pending agent elicitation + drops the draft
     branchQuestionnaire.close();
     pinnedCards=undefined;
+    const samePolicy=mode===targetMode && currentCel===celPath;
     mode = targetMode;
     knownCaseFlags=[];flagListWarning='';
     if(mode!=='medical-validation')reviewer.dispose();
@@ -4744,9 +4815,12 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     for (const [pane, v] of views) v.panel.title = paneTitle(pane);
     for (const pane of paneOrder) if (state.paneVisibility[pane]) ensurePane(pane);
     reconcilePaneOrder(); // drop panes not in the new order (e.g. cockpit's crl when switching to MV) + re-place columns
-    loadReviewSidecar(); // #156 slice 4: MV mode → load the worklist sidecar BEFORE the first rebuild (no checkbox flash)
+    loadReviewSidecar(samePolicy); // #156 slice 4: MV mode → load the worklist sidecar BEFORE the first rebuild (no checkbox flash)
     setupWatcher();
     rebuild();
+    // REFACTOR:grounded: open on MV launch only. Respect manual closure across row changes and rebuilds.
+    if (mode==='medical-validation' && currentCel && views.has('tree') && reviewExamples.length && !interactiveQuestionnaire.isOpen)
+      interactiveQuestionnaire.open(currentCel,true);
   }
 
   /** Load the Medical Validation worklist sidecar for `currentCel` into `reviewByCaseId` (#156 slice 4). MV mode only;
@@ -4765,12 +4839,16 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     reviewByCaseId=sidecar.byCaseId;notesByCaseId=sidecar.notesByCaseId??{};
     criterionVerdicts=sidecar.criterionVerdictsByKey??{};mvDefinitionRevision=sidecar.definitionRevision;
   }
-  function loadReviewSidecar(): void {
+  function loadReviewSidecar(samePolicy=false): void {
     reviewByCaseId = {};
     notesByCaseId = {}; // #156 notes: reset the threads + drawer UI-state with the rest of the MV state
     criterionVerdicts = {}; // #224 ii.3 Slice 2b: reset criterion verdicts with the rest of the MV state (retarget)
     mvDefinitionRevision = undefined;
-    currentDefinitions={state:'checking',message:'Checking current policy definitions.'};modelDefinitionDigest=undefined;
+    // Reopening the same policy must compare the existing form against the rebuilt definitions.
+    if (!samePolicy) {
+      currentDefinitions={state:'checking',message:'Checking current policy definitions.'};
+      modelDefinitionDigest=undefined;
+    }
     openNotesCaseId = undefined;
     editingNoteId = undefined;
     clearFlagDraft("retarget"); // #211/#210: a policy (re)load drops the draft + SETTLES any pending agent elicitation — Todo 5: also stales the bulk grid (retarget-only, not per-rebuild)
@@ -7440,7 +7518,7 @@ const COCKPIT_WEBVIEW_BODY =
   `if(xs){v.postMessage({type:'exportSnapshot'});return;}` +
   // #(bulk-verdict) Todo 2b: the in-pane "Review verdicts" button → open the bulk grid.
   `const edit=e.target.closest&&e.target.closest('[data-mv-edit-action]');if(edit){v.postMessage({type:edit.dataset.mvEditAction==='history'?'mvEditHistory':'mvEditRecovery'});return;}` +
-  `if(e.target.closest&&e.target.closest('[data-reopen-reviewer]')){v.postMessage({type:'reopenReviewer',gen});return;}const rv=e.target.closest&&e.target.closest('[data-review-verdicts]');` +
+  `if(e.target.closest&&e.target.closest('[data-toggle-reviewer]')){v.postMessage({type:'toggleReviewer',gen});return;}const rv=e.target.closest&&e.target.closest('[data-review-verdicts]');` +
   `if(rv){v.postMessage({type:'openReviewGrid'});return;}` +
   // #203 Todo 4: the flag badge / mvComplete gate → open the review-flag list.
   `const fl=e.target.closest&&e.target.closest('[data-mv-flags]');` +

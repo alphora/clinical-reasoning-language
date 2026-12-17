@@ -59,7 +59,9 @@ export function compactMvLayout(layout: EditorLayout, treeColumn: number, suppor
     const top=reviewerColumn===undefined ? undefined : leaves.get(reviewerColumn);
     const tree=leaves.get(treeColumn)!;
     if(top && reviewerColumn!+1===treeColumn && groups.indexOf(top)+1===groups.indexOf(tree) && top.size && tree.size){
-      const stack={size:top.size+tree.size,groups:[{size:0.29},{size:0.71}]};
+      // VS Code clamps fractional heights to a single tab strip. Start the reviewer near the
+      // old header height (about 29% on a typical window). Respect existing vertical splits.
+      const stack={size:top.size+tree.size,groups:[{size:240},{size:590}]};
       groups.splice(groups.indexOf(top),2,stack);
       leaves.set(treeColumn,stack);
       changed=true;

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { renderMvTreeChrome, hasReviewEditHistory, MV_TREE_CHROME_STYLE } from './mvTreeChrome.ts';
 import { scopeNeedsRecovery, scopeHasRetainedLocks } from './mvEditRecovery.ts';
 
-const input = () => ({status:'Reviewed 0/11',highlighting:'Highlight controls',explanation:'Explain outcome',tools:'Tools',questionnaires:'Questionnaires',legend:'Legend entries',documents:{documents:[],complete:true,warnings:[]},documentToken:'owned-token',history:false,recovery:false});
+const input = () => ({reviewerOpen:true,sourceOpen:false,fhirOpen:true,status:'Reviewed 0/11',highlighting:'Highlight controls',explanation:'Explain outcome',tools:'Tools',questionnaires:'Questionnaires',legend:'Legend entries',documents:{documents:[],complete:true,warnings:[]},documentToken:'owned-token',history:false,recovery:false});
 test('puts status above legend left and wider actions right, with plain bold headings', () => {
   const html=renderMvTreeChrome(input());
   assert.match(html,/mv-toolbar-context[\s\S]*aria-label="Status"[\s\S]*aria-label="Legend"[\s\S]*aria-label="Actions"/);
@@ -16,10 +16,16 @@ test('puts status above legend left and wider actions right, with plain bold hea
   assert.equal((html.match(/disabled/g)||[]).length,2);
   assert.match(html,/<h3[^>]*mv-toolbar-subheading[^>]*>Source documents<\/h3>[\s\S]*mv-document-buttons/);
 });
+test('launches the three review panes beside Nautilus log without opening More',()=>{
+ const [quick,more]=renderMvTreeChrome(input()).split('<details');
+ assert.match(quick,/Nautilus log<\/button>.*data-highlighted-source aria-pressed="false">Highlighted Source.*data-toggle-reviewer aria-pressed="true">Case Reviewer.*data-interactive-questionnaire aria-pressed="true">FHIR Questionnaire/);
+ assert.doesNotMatch(more,/data-highlighted-source|data-interactive-questionnaire|data-toggle-reviewer/);
+ assert.match(more,/Questionnaires/);
+});
 test('orders actions as tools, highlighting, outcome, questionnaires, optional editing, then sources', () => {
-  const x=input();x.tools='Review verdicts / Export snapshot';x.history=true;x.panels='Show Panel: Highlighted Source';
+  const x=input();x.tools='Review verdicts / Export snapshot';x.history=true;
   const html=renderMvTreeChrome(x);
-  assert.match(html,/Review verdicts \/ Export snapshot[\s\S]*Highlight controls[\s\S]*Explain outcome[\s\S]*Show Panel: Highlighted Source[\s\S]*Questionnaires[\s\S]*Edit history[\s\S]*mv-document-buttons/);
+  assert.match(html,/Review verdicts \/ Export snapshot[\s\S]*Highlight controls[\s\S]*Explain outcome[\s\S]*Questionnaires[\s\S]*Edit history[\s\S]*mv-document-buttons/);
 });
 test('direct source buttons use escaped names and host indices, never paths; empty/unreadable state is honest', () => {
   const x=input();x.documents={complete:false,warnings:['Cannot read <source>'],documents:[

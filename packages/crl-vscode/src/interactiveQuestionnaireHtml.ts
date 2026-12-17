@@ -52,6 +52,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let observing = false, editError = false;
   let dependencies: Record<string, string[]> = {};
   let groupDispose: (() => void) | undefined;
+  let savedCaseResult=false;
   let reviewDispose: (() => void) | undefined, review: any, evaluationId = '', outcomeValid = false;
   let activityLabels:string[]=[];
   const send = (type: string, extra = {}) => api.postMessage({ type, token, ...extra });
@@ -67,7 +68,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     // after that work ends.
     cancel.hidden = cancel.disabled = stale || !busy || transitioning || !initiator;
     mount.dispatchEvent(new w.Event('crl-review-state'));
-    for(const button of outcomes.querySelectorAll('button'))button.disabled=busy || stale || !outcomeValid || button.dataset.unavailable==='true';
+    for(const button of outcomes.querySelectorAll('button'))button.disabled=pending || stale || !outcomeValid || (savedCaseResult && !ready) || button.dataset.unavailable==='true';
     start.disabled = busy || !select.value || hasResult; next.disabled = busy || !ready || !q || blocked || editError;
     select.disabled = transitioning;
     defaults.disabled=busy||stale||!!defaultReason;defaults.title=defaultReason||`Load selected row: ${defaultLabel}`;
@@ -108,7 +109,9 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       snapshot = exported();
       // Keep intentional empty items that the renderer omits in its export.
       response = { ...response, ...snapshot, item: response?.item ?? snapshot.item };
-      ready = true; observing = true; mounting = false; controls();
+      ready = true; observing = true; mounting = false;
+      if(savedCaseResult && outcomeValid)send('savedCaseReady',{evaluationId});
+      controls();
       if (focus) {
         const element = doc.getElementById(focus.id);
         const target = element?.matches('label') ? element.querySelector('input[type="radio"]') : element;
@@ -178,9 +181,9 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       const row=doc.createElement('div');row.className='interactive-outcome';
       const text=doc.createElement('p');text.textContent=activity;row.append(text);
       if(review){const button=doc.createElement('button'),state=review.outcomes?.[index];button.type='button';
-        button.textContent='Verdict: '+(state?.label??'Unavailable');button.title=state?.reason??'Set verdict for the corresponding route';
+        button.textContent='Verdict: '+(state?.label??'Unavailable');button.title=state?.reason??(savedCaseResult?'Set verdict for this case only':'Set verdict for the corresponding route');
         button.dataset.unavailable=String(!state || !!state.reason);button.disabled=!state||!!state.reason;
-        button.onclick=()=>{if(!button.disabled)send('outcomeVerdict',{index,evaluationId});};row.append(button);}
+        button.onclick=()=>{if(!button.disabled)send(savedCaseResult?'savedCaseVerdict':'outcomeVerdict',{index,evaluationId});};row.append(button);}
       outcomes.append(row);
     }
   };
@@ -190,6 +193,11 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   cancel.addEventListener("click", () => { if (transitioning || !busy) return; transitioning = true; controls(); send("cancel"); });
   w.addEventListener("message", (event: any) => {
     const m = event.data;
+    if(m.type==='savedCaseInvalid' && m.token===token && m.evaluationId===evaluationId){
+      outcomeValid=false;outcomes.replaceChildren();results.hidden=true;
+      if(m.message)status.textContent=m.message;
+      controls();return;
+    }
     if(m.type==='caseAvailability' && m.token===token){
       available=m.available;
       controls();
@@ -205,7 +213,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     if(m.type==='defaults'&&m.token===token){defaultReason=m.reason??'';defaultLabel=m.label??'';controls();return;}
     // Reset, select and cancel acknowledge with a new token. Ignore the outgoing request until then.
     if(transitioning && m.token===token && (m.type==="result" || m.type==="error"))return;
-    if(m.type === "definitionStale"){if(typeof m.token!=="number" || m.token<=token)return;token=m.token;initializing=false;stale=true;busy=false;transitioning=false;restart.hidden=false;status.textContent=m.message;controls();return;}
+    if(m.type === "definitionStale"){if(typeof m.token!=="number" || m.token<=token)return;token=m.token;initializing=false;stale=true;busy=false;outcomeValid=false;results.hidden=true;transitioning=false;restart.hidden=false;status.textContent=m.message;controls();return;}
     if(m.type === "restartError"){if(m.token!==token)return;transitioning=false;status.textContent=m.message;controls();return;}
     if (m.type === "initial") {
       if(m.token<token)return;
@@ -245,11 +253,14 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     } else if (m.token === token && m.type === "result") {
       if(m.states){select.replaceChildren();for(const state of m.states){const option=doc.createElement('option');option.value=state.id;option.textContent=state.label;select.append(option);}select.value=m.selectedId;select.hidden=m.states.length<2;doc.getElementById('codeset-label').hidden=m.states.length<2;}
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
-      review=m.review;evaluationId=m.evaluationId;outcomeValid=!m.savedForm;showOutcomes(m.activities);
-      results.hidden = m.activities.length === 0;
+      review=m.review;evaluationId=m.evaluationId;
+      savedCaseResult=!!(m.savedForm && m.savedResult);
+      outcomeValid=!m.savedForm || savedCaseResult;
+      showOutcomes(savedCaseResult?[m.savedResult]:m.activities);
+      results.hidden = activityLabels.length === 0;
       status.textContent = q ? "" : m.activities.length ? "Evaluation complete. Select Reset to start again." : "The engine returned no questionnaire or activities.";
       if(m.savedForm || m.defaulted) showAssessment(m.defaultLabel);
-      if(m.savedForm) next.title='Evaluate the saved answers for a determination';
+      if(m.savedForm) next.title='Re-evaluate the answers for a new determination';
       else next.removeAttribute('title');
       evaluationWarnings = m.warnings ?? []; showWarnings();
       blocked = !!m.unsupported?.length;

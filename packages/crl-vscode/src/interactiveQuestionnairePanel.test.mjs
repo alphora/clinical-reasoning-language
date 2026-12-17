@@ -236,17 +236,11 @@ test('the cockpit uses the live panel state for blue/pressed styling and dispatc
  const host=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8');
  assert.match(host,/interactivePublication,\s*interactivePanelChanged/);
  assert.match(host,/msg\.type==='openInteractiveQuestionnaire'[^\n]+interactiveQuestionnaire\.toggle\(currentCel\)/);
- const ast=ts.createSourceFile('host.ts',host,ts.ScriptTarget.Latest,true);
- const root=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='registerCorrespondenceCockpit');
- const chrome=root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='buildTreeChromeHtml');
- const declaration=chrome.body.statements.find(n=>ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>d.name.getText(ast)==='questionnaires'));
- const code=transformSync(declaration.getText(ast),{loader:'ts',target:'es2022'}).code;
- const f=fixture();const render=cel=>vm.runInNewContext(code+'\nquestionnaires;',{mode:'medical-validation',views:new Map(),PANE_TITLE:{questionnaire:'Result Questionnaire'},interactiveQuestionnaire:f.api,currentCel:cel});
- const button=cel=>render(cel).match(/<button[^>]*data-interactive-questionnaire[^>]*>/)[0];
- assert.match(button('policy.cel'),/aria-pressed="false"/);assert.doesNotMatch(button('policy.cel'),/fc-active/);
- f.api.toggle('policy.cel');assert.match(button('policy.cel'),/fc-active/);assert.match(button('policy.cel'),/aria-pressed="true"/);
- // The button follows the one open tab. It doesn't invent a separate per-policy open state.
- f.api.toggle('other.cel');assert.doesNotMatch(button('policy.cel'),/fc-active/);assert.equal(f.api.isOpen,false);
+ assert.match(host,/fhirOpen:interactiveQuestionnaire\.isOpen/);
+ const f=fixture();
+ assert.equal(f.api.isOpen,false);
+ f.api.toggle('policy.cel');assert.equal(f.api.isOpen,true);
+ f.api.toggle('other.cel');assert.equal(f.api.isOpen,false);
 });
 
 test('the actual chrome callback waits for retargeting to finish and is inert after disposal',()=>{
@@ -260,6 +254,77 @@ test('the actual chrome callback waits for retargeting to finish and is inert af
  c.interactivePanelChanged();assert.deepEqual(painted,[]);policy='new';pending.shift()();assert.deepEqual(painted,['new']);
  c.interactivePanelChanged();c.cockpitDisposed=true;pending.shift()();assert.deepEqual(painted,['new']);
  assert.deepEqual(widthRequests,['new'],'open/close restores widths only after retargeting, never after disposal');
+});
+
+test('same-policy relaunch preserves definition comparison and reconciles an exhausted Open list',async()=>{
+ const host=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8');
+ const ast=ts.createSourceFile('host.ts',host,ts.ScriptTarget.Latest,true);
+ const root=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='registerCorrespondenceCockpit');
+ const sidecar=root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='loadReviewSidecar');
+ const c=vm.createContext({mode:'medical-validation',currentCel:'owner.cel',currentDefinitions:{state:'current',digest:'abc'},
+  modelDefinitionDigest:'abc',REVIEW_STATES:[],clearFlagDraft(){},medicalValidationSidecarPath:()=>undefined});
+ vm.runInContext(transformSync(sidecar.getText(ast),{loader:'ts',target:'es2022'}).code,c);
+ c.loadReviewSidecar(true);assert.equal(c.currentDefinitions.digest,'abc');
+ c.loadReviewSidecar(false);assert.equal(c.currentDefinitions.digest,undefined);
+ let id='one',valid=true;
+ const f=fixture(undefined,{defaults:{reviewerCase:()=>id,savedResult:()=> 'Met',describe:()=>({label:'One'}),load:()=>({
+  caseId:'one',initial:defaultState,current:()=>true,
+  saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,q:{resourceType:'Questionnaire'},qr:{}}})}});
+ f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await new Promise(resolve=>setImmediate(resolve));
+ const result=f.messages.at(-1);assert.equal(result.savedResult,'Met');
+ f.api.caseAvailability(true);assert.equal(f.messages.at(-1),result,'unrelated list changes keep the verified form');
+ valid=false;f.api.caseAvailability(true);
+ assert.equal(f.messages.at(-1).type,'savedCaseInvalid');assert.equal(f.messages.at(-1).evaluationId,result.evaluationId);
+ id=undefined;f.api.policyChanged('owner.cel');f.api.caseAvailability(true);
+ assert.equal(f.messages.at(-1).type,'initial');assert.equal(f.messages.at(-1).loadingCase,false);
+});
+
+for(const action of ['failed','cancelled','interrupted','rollback','new result'])test('saved result ownership after '+action,async()=>{
+ let valid=true,result='Met';
+ const saved={planId:'plan',executionSha256:'digest',matches:()=>valid,
+  q:{resourceType:'Questionnaire'},qr:{resourceType:'QuestionnaireResponse'}};
+ let failDefault=false;
+ const f=fixture(undefined,{defaults:{reviewerCase:()=> 'one',savedResult:id=>id==='one'?result:undefined,describe:()=>({}),load:()=>{
+  if(failDefault)throw Error('Default failed');
+  return {caseId:'one',initial:defaultState,current:()=>true,saved};
+ }}});
+ f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await new Promise(resolve=>setImmediate(resolve));
+ const form=f.messages.at(-1);
+ const invalidations=()=>f.messages.filter(m=>m.type==='savedCaseInvalid' && m.evaluationId===form.evaluationId).length;
+ assert.equal(form.savedResult,'Met');
+ if(action==='new result')result='Unmet';
+ else if(action==='rollback'){failDefault=true;await f.receive({type:'default',token:f.token()});}
+ else {
+  if(action==='interrupted')f.api.caseAvailability(false);
+  f.failEvaluation(action==='failed');f.deferEvaluation(action==='cancelled');
+  const work=f.receive({type:'continue',token:f.token(),questionnaire:saved.q,response:saved.qr});
+  if(action==='cancelled'){await new Promise(resolve=>setImmediate(resolve));await f.receive({type:'cancel',token:f.token()});f.finishEvaluation();}
+  await work;
+ }
+ assert.equal(invalidations(),['failed','cancelled'].includes(action)?1:0);
+ if(action!=='new result')valid=false;
+ f.api.caseAvailability(true);assert.equal(invalidations(),1);
+});
+
+test('saved results allow only a verified single-case verdict until answers or ownership change',async()=>{
+ let selected='one',valid=true;
+ const verdicts=[];
+ const f=fixture({describe:()=>({questions:[],outcomes:[{label:'To do'}]}),verdict:(ctx,index)=>verdicts.push([ctx.caseId,index])},
+  {defaults:{reviewerCase:()=>selected,savedResult:()=> 'Met',describe:()=>({label:'Case'}),load:()=>({caseId:selected,initial:defaultState,current:()=>true,
+    saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,q:{resourceType:'Questionnaire'},qr:{}}})}});
+ f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await new Promise(resolve=>setImmediate(resolve));
+ const result=f.messages.at(-1);
+ assert.equal(result.savedResult,'Met');assert.equal(result.activities.length,0);
+ const msg={type:'savedCaseVerdict',token:f.token(),evaluationId:result.evaluationId,caseId:'other'};
+ await f.receive(msg);assert.equal(verdicts.length,0,'no verdict before the saved form has rendered');
+ await f.receive({...msg,type:'savedCaseReady'});
+ await f.receive({...msg,type:'outcomeVerdict',index:0});await f.receive({...msg,evaluationId:'old'});
+ valid=false;await f.receive(msg);assert.equal(verdicts.length,0);
+ valid=true;await f.receive(msg);
+ await f.receive({...msg,type:'answersChanged'});await f.receive(msg);
+ selected=undefined;f.api.caseChanged();await f.receive(msg);
+ assert.deepEqual(verdicts,[['one',0]]);
+ assert.equal(f.messages.at(-1).type,'initial');
 });
 
 // REFACTOR:grounded: open, reviewer change, advance and clearing selection share one tokenized owner.

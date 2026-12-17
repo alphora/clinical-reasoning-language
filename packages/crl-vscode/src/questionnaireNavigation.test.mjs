@@ -43,6 +43,64 @@ function delayedNavigationHost(){
 }
 function assertSelection(node){if(!node)throw Error('Missing actual rebuild selection dispatch');}
 
+// REFACTOR:grounded: follow the selected occurrence, even if several examples share a terminal.
+function reviewNavigationHost(){
+ const h=delayedNavigationHost(),{c,view}=h;
+ c.state.index.celNav.push({caseId:'next',label:'Next'},{caseId:'missing',label:'Missing'});
+ c.state.paneVisibility.source=true;
+ const sourceMessages=[],source={...view,gen:c.coord.startRender('source'),acked:true,
+  anchors:Object.fromEntries(['case','next','shared','deep'].map(k=>[k,{scrollTo:k,segmentIds:[k]}])),
+  panel:{webview:{postMessage:m=>sourceMessages.push(m)}}};
+ c.views.set('source',source);c.coord.ready('source',source.gen,1);
+ view.focusNodes={terminal:{terminal:true}};
+ const route={terminalKind:'produced',nodeKeys:['root','terminal'],terminalId:'route',gaps:[]};
+ let token=0;
+ Object.assign(c,{
+  crlMaps:{sourceBearingUnits:new Set(['case','next','shared','deep'])},
+  unitsForCase:id=>id==='missing'?[]:[id],unitsForRow:k=>[k==='root'?'shared':'deep'],
+  decisionTable:undefined,pinnedCards:undefined,reviewer:{},routeSelectionRequest:0,
+  scenarioByCaseId:new Map(['case','next','missing'].map(id=>[id,{answer:id}])),
+  routesForCase:id=>id==='missing'?[]:[route],whenKeyResolver(){},
+  treeTraversal:(caseId,s,route)=>({caseId,answer:s.answer,route}),randomUUID:()=>String(++token),
+  treeFocusPaint:([entry],key)=>({key,nodeKeys:entry.route.nodeKeys,answer:entry.answer,operands:[],conditions:[]}),
+  interactiveQuestionnaire:{caseChanged(){}},unpinnedFocus:undefined,
+  handleDecisionTableMessage:()=>false,flushQuestionFocus(){},renderTreeChrome(){},legacyQuestionMode:'off',
+  branchQuestionnaire:{isOpen:false},branchQuestionnaireOwner:undefined,
+  driveDoneOverlay(){},driveFlagBadges(){},driveNodeFocus(){},driveThisNode(){},
+ });
+ vm.runInContext(transformSync(['focusReviewCase','postTreeFocus','clearTreeFocus','inspectedRoutes','onWebviewMessage'].map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
+ return {...h,sourceMessages,ack(gen=view.gen){c.onWebviewMessage('tree',{type:'ready',gen,questionnaireOpen:false});},select(id){c.reviewer.id=id;c.focusReviewCase(id);}};
+}
+it('switching reviewer rows while expanding waits for the latest render and reveals the exact case once',()=>{
+ const h=reviewNavigationHost();
+ h.select('case');expect(h.view.acked).toBe(false);
+ const token=h.c.unpinnedFocus.token;
+ h.select('next');expect(h.c.unpinnedFocus.token).not.toBe(token);
+ expect(h.sourceMessages.map(m=>m.scrollTo)).toEqual(['case','next']);
+ expect(h.sourceMessages.at(-1).segmentIds).toEqual(['next','deep','shared']);
+ expect(h.messages.some(m=>m.reveal)).toBe(false);
+ h.ack(h.view.gen-1);expect(h.view.acked).toBe(false);
+ h.ack();
+ expect(h.messages.filter(m=>m.reveal)).toMatchObject([{key:'terminal',answer:'next',token:h.c.unpinnedFocus.token}]);
+ expect(h.messages.some(m=>m.scrollTo==='render-root')).toBe(false);
+ h.c.unitsForCase=()=>[];h.select('case');
+ expect(h.sourceMessages.at(-1).scrollTo).toBe('deep');
+ h.select('missing');
+ expect(h.c.unpinnedFocus).toBeUndefined();expect(h.sourceMessages.at(-1).type).toBe('clearHighlight');
+ expect(h.messages.at(-1).type).toBe('clearHighlight');
+});
+it('several terminals keep the whole case selected without inventing a terminal focus',()=>{
+ const h=reviewNavigationHost(),route=h.c.routesForCase('case')[0];
+ h.view.anchors.fork={scrollTo:'fork',segmentIds:['fork']};
+ h.c.routesForCase=()=>[{...route,nodeKeys:['root','fork','terminal']},{...route,terminalId:'second',nodeKeys:['root','fork','alternative']}];
+ h.select('case');
+ expect(h.c.state.selection.caseId).toBe('case');
+ expect(h.c.state.selection.routeId).toBeUndefined();
+ expect(h.c.unpinnedFocus).toBeUndefined();
+ expect(h.sourceMessages.at(-1).scrollTo).toBe('case');
+ expect(h.messages.at(-1).scrollTo).toBe('fork');
+});
+
 it('terminal expansion retains its tree-local no-scroll intent after delayed render acknowledgement',()=>{
  const h=delayedNavigationHost();h.c.selectTreeTraversal();expect(h.view.acked).toBe(false);expect(h.c.scrollSuppressPane).toBeUndefined();
  const target=h.flush();expect(target.preserveViewport).toBe(true);expect(h.messages.at(-1).scrollTo).toBeUndefined();expect(h.failedOrigins).toEqual(['tree']);
@@ -113,6 +171,23 @@ it('actual pin toggle keeps keyboard focus but does not request automatic center
  vm.runInContext(code+';toggleFlowPin("root");',c);expect(calls).toContainEqual({key:'root',reveal:false});
 });
 const html=(head='',scripts='')=>`<!doctype html><html><head>${head}</head><body><div id="fcChrome"></div><div id="root"></div><div id="flagDrawer"></div>${scripts}<script>window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});${COCKPIT_WEBVIEW_SCRIPT.replace(/<\/script/gi,'<\\/script')}</script></body></html>`;
+it.skipIf(!browserExecutable)('Case Reviewer brings the exact terminal into view once, without resetting a subsequent pan',async()=>{
+ const h=reviewNavigationHost(),browser=await browserFixture(html());
+ try{
+  const send=m=>browser.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(m)}}))`);
+  const flow='<svg class="flow-svg" width="4000" height="3000" viewBox="0 0 4000 3000"><g id="render-root" class="flow-row" data-flow-key="root"><rect x="0" y="0" width="100" height="40"/></g><g id="render-terminal" class="flow-row" data-flow-key="terminal"><rect x="3000" y="2000" width="100" height="40"/></g></svg>';
+  h.select('case');h.select('next');
+  await send({type:'render',gen:h.view.gen,indexVersion:1,mode:'medical-validation',viewportKey:'policy',html:flow});
+  h.ack();
+  for(const m of h.messages)await send(m);
+  expect(await browser.evaluate(`document.querySelector('.tree-focus-selected').id`)).toBe('render-terminal');
+  expect(await browser.evaluate(`(() => {const r=document.getElementById('render-terminal').getBoundingClientRect();
+   return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight;})()`)).toBe(true);
+  await browser.evaluate('window.scrollTo(130,240)');
+  h.c.postTreeFocus();await send(h.messages.at(-1));
+  expect(await browser.evaluate('[scrollX,scrollY]')).toEqual([130,240]);
+ }finally{await browser.close();}
+},30000);
 for(const action of ['terminal expansion','same-policy refresh'])it.skipIf(!browserExecutable)(`${action} preserves real browser pan through render, ACK and queued host highlight`,async()=>{
  const browser=await browserFixture(html()),h=delayedNavigationHost();
  try{

@@ -89,7 +89,7 @@ it.skipIf(!browserExecutable)('real LForms Default is manual; availability and f
 
 it.skipIf(!browserExecutable)('case loading locks the full panel and leaves warnings and results in the footer',async()=>{
  const html=interactiveQuestionnaireHtml('test','file:',name=>new URL('../media/lforms/'+name,import.meta.url).href)
-   .replace('<script nonce="test" src=',`<script nonce="test">window.acquireVsCodeApi=()=>({postMessage(){}});</script><script nonce="test" src=`);
+   .replace('<script nonce="test" src=',`<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script><script nonce="test" src=`);
  const browser=await browserFixture(html);
  const view=width=>browser.rpc('Emulation.setDeviceMetricsOverride',{width,height:570,deviceScaleFactor:1,mobile:false});
  const send=msg=>browser.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify({token:1,...msg})}}))`);
@@ -105,8 +105,10 @@ it.skipIf(!browserExecutable)('case loading locks the full panel and leaves warn
    expect(await pending()).toBe(true);
    await send(initial);
    expect(await pending()).toBe(true);
-   await send({...form,defaulted:true,savedForm:true,defaultLabel:'Case A'});
+   await send({...form,evaluationId:'saved',defaulted:true,savedForm:true,savedResult:'Met',defaultLabel:'Case A',review:{outcomes:[{label:'To do'}]}});
    await browser.until(usable,'mount of saved case');
+   expect(await browser.evaluate(`document.querySelector('#outcomes p').innerText==='Met' && !document.getElementById('results').hidden`)).toBe(true);
+   expect(await browser.evaluate(`document.querySelector('#outcomes button').click();sent.at(-1).type`)).toBe('savedCaseVerdict');
   expect(await browser.evaluate(`document.getElementById('continue').title`)).toContain('determination');
    expect(await browser.evaluate(`!document.body.innerText.includes('Case A') && !document.getElementById('status').textContent`)).toBe(true);
    await browser.evaluate(`window.original=document.querySelector('wc-lhc-form');document.getElementById('continue').focus()`);
@@ -124,6 +126,10 @@ it.skipIf(!browserExecutable)('case loading locks the full panel and leaves warn
    await send({type:'caseAvailability',available:true});
    expect(await usable()).toBe(true);
    expect(await browser.evaluate(`original===document.querySelector('wc-lhc-form')`)).toBe(true);
+   await browser.evaluate(`[...document.querySelectorAll('label')].find(e=>e.textContent.trim()==='No').click()`);
+   await browser.until(()=>browser.evaluate(`document.getElementById('results').hidden`),'answer edit clears saved determination');
+   await send({type:'review',evaluationId:'saved',review:{outcomes:[{label:'Pass'}]}});
+   expect(await browser.evaluate(`document.getElementById('results').hidden && !document.querySelector('#outcomes button')`)).toBe(true);
    await browser.evaluate(`document.getElementById('continue').click()`);
    expect(await pending()).toBe(true);
    await send({...form,activities:['Met','Unmet'],review:{outcomes:[{label:'Pass'},{label:'To do'}]},warnings:['First warning','Second warning']});
@@ -148,11 +154,14 @@ it.skipIf(!browserExecutable)('case loading locks the full panel and leaves warn
    await send({type:'caseAvailability',available:true});
    expect(await browser.evaluate(`!document.querySelector('#outcomes button').disabled`)).toBe(true);
    await browser.evaluate(`LForms.Util.addFormToPage=()=>new Promise((_,reject)=>window.failRender=reject)`);
-   await send(form);
+   await send({...form,evaluationId:'failed',savedForm:true,savedResult:'Unmet',review:{outcomes:[{label:'To do'}]}});
    expect(await pending()).toBe(true);
    await browser.evaluate(`failRender(Error('synthetic mount failure'))`);
    await browser.until(usable,'renderer failure released panel');
    expect(await browser.evaluate(`document.body.innerText.includes('synthetic mount failure') && !document.getElementById('reset').disabled`)).toBe(true);
+   expect(await browser.evaluate(`document.querySelector('#outcomes button').disabled && !sent.some(m=>m.type==='savedCaseReady' && m.evaluationId==='failed')`)).toBe(true);
+   await send({type:'savedCaseInvalid',evaluationId:'failed',message:'Changed case'});
+   expect(await browser.evaluate(`document.querySelector('#results').hidden && !document.querySelector('#outcomes button')`)).toBe(true);
    await send({type:'result',activities:['Met']});
    expect(await usable()).toBe(true);
    await send({type:'result',activities:[]});
