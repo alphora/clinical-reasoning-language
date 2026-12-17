@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "39f19f7f2b07beead42cb1275d2e0490d93724e6",
-  "auditedSchemaVersion": "2.52",
-  "auditedContentHash": "0fd2f69ec781b3aa0c315fd1a60d55cbf01d8f554b2238e019b4cfb4c25be738",
-  "scope": "Schema 2.52 maintenance: complete72-path interval from15a597 throughfa726 and reviewed local MV canonical-terminal implementation. Explicit source syntax, exact occurrence/caller bindings, private MV execution projection with source and actual execution identities, production target preservation, conservative native reach detection, table/flags/verdict/questionnaire integration. Full examples byte-equal to four preserved raw native fixtures; three additional Pipeline-source interactive snapshots. Guard/schema review findings corrected; native code and kit review converged. Full source suite and actual MCP passed; installed artifacts, remote platform and Pipeline/KELP production readiness remain separate release gates. No parent discovery/execution, new Library facade/loader/binding or runtime composition.",
+  "auditedRevision": "c32a8a81db7adad0c9bb3f6b6304efb564126e09",
+  "auditedSchemaVersion": "2.53",
+  "auditedContentHash": "7b8e0a1ec645980b1403d8fd1435e5499933d7905ca789c889e6354565dca647",
+  "scope": "Schema 2.53 covers ordered MV case lists backed by frozen regression IDs, the guarded selection editor, standalone migration, provenance, preserved verdicts, saved native forms and full regression qualification. Includes publication settings, pre-run binding, evidence budgets and protection against subset replacement. Legacy split suites remain supported. The paired reviews and targeted tests cover CRL and local extension behavior. Hosted deployments, downstream acceptance and clinical fidelity are outside this audit.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }
