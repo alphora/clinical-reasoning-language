@@ -39,6 +39,26 @@ const artifactJson = (celFile, extra = {}) => ({
   ...extra,
 });
 
+// REFACTOR:grounded: a qualified path must choose its own artifact instead of falling back to the first.
+check("discovers the correct source anchor for a migrated regression case", () => {
+  const {root,celPath} = makePolicy({ artifacts:{
+    "a.provenance.json":artifactJson("p.cel",{anchorSource:{textHash:sha256("other")}}),
+    "b.provenance.json":artifactJson("src/cel/regression/mv/p.cel",{anchorSource:{textHash:sha256("matching")}})
+  }, anchors:{"a.txt":"other","b.txt":"matching"} });
+  try {
+    const path=join(dirname(celPath),"regression","mv","p.cel");
+    mkdirSync(join(dirname(celPath),"mv"),{recursive:true});
+    writeFileSync(join(dirname(celPath),"mv","selected.json"),JSON.stringify({schemaVersion:1,caseIds:["k1"]}));
+    mkdirSync(dirname(path),{recursive:true});writeFileSync(path,'library "C". covers "P".');
+    const d=discoverProvenance(path);
+    assert.equal(d.status,"ok");
+    assert.ok(d.artifactPath.endsWith("b.provenance.json"));
+    assert.ok(d.anchorPath.endsWith("b.txt"));
+    rmSync(d.artifactPath);
+    assert.equal(discoverProvenance(path).status,"none");
+  } finally {rmSync(root,{recursive:true,force:true});}
+});
+
 check("discovers the artifact + anchor for a well-formed policy dir", () => {
   const { root, celPath } = makePolicy({ artifacts: { "p.provenance.json": artifactJson("p.cel") }, anchors: { "p.txt": "x" } });
   try {

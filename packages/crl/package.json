@@ -18,6 +18,7 @@
     "crl-check-fhir-ids": "dist/cli/run-check-fhir-ids.js",
     "crl-emit-results": "dist/cli/run-emit-results.js",
     "crl-run-regression": "dist/cli/run-regression.js",
+    "crl-upgrade-case-lists": "dist/cli/run-upgrade-case-lists.js",
     "crl-mcp": "dist/cli/run-mcp-server.js",
     "crl-apply-session": "dist/cli/run-apply-session.js",
     "crl-package-fhir": "dist/cli/run-package-fhir.js"

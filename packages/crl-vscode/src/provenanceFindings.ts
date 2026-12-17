@@ -7,7 +7,7 @@
 // Design authority + 2-round design-review log: .vibe-tools/discussions/112-findings-panel.md.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import type { CorrespondenceModel, FindingTarget } from "@smile-digital-health/crl";
 import { findPolicySrc, findPolicySrcNear, collectPolicyCels, isFile } from "@smile-digital-health/crl";
@@ -51,7 +51,7 @@ export type ProvenanceDiscovery =
 interface ArtifactLite {
   policyVersion?: string;
   anchorSource?: { textHash?: string };
-  clusters?: { cel?: { file?: string }[] }[];
+  clusters?: { cel?: { file?: string; status?: string; caseId?: string }[] }[];
 }
 
 function listFiles(dir: string, suffix: string): string[] {
@@ -67,6 +67,10 @@ function listFiles(dir: string, suffix: string): string[] {
 
 /** Does an artifact's cluster cel-refs reference the active .cel? Abs/path refs canonical-compared; bare names by basename. */
 function referencesCel(a: ArtifactLite, celPath: string, policySrc: string): boolean {
+  if (existsSync(join(policySrc,"cel/mv/selected.json")) || existsSync(join(policySrc,"cel/mv/default.json"))) {
+    const qualified = relative(dirname(policySrc),celPath).split(sep).join("/");
+    return !!a.clusters?.some(c => c.cel?.some(ref => ref.status === "linked" && ref.file === qualified));
+  }
   const celAbs = canonicalize(celPath);
   const celBase = basename(celPath).toLowerCase();
   for (const cl of a.clusters ?? [])
@@ -74,7 +78,9 @@ function referencesCel(a: ArtifactLite, celPath: string, policySrc: string): boo
       const f = cr.file;
       if (!f) continue;
       if (isAbsolute(f) || f.includes("/") || f.includes("\\")) {
-        if (canonicalize(isAbsolute(f) ? f : resolve(policySrc, f)) === celAbs) return true;
+        // REFACTOR:grounded: list-based provenance stores project-relative paths including src/.
+        const root = /^src[\\/]/.test(f) ? dirname(policySrc) : policySrc;
+        if (canonicalize(isAbsolute(f) ? f : resolve(root, f)) === celAbs) return true;
       } else if (f.toLowerCase() === celBase) return true;
     }
   return false;
@@ -134,6 +140,9 @@ export function discoverProvenance(celPath: string): ProvenanceDiscovery {
         `multiple artifacts reference this .cel; using ${basename(chosen.path)} (candidates: ${matches.map((m) => basename(m.path)).join(", ")})`,
       );
     } else {
+      if (existsSync(join(src,"cel/mv/selected.json")) || existsSync(join(src,"cel/mv/default.json"))) {
+        return {found:false, status:"none", reason:"No linked source for this case file.", candidates, warnings};
+      }
       chosen = parsed[0]; // none reference the active .cel
       status = "cel-mismatch";
       warnings.push("no artifact references the open .cel; showing the first found");

@@ -675,6 +675,7 @@ export { resolveCelSuite, suiteCaseKey } from "./cel/suite";
 export { suiteResultsManifestPath } from "./results/manifest";
 // REFACTOR:grounded: clients can select either ordered list from the one authoritative inventory.
 export { projectCaseList, parseCaseList, type CaseLists, type CaseListName } from "./cel/caseLists";
+export { upgradeCaseLists, type CaseListUpgrade } from "./cel/upgradeCaseLists";
 export type { CelSuite, CelSuiteFile } from "./cel/suite";
 export { buildSuiteExecutionModel } from "./provenance/cockpitModel";
 export { caseViewKey } from "./cre/viewModel";

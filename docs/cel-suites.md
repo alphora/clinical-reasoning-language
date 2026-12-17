@@ -37,6 +37,36 @@ replace it through MV result production or retry. Older CRL versions
 through 6.4.60 ignore the lists and can treat MV as empty. Upgrade the
 tools before converting a policy.
 
+### Upgrade a legacy policy
+
+Finish saving reviews and close the policy. Run
+`crl-upgrade-case-lists --project <legacy-policy> --out <new-parent> [--json]`.
+The command stages a self-contained policy under its original folder name.
+It leaves the original untouched. Use a private, unused output location
+and keep both locations free of concurrent edits during conversion.
+
+Every MV and regression case needs a unique frozen ID. The command seeds both
+lists in legacy review order and moves the copied MV examples under
+`src/cel/regression/mv/`. It keeps the existing regression cases, review
+history, notes and flags. Non-CEL files remain at their original paths,
+including notes under MV subfolders. It qualifies CEL links in active
+`src/provenance/*.provenance.json` artifacts
+and checks the local source and anchor hashes. Review reported unresolved
+provisional references. Historic receipts keep their original bytes.
+The standalone command requires local CRL libraries. It cannot convert
+policies that rely on libraries from installed packages. Links, nested
+packages, external sources and an existing regression/mv folder require
+attention before conversion.
+
+The copy excludes Git metadata, installed dependencies and old generated
+case data and results. A failure after staging starts reports the partial
+folder. Leave it out of the installation. Complete the qualification below
+on the staged copy, including Pipeline's coverage and selection checks.
+After acceptance, use the normal KELP lock and save process for managed
+policies. Preserve the checkout and its Git metadata, keep dependencies
+installed and retire superseded MV case files. Never swap the repository
+directory with the staging copy.
+
 ### Saved questionnaires
 
 List-based native regression uses the package `crl.date` and publishable
