@@ -1,6 +1,6 @@
 // REFACTOR:grounded: suite contracts are derived from the approved MV/regression separation.
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { celSuiteRole, resolveCelSuite, suiteCaseKey, type CelSuite } from "../suite";
@@ -10,6 +10,7 @@ import { buildSuiteExecutionModel } from "../../provenance/cockpitModel";
 import { caseViewKey } from "../../cre/viewModel";
 import { runRegression } from "../regression";
 import { validateCelCommand } from "../validateCommand";
+import { projectCaseList } from "../caseLists";
 
 const roots: string[] = [];
 const crl = `library "Policy".
@@ -125,6 +126,107 @@ describe("CEL suite selection", () => {
     mkdirSync(join(root, "src/cel/mv")); expect(suite(root).files).toHaveLength(0);
   });
 
+});
+
+describe("Ordered review lists over regression", () => {
+  const list = (...caseIds: string[]) => JSON.stringify({ schemaVersion: 1, caseIds });
+  function listed() {
+    const root = fixture();
+    rmSync(join(root, "src/cel/mv"), { recursive: true });
+    put(root, "src/cel/mv/default.json", list("a", "extra"));
+    put(root, "src/cel/mv/selected.json", list("b", "extra", "a"));
+    const a = cel("Clinical", "a");
+    const extraCase = (id: string) => a.slice(a.indexOf("case ")).replace("Same display name", "Example " + id).replace('"a".', '"' + id + '".');
+    put(root, "src/cel/regression/nested/clinical.cel", a + extraCase("b") + extraCase("inactive"));
+    return root;
+  }
+  const order = (s: CelSuite) => emitCelSuite(s).result.emittedCases.map(c => c.caseId);
+  it("preserves per-file diagnostic locations for all erroneous physical examples", () => {
+    const root = listed();
+    const files = ["nested/clinical.cel", "extra.cel"].map(rel => join(root, "src/cel/regression", rel));
+    for (const f of files) writeFileSync(f, readFileSync(f, "utf8").replace('fact is "Answer"', 'fact is "Missing"'));
+    const errors = validateCelCommand(files[0]).errors.filter(d => d.message.includes("Missing"));
+    expect(errors).toHaveLength(2);
+    for (const file of files) expect(errors.some(d => d.filePath === file && d.location)).toBe(true);
+  });
+  it("accepts a BOM, rejects duplicate fields, aliases, uppercase names and oversized lists", () => {
+    const root = listed(), file = join(root, "src/cel/mv/selected.json");
+    writeFileSync(file, "\ufeff" + list("extra"));
+    expect(order(suite(root))).toEqual(["extra"]);
+    writeFileSync(file, '{"schemaVersion":1,"caseIds":["a"],"caseIds":["b"]}');
+    expect(resolveCelSuite(root).ok).toBe(false);
+    writeFileSync(file, list("extra") + " ".repeat(2 * 1024 ** 2));
+    expect(resolveCelSuite(root).ok).toBe(false);
+    writeFileSync(file, list("extra"));
+    linkSync(file, join(root, "link.json"));
+    expect(resolveCelSuite(root).ok).toBe(false);
+    rmSync(file);
+    put(root, "src/cel/mv/Selected.json", list("extra"));
+    expect(resolveCelSuite(root).ok).toBe(false);
+  });
+  it("does not mistake unrelated legacy metadata for an MV list or a pair in regression for empty MV", () => {
+    const root = listed();
+    for (const name of ["default", "selected"]) rmSync(join(root, "src/cel/mv/" + name + ".json"));
+    put(root, "src/cel/mv/notes.json", "{}");
+    expect(suite(root).files).toEqual([]);
+    for (const name of ["default", "selected"]) put(root, "src/cel/regression/" + name + ".json", list("extra"));
+    expect(resolveCelSuite(root).ok).toBe(false);
+    expect(resolveCelSuite(root, "regression").ok).toBe(false);
+  });
+  it("maps names shared with JavaScript properties as ordinary user text", () => {
+    const root = listed();
+    const file = join(root, "src/cel/regression/nested/clinical.cel");
+    writeFileSync(file, readFileSync(file, "utf8").replace("Example b", "constructor"));
+    const execution = buildSuiteExecutionModel(suite(root))!;
+    expect(execution.scenarios.scenarios[0].case).toMatchObject({ name: "constructor", caseId: "b" });
+    expect(execution.caseIdByName[suiteCaseKey("src/cel/regression/nested/clinical.cel", "constructor")]).toBe("b");
+  });
+  it("projects by frozen ID across files and preserves physical folders, facts and compartments", () => {
+    const root = listed();
+    const all = suite(root, "regression"), mv = suite(root);
+    expect(all.caseLists?.inventory).toEqual(["extra", "a", "b", "inactive"]);
+    expect(order(mv)).toEqual(["b", "extra", "a"]);
+    expect(order(projectCaseList(all, "default"))).toEqual(["a", "extra"]);
+    expect(order(suite(join(root, "src/cel/regression/nested/clinical.cel")))).toEqual(order(mv));
+    expect(order(suite(join(root, "src/cel/mv")))).toEqual(order(mv));
+    expect(() => projectCaseList(mv)).toThrow(/full/);
+    expect(mv.files.every(f => f.role === "mv" && f.sourceFile.startsWith("src/cel/regression/"))).toBe(true);
+    expect(buildSuiteExecutionModel(mv)!.scenarios.scenarios.map(s => s.case.caseId)).toEqual(order(mv));
+    expect(order(all)).toEqual(["extra", "a", "b", "inactive"]);
+    const clock = new Date("2026-12-01T00:00:00Z");
+    const physical = emitCelSuite(all, clock).result.emittedCases;
+    for (const selected of emitCelSuite(mv, clock).result.emittedCases) {
+      expect(selected).toEqual(physical.find(c => c.caseId === selected.caseId));
+    }
+    put(root, "src/cel/mv/selected.json", list("b"));
+    expect(suite(root).files).toHaveLength(1);
+    expect(order(suite(root, "regression"))).toEqual(order(all));
+  });
+  it.each(["{", "[]", list(), list("a", "a"), list("absent"), list("k1"), list("bad id"),
+    '{"schemaVersion":2,"caseIds":["a"]}', '{"schemaVersion":1,"caseIds":["a"],"extra":true}'])("rejects bad list %s for either purpose", bad => {
+    const root = listed();
+    put(root, "src/cel/mv/default.json", bad);
+    for (const purpose of ["regression", "mv"] as const) expect(resolveCelSuite(root, purpose).ok).toBe(false);
+  });
+  it("refuses mixed, missing, linked, or invalid unselected cases before projection", () => {
+    const root = listed(), selected = join(root, "src/cel/mv/selected.json");
+    const mixed = put(root, "src/cel/mv/legacy.cel", cel("Legacy", "legacy"));
+    expect(resolveCelSuite(root).ok).toBe(false);
+    rmSync(mixed);
+    rmSync(selected);
+    expect(resolveCelSuite(root).ok).toBe(false);
+    const dir = join(root, "src/cel/regression/nested");
+    symlinkSync(dir, selected, process.platform === "win32" ? "junction" : "dir");
+    expect(resolveCelSuite(root).ok).toBe(false);
+    rmSync(selected);
+    put(root, "src/cel/mv/selected.json", list("a"));
+    const file = join(dir, "clinical.cel"), text = readFileSync(file, "utf8");
+    for (const invalid of [text.replace("Example inactive", "Same display name"), text.replace('- id is "inactive".', ""),
+      text.replace('"inactive".', '"k1".'), text.replace('"inactive".', '"extra".'), "not CEL"]) {
+      writeFileSync(file, invalid);
+      expect(resolveCelSuite(root).ok).toBe(false);
+    }
+  });
 });
 
 describe("CEL suite aggregate emission", () => {

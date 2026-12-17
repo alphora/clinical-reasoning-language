@@ -4,6 +4,7 @@ import type { EmitDiagnostic, EmitResult } from "./emitter/types";
 import { validateCEL } from "./validator";
 import type { CELCase } from "./ast/types";
 import { type CelSuite } from "./suite";
+import { orderProjectedCases } from "./caseLists";
 
 export interface CelSuiteEmission {
   result: EmitResult;
@@ -34,6 +35,7 @@ export function emitCelSuite(suite: CelSuite, now = new Date()): CelSuiteEmissio
     const missing = cases.filter(c => !emitted.emittedCases.some(e => e.caseName === c.name));
     for (const c of missing) result.diagnostics.push({ kind: "precondition-failed", severity: "error", message: `Declared case "${c.name}" did not emit; the suite cannot be published.`, filePath: file.path });
   }
+  orderProjectedCases(suite, result.emittedCases, c => c.caseId);
   const diagnostics = new Map<string, EmitDiagnostic>();
   for (const d of result.diagnostics) diagnostics.set(JSON.stringify(d), d);
   result.diagnostics = [...diagnostics.values()];

@@ -34,7 +34,8 @@ export function buildCaseIdJoin(graph: ResolvedCelGraph): CaseIdJoin {
 
   // caseIdByName: NAME → frozen caseId, dropping any name shared by ≥2 FROZEN cases. (Identical semantics to the
   // historical cockpitModel.buildCaseIdByName — the cross-pane reveal join.)
-  const byName: Record<string, string> = {};
+  // REFACTOR:grounded: every authored name, including built-in JS property names, is a data key.
+  const byName: Record<string, string> = Object.create(null);
   const collided = new Set<string>();
   for (const c of cases) {
     if (c.caseId === undefined) continue;

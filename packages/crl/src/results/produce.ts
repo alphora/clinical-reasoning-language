@@ -9,7 +9,7 @@ import { clearGeneratedDirectory } from "../generated-output";
  * surfaces call it and differ only in how they report.
  */
 
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {performance} from "node:perf_hooks";
@@ -188,6 +188,9 @@ async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regress
   const attachEvidence=(result:ProduceOutcome):ProduceOutcome=>evidence?{...result,evidence:evidence.finish(result.ok?undefined:result.reason)}:result;
   try {
     const suite = selection.suite;
+    if (purpose === "mv" && (suite.caseLists || lstatSync(path.join(req.outRoot, suiteResultsManifestPath("regression")), { throwIfNoEntry: false }))) {
+      return { ok: false, reason: "MV uses the full regression result manifest for case lists. Run native regression for the complete inventory. Existing results were preserved." };
+    }
     if(req.expectedRuntimeContext&&!suite.files.length)return {ok:false,reason:"Bound native production requires a nonempty CEL suite; existing results were preserved."};
     if (suite.policyPath && canonicalizeFsPath(req.crlPath) !== canonicalizeFsPath(suite.policyPath)) return { ok: false, reason: "crlPath must be the policy covered by every selected CEL file." };
     if (purpose === "regression" && req.retryFailed) excludeMvDestination(req.outRoot, suite.projectRoot);

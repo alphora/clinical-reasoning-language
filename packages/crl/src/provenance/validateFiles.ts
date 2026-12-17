@@ -22,6 +22,7 @@ import type { CELCase } from "../cel/ast/types";
 import { resolveCelImports } from "../cel/imports";
 import type { ResolvedCelGraph } from "../cel/imports/types";
 import { celSuiteRole, pathWithin, resolveCelSuite, type CelSuite } from "../cel/suite";
+import { projectCaseList } from "../cel/caseLists";
 import { collectPolicyCels } from "./policyLayout";
 
 import type { AnchorSourceMeta, ProvenanceArtifact } from "./artifact";
@@ -431,6 +432,7 @@ export function resolveProvenance(
     else {
       const mv = resolveCelSuite(graph.projectRoot ?? celPath);
       if (!mv.ok) throw new Error(mv.diagnostics.map(d => d.message).join("; "));
+      if (mv.suite.caseLists) throw new Error(selected.diagnostics.map(d => d.message).join("; "));
       suite = mv.suite;
       graph = suite.files[0]?.graph ?? graph;
     }
@@ -464,7 +466,8 @@ export function resolveProvenance(
       const declared = (f.graph.cel?.statements ?? []).filter((s): s is CELCase => s.type === "CELCase");
       const all = new Set(declared.map((c, i) => effectiveCaseId(c, i)));
       const frozen = new Set(declared.filter(c => c.caseId !== undefined).map(c => c.caseId!));
-      const aliases = [f.path, f.sourceFile, ...(basenameCounts.get(basename(f.path)) === 1 ? [basename(f.path)] : [])];
+      const aliases = suite.caseLists ? [f.sourceFile] :
+        [f.path, f.sourceFile, ...(basenameCounts.get(basename(f.path)) === 1 ? [basename(f.path)] : [])];
       for (const alias of aliases) { celCaseIds.set(alias, all); frozenCaseIds.set(alias, frozen); celGraphs.set(alias, f.graph); }
     }
   }
@@ -583,7 +586,8 @@ export function validateProvenanceFiles(
   // FINAL mode ONLY: fold in the provenance↔cockpit correspondence gate. It runs the cockpit's OWN resolution
   // (crlAnchorsForUnits over the real crlRevealMaps) against each case's run path — green ⇒ the cockpit lights exactly
   // each case's path. Worklist mode SKIPS it (the in-progress scaffold's correspondence isn't a "remaining-work" item).
-  const mvGraphs = r.suite ? r.suite.files.filter(f => f.role === "mv").map(f => f.graph) : [r.graph];
+  const mv = r.suite?.caseLists ? projectCaseList(r.suite) : r.suite;
+  const mvGraphs = mv ? mv.files.filter(f => f.role === "mv").map(f => f.graph) : [r.graph];
   const correspondenceFindings: ProvenanceFinding[] =
     mode === "final"
       ? mvGraphs.length === 0

@@ -72,6 +72,31 @@ beforeEach(() => {
 afterEach(() => { for (const p of roots.splice(0)) rmSync(p, { recursive: true, force: true }); });
 const request = () => ({ celPath: join(root, "src/cel/mv/a.cel"), crlPath: join(root, "src/crl/policy.crl"), outRoot: root, useCase: "prior-auth" as const, crlVersion: "test", jarPath: "fake.jar" });
 
+it.each([false, true])("a selection cannot replace the full inventory or retry it as MV (retry %s)", async retryFailed => {
+  for (const id of ["a", "b"]) renameSync(join(root, "src/cel/mv", id + ".cel"), join(root, "src/cel/regression", id + ".cel"));
+  for (const name of ["default", "selected"]) put("src/cel/mv/" + name + ".json", JSON.stringify({schemaVersion: 1, caseIds: ["a"]}));
+  const manifest = "tests/results/questionnaire-manifest-regression.json", example = "tests/results/fhir/patient/control/questionnaire/form.json";
+  put(manifest, "original manifest"); put(example, "inactive pair");
+  const r = await produceResults({ ...request(), celPath: root, retryFailed });
+  expect(r).toMatchObject({ ok: false, reason: expect.stringContaining("full regression") });
+  expect(readFileSync(join(root, manifest), "utf8")).toBe("original manifest");
+  expect(readFileSync(join(root, example), "utf8")).toBe("inactive pair");
+  expect(engine.calls).toBe(0);
+});
+
+it.each([false, true])("protects installed inventory independently of the input layout (empty MV %s)", async empty => {
+  if (empty) for (const id of ["a", "b"]) rmSync(join(root, "src/cel/mv", id + ".cel"));
+  const destination = empty ? root : mkdtempSync(join(tmpdir(), "crl-protected-"));
+  if (!empty) roots.push(destination);
+  const results = join(destination, "tests/results"), manifest = join(results, "questionnaire-manifest-regression.json");
+  mkdirSync(results, { recursive: true });
+  writeFileSync(manifest, "original");
+  const r = await produceResults({ ...request(), celPath: root, outRoot: destination });
+  expect(r).toMatchObject({ ok: false, reason: expect.stringContaining("full regression") });
+  expect(readFileSync(manifest, "utf8")).toBe("original");
+  expect(engine.calls).toBe(0);
+});
+
 it('result manifest identifies the exact publication settings MV saved',async()=>{
  const definitionOptions={date:'2026-10-08',capability:'publishable' as const};
  const result=await produceResults({...request(),definitionOptions});expect(result.ok).toBe(true);if(!result.ok)throw Error(result.reason);

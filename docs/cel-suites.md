@@ -1,6 +1,43 @@
 # CEL for Medical Validation and regression
 
-<!-- REFACTOR:grounded: two case sets, using existing evaluation and emission. -->
+<!-- REFACTOR:grounded: one physical inventory, independent ordered lists and legacy split support. -->
+
+## Policies with case lists
+
+Keep all examples in `src/cel/regression/**/*.cel` under one policy with its own
+`package.json`. Each case needs a unique frozen ID. Names can repeat across
+files. Each file retains its library and its own facts. An invalid file or
+duplicate ID prevents selection even when that case is outside both lists.
+
+Create two regular UTF-8 files directly under `src/cel/mv/`. Use the exact
+lowercase names `default.json` for the baseline and `selected.json` for the
+current review list. A UTF-8 BOM is accepted. Each file contains only these
+two fields, for example
+
+```json
+{"schemaVersion":1,"caseIds":["example-b","example-a"]}
+```
+
+Each list must be nonempty, ordered, and free of duplicates. Lists can
+overlap and differ in order. IDs must resolve exactly once. A partial pair,
+a linked list, a file larger than 2 MiB, or a mix with CEL files in `mv/`
+is an error. Seed both lists before the first list-based native run.
+
+`resolveCelSuite(project)` returns just the selected cases. Project folders
+and physical regression files identify the same policy. The projected
+files retain their regression-relative source paths. Emission and the
+viewer use list order across files. `resolveCelSuite(project, "regression")`
+returns the complete inventory once in physical order. Use
+`projectCaseList(inventory, "default")` to inspect the baseline.
+Provenance can link to any regression example using its frozen ID and
+project-relative CEL path. Final review checks apply to the selection.
+
+Keep the complete native regression output. A selected subset cannot
+replace it through MV result production or retry. Older CRL versions
+through 6.4.60 ignore the lists and can treat MV as empty. Upgrade the
+tools before converting a policy.
+
+## Legacy policies without either list
 
 Each policy needs its own `package.json` beside `src`, including its `crl.canonicalBase` and other emission configuration. An outer repository package alone is insufficient for suite operations. Use two folders under each policy's `src/cel/`:
 

@@ -672,6 +672,8 @@ function toCrlError(v: ValidationError): CRLError {
 }
 // Whole-policy MV suites and manifest-bound consumers.
 export { resolveCelSuite, suiteCaseKey } from "./cel/suite";
+// REFACTOR:grounded: clients can select either ordered list from the one authoritative inventory.
+export { projectCaseList, parseCaseList, type CaseLists, type CaseListName } from "./cel/caseLists";
 export type { CelSuite, CelSuiteFile } from "./cel/suite";
 export { buildSuiteExecutionModel } from "./provenance/cockpitModel";
 export { caseViewKey } from "./cre/viewModel";

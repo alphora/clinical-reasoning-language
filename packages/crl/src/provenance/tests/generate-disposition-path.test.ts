@@ -91,6 +91,51 @@ case "outer":
 
 const ANCHOR_TEXT = "anchor.\n";
 
+// REFACTOR:grounded: selected cases are a projection over complete, path-qualified regression provenance.
+it("scaffolds inactive regression examples, validates original paths and checks only selected cases in FINAL", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "provenance-lists-"));
+  const put = (rel: string, text: string) => {
+    const f = path.join(root, rel);
+    mkdirSync(path.dirname(f), { recursive: true });
+    writeFileSync(f, text);
+    return f;
+  };
+  try {
+    put("package.json", JSON.stringify({ name: "p", version: "1.0.0", crl: { canonicalBase: "http://example.org/p" } }));
+    put("src/crl/p.crl", POLICY_CRL);
+    const anchor = put("anchor.txt", ANCHOR_TEXT);
+    const file = put("src/cel/regression/nested/examples.cel",
+      CEL.replace('defined by "Drug Requested"', 'defined by "L"."Drug Requested"')
+        .replace('defined by "Criterion Met"', 'defined by "L"."Criterion Met"'));
+    const artifactPath = path.join(root, "src/provenance/p.json");
+    const set = (id: string) => JSON.stringify({ schemaVersion: 1, caseIds: [id] });
+    put("src/cel/mv/default.json", set("case-inner"));
+    put("src/cel/mv/selected.json", set("case-approve"));
+    const { artifact } = generateProvenanceFiles(file, anchor, { clusterBy: "disposition-path", artifactCarrierPath: artifactPath });
+    const refs = artifact.clusters.flatMap(c => c.cel);
+    expect(refs.map(c => c.caseId).sort()).toEqual(["case-approve", "case-inner", "case-outer"]);
+    expect(refs.every(c => c.file === "src/cel/regression/nested/examples.cel")).toBe(true);
+    const validate = () => {
+      put("src/provenance/p.json", JSON.stringify(artifact));
+      return validateProvenanceFiles(artifactPath, file, anchor, "final").findings;
+    };
+    expect(validate().filter(f => f.kind === "cel-unresolved" || f.kind === "cockpit-correspondence")).toEqual([]);
+    const inner = refs.find(c => c.caseId === "case-inner")!;
+    const original = inner.file;
+    for (const wrong of ["examples.cel", file, "src/cel/mv/examples.cel", "src/cel/regression/other.cel"]) {
+      inner.file = wrong;
+      expect(validate().some(f => f.kind === "cel-unresolved")).toBe(true);
+    }
+    inner.file = original;
+    artifact.clusters.find(c => c.cel.includes(inner))!.crl = [];
+    expect(validate().filter(f => f.kind === "cockpit-correspondence")).toEqual([]);
+    put("src/cel/mv/selected.json", set("case-inner"));
+    expect(validate().some(f => f.kind === "cockpit-correspondence")).toBe(true);
+    put("src/cel/mv/default.json", set("missing"));
+    expect(validate).toThrow(/unknown regression case ID/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 it.each(["mv/nested", "regression"])("scaffolds independent MV and %s files into shared and distinct disposition clusters", folder => {
   const root = mkdtempSync(path.join(os.tmpdir(), "provenance-suites-"));
   try {

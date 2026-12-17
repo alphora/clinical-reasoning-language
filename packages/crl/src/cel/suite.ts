@@ -8,6 +8,8 @@ import { findPolicySrcNear } from "../provenance/policyLayout";
 import { resolveCelImports } from "./imports";
 import type { ResolvedCelGraph } from "./imports/types";
 import type { CELCase } from "./ast/types";
+import { projectCaseList, readCaseLists, type CaseListName, type CaseLists } from "./caseLists";
+import { validateCEL, type CELValidationResult } from "./validator";
 
 export type CelSuitePurpose = "mv" | "regression";
 export interface CelSuiteDiagnostic {
@@ -21,6 +23,7 @@ export interface CelSuiteDiagnostic {
 export interface CelSuiteFile {
   path: string;
   sourceFile: string;
+  /** Effective role. A projected file retains its physical regression sourceFile. */
   role: CelSuitePurpose;
   graph: ResolvedCelGraph;
 }
@@ -30,6 +33,8 @@ export interface CelSuite {
   purpose: CelSuitePurpose;
   files: CelSuiteFile[];
   policyPath?: string;
+  caseLists?: CaseLists;
+  projection?: CaseListName;
 }
 export type CelSuiteResolution = { ok: true; suite: CelSuite } | { ok: false; diagnostics: CelSuiteDiagnostic[] };
 
@@ -76,6 +81,13 @@ function walkCels(root: string, skip?: string): string[] {
 
 /** Read-only selection; normal project tools must use purpose mv. */
 export function resolveCelSuite(inputPath: string, purpose: CelSuitePurpose = "mv"): CelSuiteResolution {
+  return inspectCelSuite(inputPath, purpose);
+}
+
+/** The explicit validator can consume the physical diagnostics before projection. */
+export function inspectCelSuite(inputPath: string, purpose: CelSuitePurpose, validation?: {
+  soft?: boolean; collect(file: CelSuiteFile, checked: CELValidationResult): void;
+}): CelSuiteResolution {
   const input = canonicalizeFsPath(inputPath);
   try {
     const stat = statSync(input);
@@ -86,20 +98,41 @@ export function resolveCelSuite(inputPath: string, purpose: CelSuitePurpose = "m
       return failure("layout", "Each policy suite needs its own package.json beside src/ so generated output has one policy owner.", input);
     }
     const celRoot = join(policySrc, "cel"), mvRoot = join(celRoot, "mv"), regressionRoot = join(celRoot, "regression");
+    if (!existsSync(mvRoot)) return failure("layout", "Missing src/cel/mv. Create the MV folder and classify the policy's CEL cases before normal emission.", input);
+    let lists: ReturnType<typeof readCaseLists>;
+    try { lists = readCaseLists(mvRoot); }
+    catch (error) { return failure("selection", (error as Error).message, mvRoot); }
     const role = celSuiteRole(input, policySrc);
     if (stat.isFile()) {
       if (!input.toLowerCase().endsWith(".cel")) return failure("selection", "Select an MV CEL file or its policy folder.", input);
-      if (role === "regression" && purpose === "mv") return failure("selection", "Regression CEL is for the isolated regression runner; normal emission and Medical Validation use src/cel/mv.", input);
+      if (!lists && role === "regression" && purpose === "mv") return failure("selection", "Regression CEL is for the isolated regression runner; normal emission and Medical Validation use src/cel/mv.", input);
       if (!role) return failure("layout", "This CEL file is unclassified. Move clinician cases to src/cel/mv and engineering controls to src/cel/regression.", input);
-    } else if (purpose === "mv" && role === "regression") {
+    } else if (!lists && purpose === "mv" && role === "regression") {
       return failure("selection", "Regression folders cannot be opened or emitted as Medical Validation.", input);
     }
-    if (!existsSync(mvRoot)) return failure("layout", "Missing src/cel/mv. Create the MV folder and classify the policy's CEL cases before normal emission.", input);
-    const allPaths = walkCels(celRoot, purpose === "mv" ? regressionRoot : undefined);
+    const allPaths = walkCels(celRoot, !lists && purpose === "mv" ? regressionRoot : undefined);
     const unclassified = allPaths.filter(p => !celSuiteRole(p, policySrc));
     if (unclassified.length) return failure("layout", `Unclassified CEL files must be moved to mv/ or regression/: ${unclassified.map(p => portable(relative(projectRoot, p))).join(", ")}`, input);
-    const selected = allPaths.filter(p => purpose === "regression" || celSuiteRole(p, policySrc) === "mv");
+    if (lists && allPaths.some(p => celSuiteRole(p, policySrc) === "mv")) {
+      return failure("layout", "MV case lists cannot be mixed with .cel files in src/cel/mv. Move all CEL examples to regression.", mvRoot);
+    }
+    const selected = allPaths.filter(p => lists || purpose === "regression" || celSuiteRole(p, policySrc) === "mv");
     const files: CelSuiteFile[] = selected.map(p => ({ path: p, sourceFile: portable(relative(projectRoot, p)), role: celSuiteRole(p, policySrc)!, graph: resolveCelImports(p) }));
+    if (lists) {
+      const now = new Date();
+      const errors: CelSuiteDiagnostic[] = [];
+      for (const file of files) {
+        const checked = validateCEL(file.graph, { now, soft: validation?.soft });
+        validation?.collect(file, checked);
+        for (const d of checked.errors) errors.push({ kind: "cel-suite-invalid", code: "invalid-cel", severity: "error",
+          message: `${file.sourceFile}: ${d.message}`, filePath: d.filePath ?? file.path });
+        for (const s of file.graph.cel?.statements ?? []) if (s.type === "CELCase" && !s.caseId) {
+          errors.push({ kind: "cel-suite-invalid", code: "selection", severity: "error",
+            message: `${file.sourceFile}: case "${s.name}" needs a frozen case ID.`, filePath: file.path });
+        }
+      }
+      if (errors.length) return { ok: false, diagnostics: errors };
+    }
     const libraries = new Map<string, string>(), ids = new Map<string, string>();
     let policyPath: string | undefined;
     for (const file of files) {
@@ -118,7 +151,15 @@ export function resolveCelSuite(inputPath: string, purpose: CelSuitePurpose = "m
         ids.set(c.caseId, file.sourceFile);
       }
     }
-    return { ok: true, suite: { projectRoot, policySrc, purpose, files, policyPath } };
+    if (!lists) return { ok: true, suite: { projectRoot, policySrc, purpose, files, policyPath } };
+    for (const name of ["default", "selected"] as const) {
+      for (const id of lists[name]) {
+        if (!ids.has(id)) return failure("selection", `${name}.json references unknown regression case ID "${id}".`, join(mvRoot, name + ".json"));
+      }
+    }
+    const inventory: CelSuite = { projectRoot, policySrc, purpose: "regression", files, policyPath,
+      caseLists: { ...lists, inventory: [...ids.keys()] } };
+    return { ok: true, suite: purpose === "mv" ? projectCaseList(inventory) : inventory };
   } catch (error) {
     return failure("unreadable", `Cannot resolve CEL suite: ${(error as Error).message}`, input);
   }

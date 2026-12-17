@@ -19,6 +19,7 @@ import { resolveProvenance, type ResolveProvenanceResult } from "./validateFiles
 import type { ProvenanceValidationMode } from "./validators";
 import type { ResolvedCelGraph } from "../cel/imports/types";
 import { suiteCaseKey, type CelSuite } from "../cel/suite";
+import { orderProjectedCases } from "../cel/caseLists";
 
 export interface CockpitModel {
   correspondence: CorrespondenceModel;
@@ -162,5 +163,6 @@ export function buildSuiteExecutionModel(suite: CelSuite): Omit<CockpitModel, "c
     }
     collisions.push(...join.frozenCollisions.map(name => suiteCaseKey(file.sourceFile, name)));
   }
+  orderProjectedCases(suite, scenarios.scenarios, sc => sc.case.caseId);
   return { ...base, scenarios, caseIdByName: ids, duplicateScenarioNames: duplicateNames, caseNameCollisions: collisions };
 }

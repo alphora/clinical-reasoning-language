@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mvOffPathWarnings } from "../offPathWarnings";
+import { validateCelCommand } from "../validateCommand";
 import { resolveCelSuite, type CelSuite } from "../suite";
 import { emitCelSuite } from "../suiteEmit";
 import * as viewModel from "../../cre/viewModel";
@@ -69,6 +70,21 @@ it("warns about later preempted B while preserving exactly the supplied data", (
   expect(readFileSync(suite.files[0].path, "utf8")).toBe(source);
 });
 it("keeps earlier false evidence needed to reach B", () => { expect(mvOffPathWarnings(fixture("false"))).toEqual([]); });
+it("warns only on selected examples even when validation starts with a physical regression file", () => {
+  const { projectRoot, files } = fixture();
+  const original = readFileSync(files[0].path, "utf8");
+  rmSync(files[0].path);
+  const regression = join(projectRoot, "src/cel/regression");
+  mkdirSync(regression);
+  const anchor = join(regression, "examples.cel");
+  writeFileSync(anchor, original + original.slice(original.indexOf("case ")).replace("Clinical route", "Other").replace("clinical-route", "other"));
+  for (const name of ["default", "selected"]) {
+    writeFileSync(join(projectRoot, "src/cel/mv", name + ".json"), JSON.stringify({ schemaVersion: 1, caseIds: [name === "selected" ? "other" : "clinical-route"] }));
+  }
+  const checked = validateCelCommand(anchor);
+  expect(checked.errors).toEqual([]);
+  expect(checked.warnings.filter(d => d.kind === "mv-off-path-data")).toMatchObject([{ message: expect.stringContaining("(other)") }]);
+});
 it("does not warn on a pause caused by missing A", () => { expect(mvOffPathWarnings(fixture("true", "", '- fact is "B".'))).toEqual([]); });
 it("suppresses advice when a criterion computes from B", () => { expect(mvOffPathWarnings(fixture("true", 'criterion "Depends":\n- when ("B" and "A").'))).toEqual([]); });
 it("suppresses advice for a potentially overlapping unfiltered source retrieve", () => {
