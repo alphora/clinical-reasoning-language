@@ -23,6 +23,7 @@ import type { ProducerManifest } from "../manifest";
 const listFixture = vi.hoisted(() => ({ enabled: false, noForm: "", omitQr: false }));
 import type { ProducerCaseState } from "../manifest";
 import { emitResultDefinitionClosure } from '../definitionClosure';
+import { editSelectedCases } from "../../cel/editSelectedCases";
 
 const engine = vi.hoisted(() => ({ state: "generated" as ProducerCaseState, calls: 0, javaExe:"fake-java", hasInputs: true, inputChanged: undefined as (() => void) | undefined, wait: undefined as ((input?:{repoPath:string;caseName:string}) => Promise<void>) | undefined, active:0,peak:0,fingerprints:0,prepFailAt:0,prepGate:undefined as Promise<void>|undefined,onPrepFail:undefined as (()=>void)|undefined, probeWait: undefined as Promise<void> | undefined, uncertainAt: 0 }));
 vi.mock("../spawn", async original => ({ ...await original<typeof import("../spawn")>(), verifyJar: () => ({ ok: true, hasLauncher: true, sha256: ENGINE_JAR_SOURCE.sha256 }), resolveJavaAsync: async () => { await engine.probeWait; return { ok: true, javaExe: engine.javaExe, major: 21 }; } }));
@@ -97,6 +98,7 @@ beforeEach(() => {
 afterEach(() => { for (const p of roots.splice(0)) rmSync(p, { recursive: true, force: true }); });
 const request = () => ({ celPath: join(root, "src/cel/mv/a.cel"), crlPath: join(root, "src/crl/policy.crl"), outRoot: root, useCase: "prior-auth" as const, crlVersion: "test", jarPath: "fake.jar" });
 
+// @kit produce-results:protect-inventory
 it.each([false, true])("a selection cannot replace the full inventory or retry it as MV (retry %s)", async retryFailed => {
   for (const id of ["a", "b"]) renameSync(join(root, "src/cel/mv", id + ".cel"), join(root, "src/cel/regression", id + ".cel"));
   for (const name of ["default", "selected"]) put("src/cel/mv/" + name + ".json", JSON.stringify({schemaVersion: 1, caseIds: ["a"]}));
@@ -109,6 +111,7 @@ it.each([false, true])("a selection cannot replace the full inventory or retry i
   expect(engine.calls).toBe(0);
 });
 
+// @kit produce-results:protect-destination
 it.each([false, true])("protects installed inventory independently of the input layout (empty MV %s)", async empty => {
   if (empty) for (const id of ["a", "b"]) rmSync(join(root, "src/cel/mv", id + ".cel"));
   const destination = empty ? root : mkdtempSync(join(tmpdir(), "crl-protected-"));
@@ -135,6 +138,28 @@ async function listedRun() {
   return { result, args, resultsRoot, pins: { resultsRoot } };
 }
 
+// @kit mv-case-authoring:installed-selection
+it("edits the working list against the real verifier without changing the installed run",async()=>{
+  listFixture.noForm="control";
+  const {resultsRoot}=await listedRun();
+  cpSync(join(resultsRoot,"tests/results"),join(root,"tests/results"),{recursive:true});
+  const calls=engine.calls;
+  let expectedCaseIds=["b"];
+  for(const caseIds of [["b","a"],["a","b"],["a"]]){
+    expect(editSelectedCases(root,{expectedCaseIds,caseIds})).toEqual({ok:true,changed:true,caseIds});
+    const checked=verifyRegressionResults(root);
+    if(!checked.ok)throw Error(checked.reason);
+    for(const id of caseIds){
+      const pair=checked.index.load(id);
+      expect(pair.qr.questionnaire).toBe(pair.q.url);
+    }
+    expectedCaseIds=caseIds;
+  }
+  expect(editSelectedCases(root,{expectedCaseIds,caseIds:["control"]})).toMatchObject({ok:false,code:"ineligible"});
+  expect(engine.calls).toBe(calls);
+});
+
+// @kit produce-results:verified-forms
 it("verifies staged pairs with original identity and distinguishes independent runtime verification", async () => {
   listFixture.noForm = "control";
   const { result, pins, resultsRoot } = await listedRun();
@@ -218,6 +243,7 @@ it("preserves clinical outcomes while refusing a Q-only set for staging", async 
   expect(verifyRegressionResults(root, pins).ok).toBe(false);
 });
 
+// @kit produce-results:review-eligibility
 it("refuses selected no-form cases and mismatched publication options", async () => {
   listFixture.noForm = "clinical-b";
   const { result, args } = await listedRun();
@@ -228,6 +254,7 @@ it("refuses selected no-form cases and mismatched publication options", async ()
   expect(engine.calls).toBe(3);
 });
 
+// @kit produce-results:stored-integrity
 it("fails closed on stale, incomplete, cross-case and unbound stored results without running native", async () => {
   const { result, resultsRoot, pins } = await listedRun();
   const mutate = (change: (m: ProducerManifest) => void) => {
@@ -260,6 +287,7 @@ it("fails closed on stale, incomplete, cross-case and unbound stored results wit
   expect(engine.calls).toBe(3);
 });
 
+// @kit produce-results:preserve-original-pairs
 it("retries only the failed case while retaining original list pairs", async () => {
   scratchFault.fail = true;
   const first = await listedRun().finally(() => { scratchFault.fail = false; });
@@ -327,6 +355,7 @@ it("runs MV plus regression once each in an automatically created temporary dire
   expect(result.manifestPath.startsWith(root)).toBe(false);
 });
 
+// @kit produce-results:evidence-budget-sdk
 it.each([undefined, 4096, 1])("keeps regression budget %s local to the batch and bounds scratch by admission", async evidenceBatchMiB => {
   const evidenceRoot = root + '-evidence';
   roots.push(evidenceRoot);

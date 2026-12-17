@@ -70,6 +70,7 @@ it("warns about later preempted B while preserving exactly the supplied data", (
   expect(readFileSync(suite.files[0].path, "utf8")).toBe(source);
 });
 it("keeps earlier false evidence needed to reach B", () => { expect(mvOffPathWarnings(fixture("false"))).toEqual([]); });
+// @kit mv-case-authoring:selected-advice
 it("warns only on selected examples even when validation starts with a physical regression file", () => {
   const { projectRoot, files } = fixture();
   const original = readFileSync(files[0].path, "utf8");

@@ -54,6 +54,7 @@ beforeEach(()=>{
   put(prov,JSON.stringify(article(),null,2)+"\r\n");
 });
 afterEach(()=>{fault.change=undefined;rmSync(dir,{recursive:true,force:true});});
+// @kit mv-case-authoring:legacy-upgrade
 it("stages all original cases, ordered MV IDs and history while changing only qualified file references",()=>{
   const before=readFileSync(join(root,prov),"utf8");
   const result=upgradeCaseLists(root,out);

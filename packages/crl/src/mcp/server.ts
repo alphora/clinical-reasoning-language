@@ -468,7 +468,7 @@ export function createServer(): McpServer {
       title: "Validate CEL",
       description:
         "Validate a CEL (Case Example Language) document end-to-end against the covered CRL library's " +
-        "closure. Classified files also validate MV/regression union identities and MV cases receive conservative off-path advice. Pass `path` (a .cel file); inline `code` is not supported in this tool because the " +
+        "closure. List policies validate the full inventory and limit off-path advice to selected cases. Legacy regression files validate both sets. Pass `path` (a .cel file); inline `code` is not supported in this tool because the " +
         "validator needs the file's project root to walk the CRL closure. " +
         "Returns { success, errors[], warnings[] } — the AST is omitted (use build_crl_ast on a .crl file " +
         "for AST inspection, or call buildCEL from the npm package). " +
@@ -678,7 +678,7 @@ export function createServer(): McpServer {
       title: "Emit FHIR Instance Resources from CEL",
       description:
         "Emit supported FHIR instance resources for each CEL (Case Example Language) case. Repeated emitting identities can invalidate a case; repeated Patient references do not add Patients. Inspect diagnostics and the returned resource/case manifests. " +
-        "Pass `path` (an absolute MV CEL file or policy directory). Selects the complete src/cel/mv suite under its policy package.json; regression and unclassified paths are refused. Each file independently covers the same CRL root. Failed validation preserves previous output. " +
+        "Pass an absolute policy directory or CEL file. Case lists select the IDs in src/cel/mv/selected.json across the regression inventory. Legacy policies select all src/cel/mv CEL and refuse regression inputs. Unclassified files are refused. Each file independently covers the same CRL root. Failed validation preserves previous output. " +
         "Returns a SUMMARY envelope by default: " +
         "`{ success, caseCount, resourceCount, caseManifest:[{caseSlug, librarySlug, resourceCount}], resourceManifest:[{caseSlug, resourceType, id, outputPath}], diagnostics }`. " +
         "Pass `includeResources: true` to also receive the full `emittedCases[]` array (each case's full FHIR JSON bodies). " +
@@ -691,7 +691,7 @@ export function createServer(): McpServer {
         path: z
           .string()
           .min(1)
-          .describe("Absolute path to an MV CEL file or policy directory. Selects the entire MV suite."),
+          .describe("Absolute policy directory or CEL file. Emits selected examples for case lists, or all legacy MV cases."),
         includeResources: z
           .boolean()
           .optional()
@@ -813,7 +813,7 @@ export function createServer(): McpServer {
     {
       title: "Run an engine over an emitted artifact and write the results (JVM)",
       description:
-        "Select the whole src/cel/mv suite and produce native results for every case. Regression/unclassified input is refused. The normal results manifest reports each case's generated, no-questionnaire or failure state. For " +
+        "Produce results for every case under legacy src/cel/mv. Refuses case lists, an installed regression manifest in the destination, and regression or unclassified input. For case lists use full native regression with crl-run-regression --native. The normal results manifest reports each case's generated, no-questionnaire or failure state. For " +
         "`prior-auth` that is a Questionnaire + QuestionnaireResponse per case, from " +
         "`PlanDefinition/$apply`. ⚠ THIS IS NOT AN `emit_*` IN THE PURE SENSE: every other `emit_*` here " +
         "is a function of source, while this SPAWNS A JVM. Results are not case data — CEL emits the " +
@@ -838,7 +838,7 @@ export function createServer(): McpServer {
         "it does NOT yet drive the answer-reveal loop or assert dispositions against the `result is` " +
         "oracle, so a form whose deeper questions are revealed only by answering may under-reach.",
       inputSchema: {
-        celPath: z.string().min(1).describe("Absolute path to an MV CEL file or policy directory; selects the whole MV suite."),
+        celPath: z.string().min(1).describe("Absolute legacy MV CEL file or policy directory. Case lists require full native regression."),
         crlPath: z.string().min(1).describe("Absolute path to the .crl library the suite covers."),
         useCase: z
           .string()

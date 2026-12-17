@@ -10,6 +10,33 @@ const kit = getAuthoringKit();
 const query = (input?: unknown): any => queryAuthoringKit(input);
 
 describe("one authoring kit: discovery and complete guidance", () => {
+  // @kit mv-case-authoring:list-discovery
+  it("finds both review lists, the upgrade command and the native qualification path",()=>{
+    for(const [term,id] of [["selected.json","mv-case-authoring"],["default.json","mv-case-authoring"],
+      ["crl-upgrade-case-lists","mv-case-authoring"],["editSelectedCases","mv-case-authoring"],["evidenceBatchMiB","produce-results"],["verifyRegressionResults","produce-results"],
+      ["crl.date","produce-results"],["publication date","produce-results"],["crl-run-regression","produce-results"],
+      ["--native","produce-results"],["produceRegressionResults","produce-results"]]){
+      expect(query({view:"search",query:term}).results[0].id).toBe("rule:"+id);
+    }
+    const rule=(id:string)=>{
+      const item=query({view:"entry",id:"rule:"+id});
+      expect(item.fullContentHash).toBe(kit.contentHash);
+      return item.entries.find((e:any)=>e.id==="rule:"+id).content.rule;
+    };
+    for(const id of ["mv-case-authoring","cel-cases","verify-loop"]) {
+      expect(rule(id)).toContain(id==="mv-case-authoring" ? "partial list pair blocks selection" : "single list file is an error");
+    }
+    for(const id of ["interface-concept-naming","emit-output-root","canonical-decision-terminal","produce-results"]) {
+      expect(rule(id)).toMatch(/full native regression/i);
+      expect(rule(id)).toMatch(/legacy/i);
+    }
+    expect(rule("mv-wording-patches")).toContain("KE Updates blocks Run");
+    expect(rule("interactive-questionnaire")).toContain("without an evaluation");
+    const production=rule("produce-results");
+    for(const phrase of ["cannot accept expectedRuntimeContext","inspectNativeRuntime","produceRegressionResults","index.runtimeVerified","Before dispatch compare its runtimeSha256","2048 MiB","512 MiB","1 through 4096"])
+      expect(production).toContain(phrase);
+    expect(query({view:"full"}).verifyLoop.note).toContain("For case lists use full native regression");
+  });
   // @kit canonical-decision-terminal:retrieval
   it('discovers canonical handoffs and supplies their complete prerequisite guidance',()=>{
     for(const term of ['definitionCanonical','external handoff','use decision canonical']){

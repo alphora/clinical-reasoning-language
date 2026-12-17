@@ -149,6 +149,7 @@ describe("Ordered review lists over regression", () => {
     expect(errors).toHaveLength(2);
     for (const file of files) expect(errors.some(d => d.filePath === file && d.location)).toBe(true);
   });
+  // @kit mv-case-authoring:list-format
   it("accepts a BOM, rejects duplicate fields, aliases, uppercase names and oversized lists", () => {
     const root = listed(), file = join(root, "src/cel/mv/selected.json");
     writeFileSync(file, "\ufeff" + list("extra"));
@@ -181,6 +182,7 @@ describe("Ordered review lists over regression", () => {
     expect(execution.scenarios.scenarios[0].case).toMatchObject({ name: "constructor", caseId: "b" });
     expect(execution.caseIdByName[suiteCaseKey("src/cel/regression/nested/clinical.cel", "constructor")]).toBe("b");
   });
+  // @kit mv-case-authoring:ordered-projection
   it("projects by frozen ID across files and preserves physical folders, facts and compartments", () => {
     const root = listed();
     const all = suite(root, "regression"), mv = suite(root);
@@ -208,6 +210,7 @@ describe("Ordered review lists over regression", () => {
     put(root, "src/cel/mv/default.json", bad);
     for (const purpose of ["regression", "mv"] as const) expect(resolveCelSuite(root, purpose).ok).toBe(false);
   });
+  // @kit mv-case-authoring:complete-list-pair
   it("refuses mixed, missing, linked, or invalid unselected cases before projection", () => {
     const root = listed(), selected = join(root, "src/cel/mv/selected.json");
     const mixed = put(root, "src/cel/mv/legacy.cel", cel("Legacy", "legacy"));

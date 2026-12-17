@@ -92,6 +92,7 @@ case "outer":
 const ANCHOR_TEXT = "anchor.\n";
 
 // REFACTOR:grounded: selected cases are a projection over complete, path-qualified regression provenance.
+// @kit mv-case-authoring:inventory-provenance
 it("scaffolds inactive regression examples, validates original paths and checks only selected cases in FINAL", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "provenance-lists-"));
   const put = (rel: string, text: string) => {

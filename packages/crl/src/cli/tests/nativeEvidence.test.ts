@@ -26,6 +26,7 @@ it.each(['emit','regression'])('native %s CLI forwards capture and exits nonzero
   }finally{process.argv=argv;rmSync(root,{recursive:true,force:true});}
 });
 
+// @kit produce-results:regression-readiness
 it('blocks installation on failed list readiness even with complete capture and zero clinical failures', async () => {
   vi.resetModules();
   const argv = process.argv;
@@ -39,6 +40,7 @@ it('blocks installation on failed list readiness even with complete capture and 
   } finally { process.argv = argv; }
 });
 
+// @kit produce-results:evidence-budget-cli
 it.each(['0', '-1', '1.5', '1e2', '0x20', '4097', 'NaN', 'no-root', 'no-native'])('refuses invalid evidence budget %s before the producer', async value => {
   vi.resetModules();
   const argv = process.argv;

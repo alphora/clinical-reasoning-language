@@ -37,6 +37,7 @@ describe("extracting results from the engine envelope", () => {
     const fatal = extractResults({parameter:[q,outcome]},true,"expected");
     expect(classify(fatal,"",false,0).reason).toMatch(/original failure/);
   });
+  // @kit produce-results:original-pair
   it("requires a unique original pair before normalizing a list example", () => {
     const first = {resourceType:"Questionnaire", url:"https://example.org/first", version:"1"};
     const second = {...first, url:"https://example.org/second"};

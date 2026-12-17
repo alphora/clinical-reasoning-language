@@ -35,6 +35,7 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
 }
 
 const defaultState={id:'row-default:case',label:'Selected row',subject:'Patient/p',bundle:{resourceType:'Bundle'}};
+// @kit mv-case-authoring:saved-default
 for (const mode of ['valid','changed','wrong digest']) test('saved Default checks identity after cleanup and makes no clinical call: '+mode, async()=>{
  const saved={planId:'plan',matches:()=>true,executionSha256:mode==='wrong digest'?'different':'digest',
   q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:case'}};

@@ -81,6 +81,8 @@ async function build() {
   const result = await esbuild.build({
     entryPoints: [path.resolve(__dirname, "src/mcp-server.ts")],
     outfile: path.resolve(__dirname, "dist/mcp-server.js"),
+    // List validation must use the static parser here as it does in the extension.
+    alias: { "jsonc-parser": require.resolve("jsonc-parser/lib/esm/main.js") },
     bundle: true,
     platform: "node",
     format: "cjs",

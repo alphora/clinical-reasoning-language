@@ -35,6 +35,7 @@ function command(f){
  const c=vm.createContext({Error,Promise,join,resolve,relative,isAbsolute,runKeUpdates,vscode:{workspace:{isTrusted:true,textDocuments:[]},commands:{registerCommand:(_id,h)=>{handler=h;return{};},executeCommand:async()=>{throw Error('Cosmetic refresh unavailable');}}}});
  vm.runInContext(transformSync(decl.getText(source).replace('export function','function'),{loader:'ts',target:'es2022'}).code,c);c.registerKeUpdates({subscriptions:[],globalStorageUri:{fsPath:f.services.storageRoot},extension:{packageJSON:{version:'6.4.38'}}});return handler;
 }
+// @kit mv-wording-patches:protect-selection
 test('KE wording update cannot generate a partial result tree before list installation',async()=>{
  const f=fixture();try{
   saveQuestionRequest(f.root,f.flags,f.wording(),'Requested?','Requested detail');
@@ -49,6 +50,7 @@ test('KE wording update cannot generate a partial result tree before list instal
   assert.deepEqual(snapshot(f.root),before);
  }finally{f.close();}
 });
+// @kit mv-wording-patches:protect-manifest
 test('KE wording update preserves installed regression bytes even after a legacy source checkout',async()=>{
  const f=fixture();try{
   saveQuestionRequest(f.root,f.flags,f.wording(),'Requested?','Requested detail');

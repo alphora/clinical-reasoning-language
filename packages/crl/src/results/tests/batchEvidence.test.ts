@@ -204,6 +204,7 @@ it('omits the receipt hash when no final rename succeeds', () => {
   expect(JSON.parse(readFileSync(w.indexPath,'utf8')).state).toBe('running');
 });
 
+// @kit produce-results:batch-capacity
 it('accounts for 417 large synthetic repositories with bounded checkpoint writes and two no-form controls', () => {
   const cases = Array.from({length: 417}, (_, i) => input('large-' + i));
   const w = writer(cases, { artifactBytes: 64 * 1024 ** 2, batchBytes: REGRESSION_EVIDENCE_MIB * 1024 ** 2 });

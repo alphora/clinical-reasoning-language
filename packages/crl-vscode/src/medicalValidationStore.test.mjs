@@ -957,6 +957,7 @@ const gc = (lib, name, bodyHash, elided = false) => ({ key: criterionVerdictKey(
 const cv = (state, bodyHash) => ({ state, bodyHash });
 
 // REFACTOR:grounded: removing a row does not retire its frozen case or review.
+// @kit mv-case-authoring:inactive-verdict
 check("inactive regression reviews cannot be cleared as orphans, including stale grid submissions", () => {
   const reviewByCaseId={a:"pending",b:"pass",retired:"fail"};
   const inventory=new Set(["a"]);
