@@ -74,10 +74,30 @@ or tail is useful failure evidence but never a complete native result.
 
 The existing native `maxCapturedBytes` bound is unchanged (default 1 MiB per
 stream). Capture does not silently increase it. An output-limit result is not
-promoted to a complete response. Each evidence artifact is limited to 64 MiB;
-the whole batch is limited to 512 MiB, including retained partial writes and atomic index staging. Storage
-exhaustion is an explicit evidence-only failure, not an invitation to replay.
-Definitions/CQL are shared once; each actual execution repository is retained.
+promoted to a complete response. Each evidence artifact is limited to 64 MiB.
+The batch limit includes partial writes and staging for atomic index replacement.
+Native regression defaults to 2 GiB. MV and MCP `emit_results` retain 512 MiB.
+Only native regression accepts a whole number of MiB from 1 through 4096 with
+`--evidence-batch-mib` or the SDK option `evidenceBatchMiB`. Both require an
+evidence directory. For example, for a new batch with a 2 GiB allowance use
+
+```sh
+crl-run-regression --project "$POLICY" --native --evidence-root "$NEW_ABSOLUTE_DIR" --evidence-batch-mib 2048
+```
+
+Definitions and CQL are shared once. Allow space for a repository per executed
+case, native output, input and request files, plus the index. Clinical outputs
+and temporary working space are separate. Scratch repositories are created
+when a worker is admitted and cleaned up after its job. Never replay completed
+cases solely to recover missing evidence.
+
+CRL publishes the initial inventory, setup checkpoints, progress every 32 cases
+and a final index. A failed checkpoint stops further progress writes. The writer
+reserves bytes for an incomplete final inventory if the full index cannot be
+published. A receipt hash identifies the committed full index or the
+incomplete recovery inventory. A storage failure
+can still prevent publication. Unindexed payloads cannot establish complete
+capture, including after an interruption.
 
 The initial/ongoing index is `state:running, complete:false`. A finished batch
 is complete only when all selected rows have complete capture and the shared

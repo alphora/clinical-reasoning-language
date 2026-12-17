@@ -1,3 +1,4 @@
+// REFACTOR:grounded: regression evidence limits belong to one invocation. Scratch follows native worker admission.
 import { clearGeneratedDirectory } from "../generated-output";
 /**
  * ⭐⭐ THE ONE PRODUCTION PIPELINE. The CLI and the MCP tool are both thin wrappers over this.
@@ -39,7 +40,7 @@ import {withNativeRuntime,shutdownNativeRuntime,withNativeOperation,assertOutsid
 import { digest, runtimeFingerprint } from "./runtimeFingerprint";
 import { caseKey, readRetry, reusableCase, preflightOutputs, regressionRetryRoot, excludeMvDestination, canonicalOutputRoot } from "./retry";
 import { isImplementedUseCase, type ResultUseCase } from "./useCases";
-import { BatchEvidenceWriter, validateEvidenceRoot, type EvidenceReceipt } from './batchEvidence';
+import { BatchEvidenceWriter, EVIDENCE_LIMITS, REGRESSION_EVIDENCE_MIB, validateEvidenceRoot, type EvidenceReceipt } from './batchEvidence';
 
 export interface ProduceRequest {
   /** New private directory for bounded evidence from these same native calls. No replay. */
@@ -127,11 +128,17 @@ export async function shutdownProducer(): Promise<void> {
   await activeWork;
   await shutdownNativeRuntime();
 }
-async function guardedProduction(req: Omit<ProduceRequest, "outRoot" | "celPath">, make: () => ProduceRequest, purpose: "mv" | "regression"): Promise<ProduceOutcome> {
+type RegressionOptions = Omit<ProduceRequest, "outRoot" | "celPath"> & { evidenceBatchMiB?: number };
+async function guardedProduction(req: RegressionOptions, make: () => ProduceRequest, purpose: "mv" | "regression"): Promise<ProduceOutcome> {
   // Terminal lifecycle refusal remains ahead of operation/barrier admission.
   if (nativeQuarantined()) return { ok: false, reason: "Native cleanup was not confirmed; restart this server after checking its reported process failure." };
   if (running || shuttingDown) return { ok: false, reason: "Native producer is busy or shutting down." };
   if (req.signal?.aborted) return { ok: false, reason: "Native production cancelled." };
+  const budget = req.evidenceBatchMiB;
+  if (budget !== undefined) {
+    if (purpose !== "regression" || !req.evidenceRoot) return { ok: false, reason: "evidenceBatchMiB requires regression with evidenceRoot." };
+    if (!Number.isSafeInteger(budget) || budget < 1 || budget > 4096) return { ok: false, reason: "evidenceBatchMiB must be an integer from 1 to 4096." };
+  }
   if(req.expectedRuntimeContext!==undefined){try{validateExpectedContext(req.expectedRuntimeContext);}catch(error){return {ok:false,reason:String(error)};}}
   if(req.workerLimit!==undefined){
     if(!Number.isSafeInteger(req.workerLimit)||req.workerLimit<1||req.workerLimit>32)return {ok:false,reason:"workerLimit must be an integer from1to32."};
@@ -145,7 +152,7 @@ async function guardedProduction(req: Omit<ProduceRequest, "outRoot" | "celPath"
       const bounds = resultBounds(req.bounds, req.caseTimeoutMs);
       if(signal?.aborted)return {ok:false,reason:"Native production cancelled."};
       if(req.workerLimit!==undefined)await setNativeWorkerLimit(req.workerLimit);
-      return await produceSuiteResults({...make(),bounds,signal},purpose);
+      return await produceSuiteResults({...make(),bounds,signal},purpose,budget);
     } catch (error) { return { ok: false, reason: String(error) }; }
   }).catch(error=>({ok:false as const,reason:String(error)})).then(result=>{
     if(result.ok&&result.workerPool)result.workerPool.elapsedMs=performance.now()-started;
@@ -162,7 +169,7 @@ export function produceResults(req: ProduceRequest): Promise<ProduceOutcome> {
 }
 
 /** Public API is asynchronous: await completion, including owned-process cleanup. */
-export function produceRegressionResults(req: Omit<ProduceRequest, "outRoot" | "celPath"> & { projectPath: string; retryFrom?: string }): Promise<ProduceOutcome> {
+export function produceRegressionResults(req: RegressionOptions & { projectPath: string; retryFrom?: string }): Promise<ProduceOutcome> {
   return guardedProduction(req, () => {
     if (req.retryFailed && !req.retryFrom) throw new Error("Regression retry requires retryFrom.");
     return { ...req, celPath: req.projectPath, retryFailed: Boolean(req.retryFrom),
@@ -171,7 +178,7 @@ export function produceRegressionResults(req: Omit<ProduceRequest, "outRoot" | "
 }
 
 // REFACTOR:grounded: case-set selection is the only difference between these operations.
-async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regression"): Promise<ProduceOutcome> {
+async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regression", evidenceBatchMiB?: number): Promise<ProduceOutcome> {
   if (!isImplementedUseCase(req.useCase)) return { ok: false, reason: `use case "${req.useCase}" has no driver yet` };
   if (req.prune === false) return { ok: false, reason: "prune:false is no longer supported. Generated output is replaced; use Git for recovery or an explicit scratch output root." };
   req = { ...req, outRoot: canonicalOutputRoot(req.outRoot) };
@@ -194,7 +201,8 @@ async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regress
       const inputs=buildProducerInputs(emission.result);
       if(inputs.diagnostics.length)return {ok:false,reason:'CEL cases have no native input',detail:inputs.diagnostics.map(d=>d.message)};
       const root=validateEvidenceRoot(req.evidenceRoot,[suite.projectRoot,req.outRoot,path.dirname(path.resolve(req.crlPath))]);
-      evidence=new BatchEvidenceWriter(root,{producerVersion:req.crlVersion,suite:suite.purpose,useCase:req.useCase,inputClock:emission.clock},inputs.inputs);
+      const limits = purpose === 'mv' ? EVIDENCE_LIMITS : { ...EVIDENCE_LIMITS, batchBytes: (evidenceBatchMiB ?? REGRESSION_EVIDENCE_MIB) * 1024 * 1024 };
+      evidence=new BatchEvidenceWriter(root,{producerVersion:req.crlVersion,suite:suite.purpose,useCase:req.useCase,inputClock:emission.clock},inputs.inputs,limits);
     }
     if (!suite.files.length) clearGeneratedDirectory(path.join(req.outRoot, "tests/results"));
     const result = suite.files.length ? await produceCandidate(req, suite, emission, previous,evidence) : emptyResult(req, suite, emission);
@@ -321,17 +329,23 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
     if(nativeQuarantined()||req.signal?.aborted)return notRun(input,nativeQuarantined()?"Queue stopped: previous owned-process cleanup unconfirmed.":"Production cancelled before this case.");
     let started=false;
     try{
-      const repo=buildEngineRepoBundle({definitions:defs as never,cqlByLibraryFile:cql,caseInput:input});
-      if(repo.missingCql.length)return {...notRun(input,`no CQL available for ${repo.missingCql.join(", ")}`),state:"failed"};
-      // Index-keyed even if a malformed compartment identity were repeated.
-      const repoPath=path.join(scratch,index+".json");writeFileSync(repoPath,JSON.stringify(repo.bundle));
-      const capture=evidence?.begin(index,input,planDefinitionId,repoPath);
-      const entry=await withNativeRuntime(spec,async native=>{
+      const entry=await withNativeRuntime(spec,async (native):Promise<ProducerCaseEntry>=>{
         const actual=await runtimeFingerprint(java.javaExe,jarPath,spec.bounds,req.signal,environment,native);
         if(!actual.cleanupConfirmed)reportNativeCleanup(false);
         if(!actual.sha256||actual.sha256!==runtime.sha256)throw new NativeRuntimeError("runtime-fingerprint","Case owner differs from the frozen preflight runtime.",actual.cleanupConfirmed);
         if(req.expectedRuntimeContext)verifyExpectedContext(req.expectedRuntimeContext,prepared,actual.sha256,req.crlVersion);
         if(nativeQuarantined()||req.signal?.aborted)return notRun(input,nativeQuarantined()?"Queue stopped: native cleanup unconfirmed.":"Production cancelled before this case.");
+        const repoPath=path.join(scratch,index+".json");
+        try {
+          const repo=buildEngineRepoBundle({definitions:defs as never,cqlByLibraryFile:cql,caseInput:input});
+          if(repo.missingCql.length)return {...notRun(input,`no CQL available for ${repo.missingCql.join(", ")}`),state:"failed"};
+          writeFileSync(repoPath,JSON.stringify(repo.bundle));
+        } catch (error) {
+          // A local input failure must not retire an unaffected Java worker.
+          try { rmSync(repoPath, { force: true }); } catch { /* batch drain retries */ }
+          return { ...notRun(input, String(error)), state: "failed", inputSha256 };
+        }
+        const capture=evidence?.begin(index,input,planDefinitionId,repoPath);
         activeCases++;peakActiveCases=Math.max(peakActiveCases,activeCases);started=true;
         const before=native.calls??0;let counted=false;
         try{
@@ -343,9 +357,11 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
         }finally{
           if(!counted)nativeCalls+=(native.calls===undefined?1:native.calls-before);
           if(native.pid)workerPids.add(native.pid);activeCases--;
+          // The batch-level cleanup retries after all jobs settle, including any partial files.
+          try { rmSync(repoPath, { force: true }); } catch { /* retry with the scratch directory */ }
         }
       });
-      return {...entry,sourceFile:input.sourceFile,caseId:input.caseId,inputSha256,producedAt:new Date().toISOString()};
+      return started ? {...entry,sourceFile:input.sourceFile,caseId:input.caseId,inputSha256,producedAt:new Date().toISOString()} : entry;
     }catch(error){
       const stopped=error instanceof NativeRuntimeError&&(error.code==='cancelled'||error.code==='cleanup-unconfirmed');
       return {...notRun(input,String(error)),state:!started&&stopped?"not-run":"failed",inputSha256,

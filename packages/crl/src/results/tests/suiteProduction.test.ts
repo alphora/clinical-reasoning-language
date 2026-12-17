@@ -1,10 +1,18 @@
 // REFACTOR:grounded: real suite/data/filesystem path; only the external JVM is substituted.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 const suiteHash = (s: string) => createHash("sha256").update(s).digest("hex");
+const scratchFault = vi.hoisted(() => ({ fail: false, escaped: 0 }));
+vi.mock("node:fs", async original => {
+  const fs = await original<typeof import("node:fs")>();
+  return { ...fs, writeFileSync(...args: Parameters<typeof fs.writeFileSync>) {
+    if (scratchFault.fail && /crl-produce-[^/\\]+[/\\]1\.json$/.test(String(args[0]))) throw new Error("scratch unavailable");
+    return fs.writeFileSync(...args);
+  } };
+});
 import { produceResults, produceRegressionResults, inspectNativeRuntime } from "../produce";
 import { readSuiteResult } from "../readSuiteResult";
 import type { ProducerCaseState } from "../manifest";
@@ -16,7 +24,7 @@ vi.mock("../runtimeFingerprint", async original => ({ ...await original<typeof i
 vi.mock('../nativeWorker',async original=>{
   const real=await original<typeof import('../nativeWorker')>();
   return {...real,withNativeRuntime:(spec:{signal?:AbortSignal},use:(runtime:unknown)=>Promise<unknown>)=>
-    real.withDefaultNativeJob(()=>use({mode:'worker'}),spec.signal,undefined,false)};
+    real.withDefaultNativeJob(()=>use({mode:'worker'}).catch(error=>{scratchFault.escaped++;throw error;}),spec.signal,undefined,false)};
 });
 vi.mock("../driver", async original => ({ ...await original<typeof import("../driver")>(), driverReady: () => ({ ok: true }) }));
 vi.mock("../../emit-two-lane", () => ({ emitCrlTwoLane: (_path: string, options: {date?: string} = {}) => ({ success: true, cqlLibraries: [], fhir: { resources: [
@@ -120,6 +128,47 @@ it("runs MV plus regression once each in an automatically created temporary dire
   expect(result.manifestPath.startsWith(root)).toBe(false);
 });
 
+it.each([undefined, 4096, 1])("keeps regression budget %s local to the batch and bounds scratch by admission", async evidenceBatchMiB => {
+  const evidenceRoot = root + '-evidence';
+  roots.push(evidenceRoot);
+  const fileCounts: number[] = [];
+  engine.wait = async input => { fileCounts.push(readdirSync(dirname(input!.repoPath)).length); };
+  const result = await produceRegressionResults({ ...request(), projectPath: root, workerLimit: 1, evidenceRoot, evidenceBatchMiB });
+  if (!result.ok) throw new Error(result.reason);
+  roots.push(dirname(dirname(dirname(result.manifestPath))));
+  expect(fileCounts).toEqual([1, 1, 1]);
+  expect(result.evidence?.complete).toBe(true);
+  const batch = JSON.parse(readFileSync(result.evidence!.indexPath, 'utf8'));
+  expect(batch.limits).toEqual({ artifactBytes: 64 * 1024 * 1024, batchBytes: (evidenceBatchMiB ?? 2048) * 1024 * 1024 });
+});
+
+it("contains a scratch fault inside worker admission and continues with the next input", async () => {
+  scratchFault.fail = true;
+  scratchFault.escaped = 0;
+  try {
+    const result = await produceRegressionResults({ ...request(), projectPath: root, workerLimit: 1 });
+    if (!result.ok) throw new Error(result.reason);
+    roots.push(dirname(dirname(dirname(result.manifestPath))));
+    expect(result.manifest.cases.map(c => c.state)).toEqual(["generated", "failed", "generated"]);
+    expect(result.manifest.cases[1].reason).toContain("scratch unavailable");
+    expect(result.manifest.cases[1].producedAt).toBeUndefined();
+    expect(scratchFault.escaped).toBe(0);
+    expect(engine.calls).toBe(2);
+  } finally { scratchFault.fail = false; }
+});
+
+it("rejects invalid SDK budgets and non-regression use before creating evidence or running native", async () => {
+  const evidenceRoot = root + '-evidence';
+  const args = { ...request(), projectPath: root, evidenceRoot, evidenceBatchMiB: 512 };
+  for (const evidenceBatchMiB of [0, 1.1, 4097, Infinity, NaN, '128' as unknown as number]) {
+    expect(await produceRegressionResults({ ...args, evidenceBatchMiB })).toMatchObject({ ok: false, reason: expect.stringContaining('evidenceBatchMiB') });
+  }
+  expect(await produceRegressionResults({ ...args, evidenceRoot: undefined })).toMatchObject({ ok: false, reason: expect.stringContaining('evidenceRoot') });
+  expect(await produceResults(args)).toMatchObject({ ok: false, reason: expect.stringContaining('regression') });
+  expect(existsSync(evidenceRoot)).toBe(false);
+  expect(engine.calls).toBe(0);
+});
+
 it("does not read a case compartment redirected outside the selected project", async () => {
   const result = await produceResults(request()); if (!result.ok) throw new Error(result.reason);
   const entry = result.manifest.cases[0];
@@ -194,6 +243,7 @@ it('six-worker capture indexes every original call; retry does not replay uncapt
     const result=await produceResults({...request(),workerLimit:6,evidenceRoot});expect(result.ok).toBe(true);if(!result.ok)throw Error(result.reason);
     expect(result.workerPool).toMatchObject({workerLimit:6,nativeCalls:6});expect(engine.calls).toBe(6);expect(result.evidence?.complete).toBe(true);
     const index=JSON.parse(readFileSync(result.evidence!.indexPath,'utf8'));expect(index.cases).toHaveLength(6);expect(new Set(index.cases.map((c:any)=>c.captureId)).size).toBe(6);
+    expect(index.limits.batchBytes).toBe(512 * 1024 ** 2);
     expect(index.cases.every((c:any)=>c.captureState==='complete'&&c.inputSha256&&c.files.repository&&c.files.parameters)).toBe(true);
     const next=evidenceRoot+'-retry';roots.push(next);
     const retry=await produceResults({...request(),retryFailed:true,evidenceRoot:next});expect(retry.ok).toBe(true);if(!retry.ok)throw Error(retry.reason);

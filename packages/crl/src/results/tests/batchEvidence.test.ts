@@ -1,24 +1,36 @@
+// REFACTOR:grounded: large batches get the same byte checks as small batches, including after staging failures.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
-import { batchEvidenceJsonSchema, BatchEvidenceWriter, validateEvidenceRoot } from '../batchEvidence';
+import { batchEvidenceJsonSchema, BatchEvidenceWriter, REGRESSION_EVIDENCE_MIB, validateEvidenceRoot } from '../batchEvidence';
 import { runOneCase } from '../runProducer';
 import { DEFAULT_BOUNDS } from '../spawn';
 import type { ProducerCaseInput } from '../caseInput';
 import type { OwnedProcessResult } from '../ownedProcess';
 import { emitResultDefinitionClosure } from '../definitionClosure';
 
-const control=vi.hoisted(()=>({failFile:'',partialFile:'',failRename:false}));
+const control=vi.hoisted(()=>({failFile:'',partialFile:'',failRename:false,simulateLarge:false,skipped:0,renames:0}));
 vi.mock('node:fs',async original=>{
   const fs=await original<typeof import('node:fs')>();
   return {...fs,writeFileSync:(...args:Parameters<typeof fs.writeFileSync>)=>{
+    if (control.simulateLarge && String(args[0]).includes(path.sep + 'cases' + path.sep)) {
+      control.skipped += (args[1] as Buffer).length;
+      return;
+    }
     if(control.failFile&&String(args[0]).endsWith(control.failFile))throw new Error('capture disk failure');
     if(control.partialFile&&String(args[0]).endsWith(control.partialFile)){fs.writeFileSync(args[0],Buffer.from(args[1] as string).subarray(0,40),args[2]);throw new Error('partial write');}
     return fs.writeFileSync(...args);
-  },renameSync:(...args:Parameters<typeof fs.renameSync>)=>{if(control.failRename)throw new Error('rename failure');return fs.renameSync(...args);}};
+  },renameSync:(...args:Parameters<typeof fs.renameSync>)=>{
+    control.renames++;
+    if (control.failRename || control.failFile === 'once.tmp') {
+      control.failFile = '';
+      throw new Error('rename failure');
+    }
+    return fs.renameSync(...args);
+  }};
 });
 let parent:string,source:string,out:string;
 const input=(id:string):ProducerCaseInput=>({caseName:'Same name',caseId:id,sourceFile:id+'.cel',compartmentDir:'patient/'+id,compartmentId:id,subjectReference:'Patient/'+id,resources:[]});
@@ -34,7 +46,7 @@ const result=(value=params()):OwnedProcessResult=>{
     stdout:{bytes,observedBytes:bytes.length,retained:'all',complete:true},stderr:{bytes:Buffer.alloc(0),observedBytes:0,retained:'all',complete:true}}};
 };
 beforeEach(()=>{parent=mkdtempSync(path.join(tmpdir(),'batch-evidence-'));source=path.join(parent,'source');out=path.join(parent,'out');mkdirSync(source);mkdirSync(out);control.failFile='';control.partialFile='';control.failRename=false;});
-afterEach(()=>{control.failFile='';control.partialFile='';control.failRename=false;rmSync(parent,{recursive:true,force:true});});
+afterEach(()=>{control.failFile='';control.partialFile='';control.failRename=false;control.simulateLarge=false;control.skipped=0;control.renames=0;rmSync(parent,{recursive:true,force:true});});
 function writer(inputs=[input('a')],limits?:{artifactBytes:number;batchBytes:number}){
   const root=validateEvidenceRoot(path.join(parent,'evidence'),[source,out]);
   const w=new BatchEvidenceWriter(root,{producerVersion:'test',suite:'mv',useCase:'prior-auth',inputClock:'2026-11-09T00:00:00Z'},inputs,limits);
@@ -134,6 +146,86 @@ it('initial and interrupted indexes cannot masquerade as complete',()=>{
   const w=writer();expect(JSON.parse(readFileSync(w.indexPath,'utf8'))).toMatchObject({state:'running',complete:false});w.begin(0,input('a'),'policy',repo());
   expect(JSON.parse(readFileSync(w.indexPath,'utf8'))).toMatchObject({state:'running',complete:false});
 });
+
+it('refuses an unaffordable inventory before creating the root', () => {
+  expect(() => writer([{ ...input('a'), caseName: '雪'.repeat(300) }], { artifactBytes: 5000, batchBytes: 2500 })).toThrow('inventory');
+  expect(existsSync(path.join(parent, 'evidence'))).toBe(false);
+});
+
+it('reserves an exact incomplete inventory when the full terminal index cannot fit', () => {
+  const row = { ...input('a'), caseName: 'λ雪\\n"'.repeat(8) };
+  const w = writer([row], { artifactBytes: 12000, batchBytes: 40000 });
+  w.finishCase(0, { ...evaluation(), reason: 'x'.repeat(13000) });
+  const receipt = w.finish(), bytes = readFileSync(receipt.indexPath);
+  const index = JSON.parse(bytes.toString());
+  expect(validate(index).valid).toBe(true);
+  expect(index).toMatchObject({ state: 'finished', complete: false, errors: receipt.errors,
+    cases: [{ caseName: row.caseName, caseId: 'a', captureState: 'incomplete', inputSha256: expect.stringMatching(/^[0-9a-f]{64}$/) }] });
+  expect(receipt.errors.join()).toContain('limit exceeded');
+  expect(receipt.sha256).toBe(hash(bytes));
+});
+
+it('charges a failed checkpoint, stops checkpointing and still publishes after payload exhaustion', () => {
+  const cases = Array.from({length: 64}, (_, i) => input(String(i)));
+  const w = writer(cases, { artifactBytes: 120000, batchBytes: 240000 });
+  const repository = repo();
+  control.failRename = true;
+  const before = control.renames;
+  cases.forEach((c, index) => {
+    w.begin(index, c, 'policy', repository).request({ bytes: 'x'.repeat(10000) });
+    w.finishCase(index, evaluation(String(index)));
+    if (index === 31) control.failRename = false;
+  });
+  expect(control.renames).toBe(before + 1);
+  expect(w.index.errors.join()).toContain('limit exceeded');
+  expect(w.index.errors.join()).toContain('rename failure');
+  const receipt = w.finish(), bytes = readFileSync(receipt.indexPath);
+  expect(receipt).toMatchObject({ complete: false, sha256: hash(bytes) });
+  expect(JSON.parse(bytes.toString())).toMatchObject({ state: 'finished', errors: receipt.errors });
+  expect(validate(JSON.parse(bytes.toString())).valid).toBe(true);
+});
+
+it('retains all descriptors and reports the cause on a transient final rename failure', () => {
+  const w = writer();
+  w.begin(0, input('a'), 'policy', repo());
+  control.failFile = 'once.tmp';
+  const receipt = w.finish(), bytes = readFileSync(receipt.indexPath);
+  expect(receipt).toMatchObject({ complete: false, sha256: hash(bytes), errors: ['Error: rename failure'] });
+  expect(JSON.parse(bytes.toString())).toMatchObject({ state: 'finished', errors: receipt.errors,
+    cases: [{ files: { repository: expect.anything() } }] });
+});
+
+it('omits the receipt hash when no final rename succeeds', () => {
+  const w = writer();
+  control.failRename = true;
+  const receipt = w.finish();
+  expect(receipt.complete).toBe(false);
+  expect(receipt.sha256).toBeUndefined();
+  expect(JSON.parse(readFileSync(w.indexPath,'utf8')).state).toBe('running');
+});
+
+it('accounts for 417 large synthetic repositories with bounded checkpoint writes and two no-form controls', () => {
+  const cases = Array.from({length: 417}, (_, i) => input('large-' + i));
+  const w = writer(cases, { artifactBytes: 64 * 1024 ** 2, batchBytes: REGRESSION_EVIDENCE_MIB * 1024 ** 2 });
+  const repository = repo();
+  writeFileSync(repository, Buffer.alloc(1519710, 32));
+  control.simulateLarge = true; // Exercise actual hashing and byte accounting without retaining 700+ MiB in test scratch.
+  for (const [i, c] of cases.entries()) {
+    const capture = w.begin(i, c, 'policy', repository);
+    const parameters = { ...params(i < 415), padding: 'x'.repeat(141464) };
+    capture.request({ repository });
+    capture.result(result(parameters), parameters, { startedAt: 's', finishedAt: 'f', elapsedMs: 1 }, 'worker');
+    w.finishCase(i, { ...evaluation(c.caseId), state: i < 415 ? 'generated' : 'no-questionnaire' });
+  }
+  const receipt = w.finish();
+  expect(receipt.complete).toBe(true);
+  expect(control.skipped).toBeGreaterThan(700 * 1024 ** 2);
+  expect(control.renames).toBe(4 + Math.floor(cases.length / 32));
+  const index = JSON.parse(readFileSync(receipt.indexPath, 'utf8'));
+  expect(validate(index).valid).toBe(true);
+  expect(index.cases).toHaveLength(417);
+  expect(index.cases.filter((row: any) => row.evaluation.state === 'no-questionnaire')).toHaveLength(2);
+}, 60000);
 
 it('refuses existing, relative, overlapping and linked roots before dispatch',()=>{
   for(const root of ['relative',source,path.join(source,'capture'),parent])expect(()=>validateEvidenceRoot(root,[source,out])).toThrow();
