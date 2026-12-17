@@ -15,6 +15,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let stale=false;
   const reset = doc.getElementById("reset"), cancel = doc.getElementById("cancel"), status = doc.getElementById("status");
   const feedback = doc.getElementById("feedback");
+  const content = doc.getElementById("questionnaire"), loading = doc.getElementById("loading");
   const more = doc.getElementById("more");
   // Keep the jumps local to this webview and move the keyboard starting point too.
   for (const position of ["top", "bottom"]) {
@@ -44,6 +45,10 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   };
   let token = 0, render = 0, busy = false, ready = false, blocked = false, q: any, response: any, snapshot: any, subject: string;
   let transitioning = false, hasResult = false;
+  // A terminal outcome, an empty assessment and a failed render all have !ready
+  // without being in flight. Availability can overlap any of these phases.
+  let initializing = true, available = true, mounting = false;
+  let priorFocus: any;
   let observing = false, editError = false;
   let dependencies: Record<string, string[]> = {};
   let groupDispose: (() => void) | undefined;
@@ -51,16 +56,30 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let activityLabels:string[]=[];
   const send = (type: string, extra = {}) => api.postMessage({ type, token, ...extra });
   const controls = () => {
+    const pending = initializing || !available || busy || mounting || transitioning;
+    if (pending && !content.inert) {
+      priorFocus = busy && initiator ? initiator : content.contains(doc.activeElement) ? doc.activeElement : undefined;
+    }
+    content.inert = pending;
+    content.setAttribute("aria-busy", String(pending));
+    loading.hidden = !pending;
+    // Only manual work can be cancelled. A policy hold still blocks the form
+    // after that work ends.
+    cancel.hidden = cancel.disabled = stale || !busy || transitioning || !initiator;
     mount.dispatchEvent(new w.Event('crl-review-state'));
     for(const button of outcomes.querySelectorAll('button'))button.disabled=busy || stale || !outcomeValid || button.dataset.unavailable==='true';
     start.disabled = busy || !select.value || hasResult; next.disabled = busy || !ready || !q || blocked || editError;
     select.disabled = transitioning;
     defaults.disabled=busy||stale||!!defaultReason;defaults.title=defaultReason||`Load selected row: ${defaultLabel}`;
-    cancel.hidden=stale || !busy || transitioning;
-    if(stale){start.disabled=true;next.disabled=true;reset.disabled=true;select.disabled=true;cancel.disabled=true;return;}
-    reset.disabled = !select.value || transitioning; cancel.disabled = !busy || transitioning;
-    mount.inert = busy || !ready;
-    mount.setAttribute("aria-busy", String(busy || !ready));
+    reset.disabled = !select.value || transitioning;
+    if (stale) start.disabled = next.disabled = reset.disabled = select.disabled = true;
+    mount.inert = stale || !ready;
+    mount.setAttribute("aria-busy", String(pending));
+    if (!pending && priorFocus) {
+      const target = priorFocus;
+      priorFocus = undefined;
+      if (target.isConnected && (doc.activeElement === doc.body || doc.activeElement === cancel)) target.focus({preventScroll:true});
+    }
   };
   const error = (e: any) => { status.textContent = `Could not update the questionnaire: ${e.message ?? e}`; };
   const exported = () => {
@@ -71,10 +90,10 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   };
   const mountForm = async (suppressDefaults: boolean, focus?: { id: string; start: number | null; end: number | null; direction: string }) => {
     const mine = ++render;
-    ready = false; observing = false; controls();
+    ready = false; observing = false; mounting = !!q; controls();
     reviewDispose?.();reviewDispose=undefined;groupDispose?.(); groupDispose = undefined;
     mount.replaceChildren();
-    if (!q) { controls(); return; }
+    if (!q) return;
     try {
       let form = w.LForms.Util.convertFHIRQuestionnaireToLForms(suppressDefaults ? withoutDefaults(q) : q, "R4");
       if (response) form = w.LForms.Util.mergeFHIRDataIntoLForms("QuestionnaireResponse", response, form, "R4");
@@ -89,7 +108,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       snapshot = exported();
       // Keep intentional empty items that the renderer omits in its export.
       response = { ...response, ...snapshot, item: response?.item ?? snapshot.item };
-      ready = true; observing = true; controls();
+      ready = true; observing = true; mounting = false; controls();
       if (focus) {
         const element = doc.getElementById(focus.id);
         const target = element?.matches('label') ? element.querySelector('input[type="radio"]') : element;
@@ -101,7 +120,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       }
       const element = mount.querySelector("wc-lhc-form");
       element?.addEventListener("onFormChange", observe);
-    } catch (e) { if (render === mine) { ready = false; error(e); controls(); } }
+    } catch (e) { if (render === mine) { ready = false; mounting = false; error(e); controls(); } }
   };
   function observe() {
     if (!observing || busy || !ready) return;
@@ -145,14 +164,13 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       // Keep the current pruned tree, including explicit clears omitted by LForms.
       response = { ...response, ...current, item: response?.item ?? current.item };
       feedbackFor(next);
-      outcomeValid=false;busy = true; status.textContent = "Evaluating… Cancel keeps your answers."; controls();
-      feedback.scrollIntoView({block:"nearest"});
+      busy = true; status.textContent = ""; controls();
       send("continue", { questionnaire: q, response });
     } catch (e) { editError = true; error(e); controls(); }
   });
-  start.addEventListener("click", () => { if (busy || hasResult) return; feedbackFor(start); busy = true; status.textContent = "Evaluating…"; controls(); send("start"); });
-  defaults.addEventListener('click',()=>{if(defaults.disabled)return;observe();feedbackFor(defaults);defaultBusy=true;busy=true;status.textContent=`Loading ${defaultLabel || 'selected row'}… Cancel keeps your answers.`;controls();feedback.scrollIntoView({block:"nearest"});send('default');});
-  const clear = () => { ++render;feedbackFor(undefined);showAssessment();reviewDispose?.();reviewDispose=undefined;outcomeValid=false;evaluationId='';review=undefined;activityLabels=[]; ready = false; blocked = false; editError = false; hasResult = false; q = response = snapshot = undefined; mount.replaceChildren(); outcomes.replaceChildren(); results.hidden = true; evaluationWarnings = []; showWarnings(); controls(); };
+  start.addEventListener("click", () => { if (busy || hasResult) return; feedbackFor(start); busy = true; status.textContent = ""; controls(); send("start"); });
+  defaults.addEventListener('click',()=>{if(defaults.disabled)return;observe();feedbackFor(defaults);defaultBusy=true;busy=true;status.textContent='';controls();send('default');});
+  const clear = () => { ++render;mounting=false;feedbackFor(undefined);showAssessment();reviewDispose?.();reviewDispose=undefined;outcomeValid=false;evaluationId='';review=undefined;activityLabels=[]; ready = false; blocked = false; editError = false; hasResult = false; q = response = snapshot = undefined; mount.replaceChildren(); outcomes.replaceChildren(); results.hidden = true; evaluationWarnings = []; showWarnings(); };
   const showOutcomes=(activities:string[])=>{
     activityLabels=activities;
     outcomes.replaceChildren();
@@ -166,27 +184,34 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       outcomes.append(row);
     }
   };
-  select.addEventListener("change", () => { if (transitioning) return; transitioning = true; clear(); busy = true; controls(); send("select", { id: select.value }); });
-  restart.addEventListener("click",()=>{if(stale){status.textContent="Preparing current definitions...";send("restart");}});
-  reset.addEventListener("click", () => { if (transitioning) return; transitioning = true; clear(); busy = true; controls(); send("reset"); });
+  select.addEventListener("change", () => { if (transitioning) return; transitioning = true; controls(); send("select", { id: select.value }); });
+  restart.addEventListener("click",()=>{if(stale && !transitioning){transitioning=true;controls();send("restart");}});
+  reset.addEventListener("click", () => { if (transitioning) return; transitioning = true; controls(); send("reset"); });
   cancel.addEventListener("click", () => { if (transitioning || !busy) return; transitioning = true; controls(); send("cancel"); });
   w.addEventListener("message", (event: any) => {
     const m = event.data;
     if(m.type==='caseAvailability' && m.token===token){
-      doc.body.inert=!m.available;
-      const reason='Waiting for the policy to load. Your answers are retained.';
-      if(!m.available)status.textContent=reason;
-      else if(status.textContent===reason)status.textContent='';
+      available=m.available;
+      controls();
+      return;
+    }
+    if(m.type==='interrupted' && m.token===token){
+      transitioning=busy=defaultBusy=false;
+      if(m.id)select.value=m.id;
+      status.textContent='The policy changed before the action could start. Try again.';
+      controls();
       return;
     }
     if(m.type==='defaults'&&m.token===token){defaultReason=m.reason??'';defaultLabel=m.label??'';controls();return;}
     // Reset, select and cancel acknowledge with a new token. Ignore the outgoing request until then.
     if(transitioning && m.token===token && (m.type==="result" || m.type==="error"))return;
-    if(m.type === "definitionStale"){if(typeof m.token!=="number" || m.token<=token)return;token=m.token;stale=true;busy=false;transitioning=false;mount.inert=true;restart.hidden=false;status.textContent=m.message;controls();return;}
-    if(m.type === "restartError"){if(m.token!==token)return;status.textContent=m.message;return;}
+    if(m.type === "definitionStale"){if(typeof m.token!=="number" || m.token<=token)return;token=m.token;initializing=false;stale=true;busy=false;transitioning=false;restart.hidden=false;status.textContent=m.message;controls();return;}
+    if(m.type === "restartError"){if(m.token!==token)return;transitioning=false;status.textContent=m.message;controls();return;}
     if (m.type === "initial") {
       if(m.token<token)return;
-      stale=false;mount.inert=false;restart.hidden=true;
+      initializing=false;stale=false;restart.hidden=true;
+      next.removeAttribute('title');
+      available=m.available??available;
       dependencies = m.dependencies ?? {};
       defaultReason=m.defaults?(m.defaults.reason??''):'Default is unavailable.';defaultLabel=m.defaults?.label??'';defaultBusy=false;
       definitionWarnings = m.warnings ?? []; warnings.open = false;
@@ -197,7 +222,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       doc.getElementById("codeset-label").hidden = m.states.length < 2;
       subject = m.subject;
       status.textContent = m.error || (m.initialStateError ? `Initial requests could not be loaded: ${m.initialStateError} Open More and select Default to load the selected row.` : m.states.length ? "Select Start, or open More and select Default to load the selected row." : "Open More and select Default to load the selected row, or add an initial request to start an empty assessment.");
-      if(m.loadingCase){busy=true;status.textContent='Loading '+(defaultLabel||'case')+'…';}
+      if(m.loadingCase){busy=true;status.textContent='';}
       controls();
     } else if (m.type === "cancelled") {
       token = m.token;if(!defaultBusy)outcomeValid=false;defaultBusy=false; busy = false; transitioning = false; if (m.id) select.value = m.id; status.textContent = m.message; controls();
@@ -206,6 +231,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       }
     } else if (m.type === "reset") {
       token = m.token;defaultBusy=false; busy = false; transitioning = false; subject = m.subject; clear();
+      next.removeAttribute('title');
       if (m.id) select.value = m.id;
       showAssessment(m.label ? (m.emptyAssessment ? m.label : 'Initial state: '+m.label) : undefined);
       status.textContent = m.emptyAssessment ? "Ready for an empty assessment. Select Start, or open More and select Default to load the selected row." : "Select Start to begin."; controls();
@@ -221,16 +247,16 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
       review=m.review;evaluationId=m.evaluationId;outcomeValid=!m.savedForm;showOutcomes(m.activities);
       results.hidden = m.activities.length === 0;
-      status.textContent = m.activities.length
-        ? q ? "Evaluation complete. You can change answers and re-evaluate." : "Evaluation complete. Select Reset to start again."
-        : q ? "Answer the questions, then Continue." : "The engine returned no questionnaire or activities.";
-      if(m.savedForm){showAssessment('Saved case: '+m.defaultLabel);status.textContent='Review the saved answers, then select Continue for a determination.';}
-      else if(m.defaulted){showAssessment('Loaded row: '+(m.defaultLabel??'Selected row'));status.textContent='Selected row defaults loaded. '+status.textContent;}
+      status.textContent = q ? "" : m.activities.length ? "Evaluation complete. Select Reset to start again." : "The engine returned no questionnaire or activities.";
+      if(m.savedForm || m.defaulted) showAssessment(m.defaultLabel);
+      if(m.savedForm) next.title='Evaluate the saved answers for a determination';
+      else next.removeAttribute('title');
       evaluationWarnings = m.warnings ?? []; showWarnings();
       blocked = !!m.unsupported?.length;
       if (blocked) status.textContent = "This form cannot be submitted because the renderer does not support: " + m.unsupported.join("; ");
       void mountForm(false);
     } else if (m.token === token && m.type === "error") {
+      if(!defaultBusy) outcomeValid=false;
       defaultBusy=false;busy = false; status.textContent = m.message; controls();
     }
   });
@@ -243,7 +269,22 @@ export function interactiveQuestionnaireHtml(nonce: string, cspSource: string, a
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource}; style-src 'unsafe-inline' ${cspSource}; script-src 'nonce-${nonce}';">
 <link rel="stylesheet" href="${asset("styles.css")}"><style>
 body{padding:16px;color:var(--vscode-editor-foreground,#222);background:var(--vscode-editor-background,#fff);font:14px var(--vscode-font-family,Arial)}
-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{padding:6px 10px;font:inherit}button{cursor:pointer}button:disabled{cursor:default}#status{line-height:1.5}#form[aria-busy=true]{opacity:.6}h1{font-size:18px}#results{margin-top:20px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}#results h2{font-size:16px;margin:0 0 8px}#outcomes p{margin:6px 0;overflow-wrap:anywhere}#warnings{margin:12px 0}#warnings summary{cursor:pointer;color:var(--vscode-editorWarning-foreground,#c79420)}#warning-list{line-height:1.5;overflow-wrap:anywhere}
+nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{padding:6px 10px;font:inherit}button{cursor:pointer}button:disabled{cursor:default}#status{line-height:1.5}#status:empty{display:none}h1{font-size:18px}
+#questionnaire[inert]{opacity:.45}
+#loading:not([hidden]){position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;cursor:progress}
+#loading [role=progressbar]{width:26px;height:26px;border:3px solid var(--vscode-panel-border,#888);border-top-color:var(--vscode-progressBar-background,#007acc);border-radius:50%;box-shadow:0 0 0 8px var(--vscode-editor-background,#fff);background:var(--vscode-editor-background,#fff);animation:spin .85s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#loading [role=progressbar]{animation:none}}
+#results:not([hidden]){display:flex;align-items:flex-start;gap:12px;margin-top:16px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}
+#results h2{font-size:16px;line-height:24px;margin:0}
+#outcomes{flex:1;min-width:0}#outcomes p{line-height:24px;margin:0;overflow-wrap:anywhere}
+.interactive-outcome+.interactive-outcome{margin-top:6px}
+#outcomes button{max-width:100%;overflow-wrap:anywhere}
+footer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 12px;margin-top:8px}
+#jump-top{grid-column:2;grid-row:1}
+#warnings summary{cursor:pointer;line-height:24px;color:var(--vscode-editorWarning-foreground,#c79420)}
+#warning-list{line-height:1.5;overflow-wrap:anywhere;margin:4px 0 0;padding-inline-start:18px}
+@media(max-width:190px){#warnings{grid-row:2;grid-column:1/-1}}
 ${LFORMS_REVIEW_STYLE}
 .questionnaire-actions,#feedback{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 .questionnaire-actions[hidden],.questionnaire-actions [hidden],#feedback [hidden]{display:none!important}
@@ -259,23 +300,26 @@ ${LFORMS_REVIEW_STYLE}
 #assessment,#codeset-label{overflow-wrap:anywhere}
 .jump{display:block;margin-inline-start:auto;width:max-content;font-size:12px;line-height:24px;color:var(--vscode-textLink-foreground,#356090);text-decoration:none}
 .jump:hover,.jump:focus-visible{text-decoration:underline}
-#jump-top{margin-top:8px}header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 header h1{margin:0 0 8px}
 #more:not([open])>.questionnaire-actions{display:none}
 #more{min-width:0;max-width:100%}#more summary{cursor:pointer;padding:4px 0}
 #more[open] summary{margin-bottom:4px}
+#assessment{margin:6px 0;color:var(--vscode-descriptionForeground,inherit)}
+#setup{margin-bottom:8px}
 </style></head><body>
+<main id="questionnaire" inert aria-busy="true">
 <header><h1>FHIR Questionnaire</h1><a class="jump" id="jump-bottom" href="#jump-top">↓ Bottom</a></header>
 <div id="setup" class="questionnaire-actions">
 <details id="more"><summary>More</summary><div class="questionnaire-actions">
 <label id="codeset-label" for="codeset">Initial state</label><select id="codeset"></select>
-<button id="default" disabled>Default</button></div></details>
+<button id="default" disabled>Default</button></div>
+<p id="assessment" hidden></p></details>
 </div>
 <div id="setup-feedback" aria-live="polite">
-<div id="feedback"><p id="status">Loading initial states…</p><button id="cancel" aria-describedby="status" hidden disabled>Cancel</button>
+<div id="feedback"><p id="status"></p>
 <button id="restart" hidden>Restart with current definitions</button></div>
 </div>
-<p id="assessment" hidden></p><details id="warnings" hidden><summary id="warning-summary">Warnings</summary><ul id="warning-list"></ul></details>
 <div id="form"></div>
 <div id="form-actions" class="questionnaire-actions" role="group" aria-label="Questionnaire actions">
 <button id="continue" disabled>Continue</button>
@@ -283,7 +327,15 @@ header h1{margin:0 0 8px}
 </div>
 <div id="form-feedback" aria-live="polite"></div>
 <section id="results" aria-labelledby="result-heading" aria-live="polite" hidden><h2 id="result-heading">Result</h2><div id="outcomes"></div></section>
+<footer>
+<details id="warnings" hidden><summary id="warning-summary">Warnings</summary><ul id="warning-list"></ul></details>
 <a class="jump" id="jump-top" href="#jump-bottom">↑ Top</a>
+</footer>
+</main>
+<div id="loading" class="questionnaire-actions">
+<div role="progressbar" aria-label="Loading questionnaire"></div>
+<button id="cancel" title="Cancel and keep your answers" hidden disabled>Cancel</button>
+</div>
 <script nonce="${nonce}" src="${asset("zone.min.js")}"></script><script nonce="${nonce}" src="${asset("lhc-forms.js")}"></script><script nonce="${nonce}" src="${asset("lformsFHIR.min.js")}"></script>
 <script nonce="${nonce}">(${installInteractiveQuestionnaire.toString()})(${pruneInteractiveResponse.toString()},${questionnaireWithoutDefaults.toString()},${retainInteractiveQuestionnaire.toString()},${inspect.toString()},${installBooleanAnswerClearControls.toString()},${installPresentationChoiceGroups.toString()},${installLformsReviewControls.toString()});</script></body></html>`;
 }

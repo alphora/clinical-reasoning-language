@@ -145,15 +145,19 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           // Keep the prebuilt standalone adapter's asset paths; do not bundle another native runtime.
           session = newSession(prepared);
           if (selected) session.reset(selected);
-          if(options.defaults?.reviewerCase?.()){followCase?.();return;}
-          post({ type: "initial", states: states.map(({ id, label }) => ({ id, label })), subject: selected?.subject,
+          if(casesAvailable && options.defaults?.reviewerCase?.()){followCase?.();return;}
+          post({ type: "initial", available:casesAvailable, states: states.map(({ id, label }) => ({ id, label })), subject: selected?.subject,
             warnings: [...prepared.warnings,...(prepared.initialStateError?[prepared.initialStateError]:[])], initialStateError:prepared.initialStateError, defaults:defaultsState(), dependencies: interactiveQuestionnaireDependencies(prepared.definitions, prepared.planId) });
         } catch (e) { post({ type: "initial", states: [], error: String(e) }); }
       };
       const listener = panel.webview.onDidReceiveMessage(async message => {
         if (current !== panel) return;
         if (message?.type === "ready") { if(stale)markStale?.();else initialize(); return; }
-        if(message?.type==='restart' && message.token===token && stale && !busy){
+        if(message?.type==='restart' && message.token===token && stale){
+          if (busy) {
+            post({type:'restartError',message:'Definitions changed during a previous restart. Try Restart again shortly.'});
+            return;
+          }
           busy=true;restartActive=true;const restartToken=token;
           try{
             // Prepare the replacement before disturbing the retained form; await old native cleanup.
@@ -165,14 +169,21 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
             preparedPolicy=prepared;savedOrigin=undefined;reviewContext=undefined;formCase=undefined;observedCase=undefined;invalidate();
             session=newSession(prepared);if(selected)session.reset(selected);
             stale=false;busy=false;
-            if(options.defaults?.reviewerCase?.()){followCase?.();return;}
+            if(casesAvailable && options.defaults?.reviewerCase?.()){followCase?.();return;}
             ++token;
             post({type:'initial',states:states.map(({id,label})=>({id,label})),selectedId:selected?.id,subject:selected?.subject,warnings:[...prepared.warnings,...(prepared.initialStateError?[prepared.initialStateError]:[])],initialStateError:prepared.initialStateError,defaults:defaultsState(),dependencies:interactiveQuestionnaireDependencies(prepared.definitions,prepared.planId)});
           }catch(error){if(token===restartToken)post({type:'restartError',message:String(error)});}finally{restartActive=false;if(stale||token===restartToken)busy=false;}
           return;
         }
-        if (!casesAvailable || message?.token !== token || !session) return;
+        if (message?.token !== token || !session) return;
         if(stale)return;
+        // A click can cross a policy hold in transit. Cancel can still stop
+        // existing work. Acknowledge rejected starts so the form can unlock.
+        if (!casesAvailable && message.type !== 'cancel') {
+          if (['reset','select','start','continue','default'].includes(message.type))
+            post({type:'interrupted',id:selected?.id});
+          return;
+        }
         if(message.type==='answersChanged' && message.evaluationId===evaluationId){invalidate(false);return;}
         if(message.type==='questionReviewAction' || message.type==='outcomeVerdict'){
           const captured=reviewContext;

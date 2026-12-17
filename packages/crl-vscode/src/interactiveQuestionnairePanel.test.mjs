@@ -35,6 +35,32 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
 }
 
 const defaultState={id:'row-default:case',label:'Selected row',subject:'Patient/p',bundle:{resourceType:'Bundle'}};
+test('a policy hold acknowledges concurrent actions without starting work or clearing the selected state',async()=>{
+ const f=fixture();
+ f.api.open('owner.cel');
+ f.api.caseAvailability(false);
+ await f.receive({type:'ready'});
+ assert.equal(f.messages.at(-1).available,false);
+ const token=f.token();
+ for(const type of ['start','continue','default','select','reset']){
+   const count=f.messages.length;
+   await f.receive({type,token,id:'two'});
+   assert.equal(f.messages.length,count+1);
+   assert.equal(f.messages.at(-1).type,'interrupted');
+   assert.equal(f.messages.at(-1).id,'one');
+ }
+ assert(!f.sessions.some(s=>s.evaluated));
+ f.api.caseAvailability(true);
+ const work=f.receive({type:'start',token});
+ f.api.caseAvailability(false);
+ await f.receive({type:'cancel',token});
+ assert.equal(f.messages.at(-1).type,'cancelled');
+ assert.notEqual(f.token(),token);
+ f.api.caseAvailability(true);
+ f.finishCleanup();await work;
+ assert.equal(f.messages.at(-1).available,true);
+ assert(!f.sessions.some(s=>s.evaluated));
+});
 // @kit mv-case-authoring:saved-default
 for (const mode of ['valid','changed','wrong digest']) test('saved Default checks identity after cleanup and makes no clinical call: '+mode, async()=>{
  const saved={planId:'plan',matches:()=>true,executionSha256:mode==='wrong digest'?'different':'digest',
@@ -164,6 +190,17 @@ test('review refusal appears once in the current panel, or globally if its captu
  }
 });
 
+test('a second Restart during cleanup receives an acknowledgment and can be retried',async()=>{
+ const f=fixture(); f.api.open('policy.cel'); await f.receive({type:'ready'});
+ f.api.definitionsChanged('policy.cel');
+ const pending=f.receive({type:'restart',token:f.token()});
+ f.api.definitionsChanged('policy.cel');
+ await f.receive({type:'restart',token:f.token()});
+ assert.equal(f.messages.at(-1).type,'restartError');
+ f.finishCleanup();await pending;
+ await f.receive({type:'restart',token:f.token()});
+ assert.equal(f.messages.at(-1).type,'initial');
+});
 test('a definition revision arriving during native cleanup keeps the retained form stale until a fresh Restart',async()=>{
  const f=fixture();f.api.open('policy.cel');await f.receive({type:'ready'});f.api.definitionsChanged('policy.cel');
  const restart=f.receive({type:'restart',token:f.token()});f.revision(3);f.api.definitionsChanged('policy.cel');
@@ -292,6 +329,35 @@ for(const early of [false,true])test('interrupted automatic load retries after r
  assert.deepEqual(f.messages.filter(m=>m.type==='result').map(m=>m.questionnaire.url),['urn:beta:1']);
  assert.equal(f.messages.some(m=>m.type==='error'),false);
  assert.equal(f.sessions.some(s=>s.evaluated),false);
+});
+
+test('availability after opening and restarting loads the reviewer case on the new token',async()=>{
+ let loads=0;
+ const f=fixture(undefined,{defaults:{reviewerCase:()=>'case',describe:()=>({label:'Selected row'}),load:()=>{
+   loads++;
+   return {caseId:'case',initial:defaultState,current:()=>true,saved:{matches:()=>true,planId:'plan',
+     executionSha256:'digest',q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse'}}};
+ }}});
+ f.api.open('owner.cel');f.finishCleanup();
+ f.api.caseAvailability(false);
+ await f.receive({type:'ready'});
+ assert.equal(loads,0);
+ const before=f.token();
+ f.api.caseAvailability(true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.messages.at(-1).type,'result');
+ assert(f.token()>before);
+ f.api.definitionsChanged('owner.cel');
+ const stale=f.token();
+ await f.receive({type:'restart',token:stale});
+ await new Promise(resolve=>setImmediate(resolve));
+ const current=f.messages.at(-1);
+ assert.equal(current.type,'result');
+ assert(current.token>stale);
+ assert.equal(f.messages.at(-2).type,'initial');
+ assert.equal(f.messages.at(-2).token,current.token);
+ assert.equal(loads,2);
+ assert(!f.sessions.some(s=>s.evaluated));
 });
 
 test('a definition restart retires an interrupted case even if the new policy has no matching row',async()=>{
