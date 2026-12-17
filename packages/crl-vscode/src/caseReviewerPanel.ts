@@ -23,6 +23,7 @@ export function createCaseReviewer(host:ReviewerHost) {
   let advanceFrom:string|undefined;
   let filters:CaseFilters={outcome:'Met',review:'Open'};
   let token=randomUUID(), version=-1, ready=false, last='', message='', unavailable=false;
+  let adHocId:string|undefined;
   let offers=new Set<string>();
   function post(content:unknown){ if(ready)void panel?.webview.postMessage(content); }
   function render(force=false, focusOnly=false) {
@@ -33,10 +34,11 @@ export function createCaseReviewer(host:ReviewerHost) {
     const signature=JSON.stringify([version,view]);
     if(!force && last===signature)return;
     last=signature;
-    if(focusOnly){post({type:'focus',token,focus});return;}
+    if(adHocId!==focus)adHocId=undefined;
+    if(focusOnly){post({type:'focus',token,focus,adHoc:!!adHocId});return;}
     token=randomUUID();
     offers.clear();
-    post({type:'view',token,view});
+    post({type:'view',token,view,adHoc:!!adHocId});
   }
   function select(id?:string, explicit=false) {
     const before=focus;
@@ -109,6 +111,12 @@ export function createCaseReviewer(host:ReviewerHost) {
   return {
     get panel(){return panel;},
     get id(){return focus;},
+    adHocCase(id:string|undefined) {
+      if(id===adHocId || (id && id!==focus))return;
+      adHocId=id;
+      // Mode is visual only. Keep the grid token, search results and keyboard focus.
+      post({type:'mode',token,adHoc:!!id});
+    },
     open(column:vscode.ViewColumn) {
       if(panel){panel.reveal(column,true);return;}
       const view=panel=vscode.window.createWebviewPanel(reviewerType,'Medical Validation — Case Reviewer',

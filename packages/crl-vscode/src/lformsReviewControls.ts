@@ -1,13 +1,24 @@
 /// <reference lib="dom" />
+import type { CaseChange } from './caseAnswerChanges';
 export interface InteractiveQuestionControl { linkId: string; reason?: string }
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
 export function installLformsReviewControls(mount: HTMLElement, questions: InteractiveQuestionControl[],
   action: (kind: 'focus' | 'edit' | 'flag', linkId: string) => void, enabled: () => boolean,
-  changes?: ReadonlyMap<string,{previous?:string}>): () => void {
+  changes?: ReadonlyMap<string,CaseChange>): () => void {
   const doc = mount.ownerDocument, win = doc.defaultView!;
   const owned = new Map<HTMLElement, HTMLElement>();
   const badges = new WeakMap<HTMLElement, HTMLElement>();
+  function marker(change:CaseChange) {
+    switch (change.manual) {
+      case 'different': return ['Ad hoc · Case Answer','Case answer: '+change.previous];
+      case 'cleared': return ['Case Answer','Case answer: '+change.previous];
+      case 'added': return ['Ad hoc','The selected case has no saved answer for this question.'];
+      case 'absent': return ['Not in case','This question was absent from the selected case.'];
+      default: return change.previous===undefined ? ['New','This question was absent from the previous case.']
+        : ['Changed','Previous answer: '+change.previous];
+    }
+  }
   function remove(toolbar: HTMLElement) { badges.get(toolbar)?.remove(); toolbar.remove(); }
   const identities = new WeakMap<HTMLElement, string>();
   let stopped = false, pending = false;
@@ -41,21 +52,9 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
       let toolbar = owned.get(node);
       if (!toolbar || !heading.contains(toolbar)) {
         if (toolbar) remove(toolbar);
+        // A cloned heading carries our HTML but none of the original event handlers.
+        for (const orphan of heading.querySelectorAll(':scope > .crl-question-review-tools, :scope > .crl-case-change')) orphan.remove();
         toolbar = doc.createElement('span'); toolbar.className = 'crl-question-review-tools';
-        const change = changes?.get(q.linkId);
-        if (change) {
-          const badge = doc.createElement('span');
-          const prior = change.previous;
-          badge.className = 'crl-case-change';
-          badge.textContent = prior === undefined ? 'New' : 'Changed';
-          badge.tabIndex = 0;
-          badge.title = prior === undefined ? 'This question was absent from the previous case.' : 'Previous answer: ' + prior;
-          const detail = doc.createElement('span');
-          detail.textContent = badge.title;
-          badge.append(detail);
-          heading.prepend(badge);
-          badges.set(toolbar,badge);
-        }
         toolbar.setAttribute('role', 'group'); toolbar.setAttribute('aria-label', 'Question review controls');
         for (const kind of ['focus', 'edit', 'flag'] as const) {
           const button = doc.createElement('button'); button.type = 'button';
@@ -80,6 +79,30 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
           toolbar.append(button);
         }
         heading.append(toolbar); owned.set(node, toolbar);
+      }
+      // The same question controls survive answer edits and LForms redraws.
+      const change = changes?.get(q.linkId);
+      const [badgeLabel,title] = change ? marker(change) : ['',''];
+      const existing = badges.get(toolbar);
+      if (!change) {
+        existing?.remove();
+        badges.delete(toolbar);
+      } else if (!existing || !heading.contains(existing) || existing.title !== title || existing.firstChild?.textContent !== badgeLabel) {
+        existing?.remove();
+        const badge = doc.createElement('span');
+        badge.className = 'crl-case-change';
+        badge.textContent = badgeLabel;
+        badge.tabIndex = 0;
+        badge.title = title;
+        badge.setAttribute('role','note');
+        badge.setAttribute('aria-label',badgeLabel);
+        badge.setAttribute('aria-description',title);
+        const detail = doc.createElement('span');
+        detail.setAttribute('aria-hidden','true');
+        detail.textContent = title;
+        badge.append(detail);
+        heading.prepend(badge);
+        badges.set(toolbar,badge);
       }
       identities.set(toolbar, q.linkId);
       for (const button of Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button'))) {

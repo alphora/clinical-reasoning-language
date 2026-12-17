@@ -199,12 +199,45 @@ it.skipIf(!browserExecutable)('follows the four Bleph Met rows, then shows the r
     await form.evaluate("document.querySelector('.crl-case-change').focus()");
     expect(await form.evaluate("document.querySelector('.crl-case-change>span').innerText")).toContain('Previous answer');
     await form.evaluate("[...document.querySelectorAll('label')].find(e=>e.textContent.trim()==='Yes').click()");
-    await form.until(()=>form.evaluate("!document.getElementById('continue').disabled && !document.querySelector('.crl-case-change')"),'edit unlock');
-    // A later LForms heading rebuild must not restore an obsolete comparison.
-    await form.evaluate(`const heading=document.getElementById('2/1').closest('lhc-item-question');
-      const copy=heading.cloneNode(true);copy.querySelector('.crl-question-review-tools').remove();heading.replaceWith(copy)`);
-    await form.until(()=>form.evaluate("!!copy.querySelector('.crl-question-review-tools')"),'controls reattached');
+    await form.until(()=>form.evaluate("!document.getElementById('continue').disabled && document.querySelector('.crl-case-change')?.firstChild.data==='Ad hoc · Case Answer'"),'edit unlock');
+    expect(await form.evaluate("[...document.querySelectorAll('.crl-case-change')].map(n=>[n.closest('lhc-item').id,n.title])")).toEqual([['item-1/1','Case answer: No']]);
+    expect(await form.evaluate("!document.getElementById('ad-hoc').hidden && document.querySelector('.recommended')?.id==='continue'")).toBe(true);
+    const gridToken=controls.messages.at(-1).token;
+    reviewer.adHocCase(ids[0]);
+    expect(controls.messages.at(-1)).toMatchObject({type:'mode',token:gridToken,adHoc:true});
+    await post(grid,controls.messages.at(-1));
+    expect(await grid.evaluate("getComputedStyle(document.querySelector('tr[aria-current]')).backgroundColor")).toBe('rgb(255, 227, 147)');
+    await post(grid,{type:'mode',token:'obsolete',adHoc:false});
+    expect(await grid.evaluate("document.querySelector('#rows').hasAttribute('data-ad-hoc')")).toBe(true);
+    // A later LForms clone must keep one live comparison and one set of actions.
+    await form.evaluate(`const heading=document.querySelector('.crl-case-change').closest('lhc-item-question');
+      const copy=heading.cloneNode(true),orphan=copy.querySelector('.crl-case-change');heading.replaceWith(copy)`);
+    await form.until(()=>form.evaluate("!orphan.isConnected && !!copy.querySelector('.crl-question-review-tools')"),'controls reattached');
+    expect(await form.evaluate("copy.querySelectorAll('.crl-case-change').length")).toBe(1);
+    expect(await form.evaluate("copy.querySelectorAll('.crl-question-review-tools').length")).toBe(1);
+    await post(form,{type:'referenceInvalid',token});
     expect(await form.evaluate("!!copy.querySelector('.crl-case-change')")).toBe(false);
+    await choose(ids[4]);
+    expect(await grid.evaluate("document.querySelector('#rows').hasAttribute('data-ad-hoc')")).toBe(false);
+    expect(await form.evaluate("document.getElementById('ad-hoc').hidden && !document.querySelector('.recommended')")).toBe(true);
+    // Both procedures reuse slots 5 and 6. Only the original questions can show saved answers.
+    const pair=(id,type)=>read(manifest.cases.find(c=>c.caseId===id).artifacts.find(a=>a.resourceType===type).path);
+    const original=pair(ids[4],'QuestionnaireResponse');
+    async function continueWith(id){
+      const questionnaire=pair(id,'Questionnaire'),response=pair(id,'QuestionnaireResponse');
+      response.item=[...original.item.slice(0,3),response.item[3]];
+      await post(form,{type:'result',token,evaluationId:'live-'+id,adHoc:true,questionnaire,response,activities:[],
+        review:{questions:questionnaire.item.map(({linkId})=>({linkId})),outcomes:[]}});
+      await form.until(()=>form.evaluate("!document.querySelector('main').inert"),'manual route');
+      return form.evaluate("[...document.querySelectorAll('.crl-case-change')].map(n=>[n.closest('lhc-item').id,n.firstChild.data,n.title])");
+    }
+    const other=await continueWith(ids[0]);
+    expect(other.map(m=>m.slice(0,2))).toEqual([['item-4/1','Ad hoc · Case Answer'],['item-5/1','Not in case'],['item-6/1','Not in case']]);
+    expect(other[0][2]).toContain('Blepharoptosis repair');
+    expect(await continueWith(ids[4])).toEqual([['item-5/1','Case Answer','Case answer: Yes'],['item-6/1','Case Answer','Case answer: Yes']]);
+    expect(await form.evaluate("const marker=document.querySelector('.crl-case-change');marker.focus();marker.innerText")).toContain('Case answer: Yes');
+    expect(await form.evaluate("[marker.getAttribute('role'),marker.getAttribute('aria-description'),marker.lastChild.getAttribute('aria-hidden')]"))
+      .toEqual(['note','Case answer: Yes','true']);
   }finally{reviewer.dispose();await form?.close();await grid.close();}
 },90000);
 

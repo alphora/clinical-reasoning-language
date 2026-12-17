@@ -493,6 +493,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     {defaults:{describe:()=>{const value=questionnaireDefaultContext();return {label:value.scenario?caseDisplayName(value.scenario.case.name):undefined,reason:value.reason};},
       reviewerCase:()=>mode==='medical-validation'?reviewer.id:undefined,
       savedResult:id=>reviewExamples.find(row=>row.id===id)?.result,load:loadQuestionnaireDefault},
+      adHocCase:id=>reviewer.adHocCase(id),
       column:()=> (views.get('tree')?.panel.viewColumn ?? columnFor('tree')) + (branchQuestionnaire.isOpen ? 2 : 1)});
   let interactiveEdit: {token:string;context:QuestionReviewContext;target:WordingTarget;version:number;revision:number;card:any} | undefined;
   const interactiveEditPanel=createBranchQuestionnairePanel(message=>{void saveInteractiveQuestion(message);},()=>{interactiveEdit=undefined;},()=>interactiveQuestionnaire.layoutPanel?.viewColumn??nextQuestionnaireColumn(),'Medical Validation — Edit Question');

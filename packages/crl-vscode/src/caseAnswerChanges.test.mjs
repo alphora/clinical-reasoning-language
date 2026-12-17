@@ -1,9 +1,25 @@
 import { expect, it } from 'vitest';
-import { caseAnswerComparison } from './caseAnswerChanges';
+import { caseAnswerComparison, caseAnswerSnapshot, compareCaseAnswers } from './caseAnswerChanges';
 
 const pair=(fields)=>({
   questionnaire:{url:'urn:test',item:fields.map(([linkId,definition,,extra])=>({linkId,definition,type:'choice',...extra}))},
   response:{item:fields.map(([linkId,,value])=>({linkId,answer:value?[value]:[]}))},
+});
+it('labels cleared answers and distinct manual questions, skipping ambiguous matches',()=>{
+  const snap=fields=>{const {questionnaire,response}=pair(fields);return caseAnswerSnapshot(questionnaire,response);};
+  const saved=snap([['a','urn:q',{valueBoolean:false}],['b','urn:r',{valueDecimal:0}]]);
+  const edited=snap([['1','urn:q'],['2','urn:r',{valueDecimal:0}],['3','urn:s'],['4','urn:t',{valueBoolean:false}],
+    ['5','urn:repeat',{valueInteger:2},{repeats:true}]]);
+  expect(compareCaseAnswers(saved,edited,true)).toEqual([{linkId:'1',previous:'No',manual:'cleared'},
+    {linkId:'3',manual:'absent'},{linkId:'4',manual:'added'}]);
+  const local=snap([['a',undefined,undefined,{text:'Different wording'}]]);
+  expect(compareCaseAnswers(saved,local,true)).toEqual([]);
+  expect(compareCaseAnswers(local,saved,true)).toEqual([]);
+  expect(compareCaseAnswers(local,snap([['a',undefined,undefined,{text:'Reworded'}]]),true)).toEqual([]);
+  expect(compareCaseAnswers(snap([['a','urn:q']]),snap([['a','urn:q',{valueBoolean:false}]]),true))
+    .toEqual([{linkId:'a',manual:'added'}]);
+  expect(compareCaseAnswers(saved,snap([['a','urn:q',{valueBoolean:true}],['b','urn:r']]),true))
+    .toEqual([{linkId:'a',previous:'No',manual:'different'},{linkId:'b',previous:'0',manual:'cleared'}]);
 });
 it('compares distinct cases only after mount, retains the prior case on Default and ignores failed loads',()=>{
   const diff=caseAnswerComparison();

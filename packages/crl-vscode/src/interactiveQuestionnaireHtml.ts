@@ -2,11 +2,13 @@ import { pruneInteractiveResponse, questionnaireWithoutDefaults, retainInteracti
 import { installBooleanAnswerClearControls } from "./lformsBooleanControls";
 import { installPresentationChoiceGroups } from "./lformsPresentationGroups";
 import { installLformsReviewControls, LFORMS_REVIEW_STYLE } from './lformsReviewControls';
+import { caseAnswerSnapshot, compareCaseAnswers, type CaseChange } from './caseAnswerChanges';
 
 // Self-contained browser function; passed explicit dependencies so the tested functions are the shipped ones.
 export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveResponse, withoutDefaults: typeof questionnaireWithoutDefaults,
   retain: typeof retainInteractiveQuestionnaire, inspect: (q: unknown) => string[], booleanControls: typeof installBooleanAnswerClearControls,
-  presentationGroups?: typeof installPresentationChoiceGroups, reviewControls?: typeof installLformsReviewControls) {
+  presentationGroups?: typeof installPresentationChoiceGroups, reviewControls?: typeof installLformsReviewControls,
+  takeSnapshot: typeof caseAnswerSnapshot = caseAnswerSnapshot, compare: typeof compareCaseAnswers = compareCaseAnswers) {
   const w = globalThis as any, doc = w.document, api = w.acquireVsCodeApi();
   const select = doc.getElementById("codeset"), start = doc.getElementById("start"), next = doc.getElementById("continue");
   // REFACTOR:grounded: changing cases resets the form. Availability alone never replaces edits.
@@ -53,7 +55,16 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let dependencies: Record<string, string[]> = {};
   let groupDispose: (() => void) | undefined;
   let savedCaseResult=false;
-  let terminal=false, changes=new Map<string,{previous?:string}>();
+  let terminal=false, adHoc=false, changes=new Map<string,CaseChange>();
+  // Keep only the selected example, using the same LForms export as subsequent edits.
+  // This is separate from the host's previous-case comparison and never submitted.
+  let caseAnswers:ReturnType<typeof caseAnswerSnapshot>|undefined, captureReference=false, invalidReference=false;
+  function markEdits(current:any) {
+    changes.clear();
+    if (caseAnswers) for (const change of compare(caseAnswers,takeSnapshot(q,current),true)) {
+      changes.set(change.linkId,change);
+    }
+  }
   let reviewDispose: (() => void) | undefined, review: any, evaluationId = '', outcomeValid = false;
   function attachReviewControls(){
     reviewDispose?.();
@@ -84,8 +95,13 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     else next.removeAttribute('title');
     select.disabled = transitioning;
     defaults.disabled=busy||stale||!!defaultReason;defaults.title=defaultReason||`Load selected row: ${defaultLabel}`;
+    content.toggleAttribute('data-ad-hoc',adHoc);
+    doc.getElementById('ad-hoc').hidden=!adHoc;
     reset.disabled = !select.value || transitioning;
     if (stale) start.disabled = next.disabled = reset.disabled = select.disabled = true;
+    const usable=!pending && !stale && !blocked && !editError && !invalidReference;
+    next.classList.toggle('recommended',usable && !next.disabled);
+    reset.classList.toggle('recommended',usable && adHoc && terminal && !reset.disabled && (ready || !q));
     mount.inert = stale || !ready;
     mount.setAttribute("aria-busy", String(pending));
     if (!pending && priorFocus) {
@@ -117,8 +133,10 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       } finally { w.clearTimeout(timeout); }
       if (render !== mine) return;
       groupDispose = presentationGroups?.(mount, q, observe);
-      attachReviewControls();
       snapshot = exported();
+      if (adHoc) markEdits(snapshot);
+      else if (!suppressDefaults && captureReference) caseAnswers=takeSnapshot(q,snapshot);
+      attachReviewControls();
       // Keep intentional empty items that the renderer omits in its export.
       response = { ...response, ...snapshot, item: response?.item ?? snapshot.item };
       ready = true; observing = true; mounting = false;
@@ -152,7 +170,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       q = delta.questionnaire;
       blocked = unsupported.length > 0;
       snapshot = current;
-      terminal=false;clearChanges();
+      terminal=false;adHoc=true;markEdits(current);
       outcomeValid=false;send('answersChanged',{evaluationId});outcomes.replaceChildren();
       results.hidden = true; evaluationWarnings = []; showWarnings();
       status.textContent = "Answers changed. Continue to re-evaluate.";
@@ -206,8 +224,13 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   cancel.addEventListener("click", () => { if (transitioning || !busy) return; transitioning = true; controls(); send("cancel"); });
   w.addEventListener("message", (event: any) => {
     const m = event.data;
+    if(m.type==='referenceInvalid' && m.token===token){
+      invalidReference=true;captureReference=false;caseAnswers=undefined;clearChanges();controls();return;
+    }
     if(m.type==='savedCaseInvalid' && m.token===token && m.evaluationId===evaluationId){
-      terminal=false;clearChanges();
+      terminal=false;
+      if(m.retireReference){invalidReference=true;captureReference=false;caseAnswers=undefined;}
+      if(m.retireReference || !adHoc)clearChanges();
       outcomeValid=false;outcomes.replaceChildren();results.hidden=true;
       if(m.message)status.textContent=m.message;
       controls();return;
@@ -227,11 +250,15 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     if(m.type==='defaults'&&m.token===token){defaultReason=m.reason??'';defaultLabel=m.label??'';controls();return;}
     // Reset, select and cancel acknowledge with a new token. Ignore the outgoing request until then.
     if(transitioning && m.token===token && (m.type==="result" || m.type==="error"))return;
-    if(m.type === "definitionStale"){if(typeof m.token!=="number" || m.token<=token)return;token=m.token;initializing=false;stale=true;busy=false;outcomeValid=false;results.hidden=true;transitioning=false;restart.hidden=false;status.textContent=m.message;controls();return;}
+    if(m.type === "definitionStale"){
+      if(typeof m.token!=="number" || m.token<=token)return;
+      token=m.token;initializing=false;stale=true;adHoc=false;captureReference=false;caseAnswers=undefined;clearChanges();
+      busy=false;outcomeValid=false;results.hidden=true;transitioning=false;restart.hidden=false;status.textContent=m.message;controls();return;
+    }
     if(m.type === "restartError"){if(m.token!==token)return;transitioning=false;status.textContent=m.message;controls();return;}
     if (m.type === "initial") {
       if(m.token<token)return;
-      initializing=false;stale=false;restart.hidden=true;terminal=false;changes.clear();
+      initializing=false;stale=false;restart.hidden=true;terminal=false;adHoc=false;invalidReference=false;caseAnswers=undefined;changes.clear();
       next.removeAttribute('title');
       available=m.available??available;
       dependencies = m.dependencies ?? {};
@@ -252,6 +279,8 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
         (initiator === defaults && !more.open ? more.querySelector('summary') : initiator)?.focus({preventScroll:true});
       }
     } else if (m.type === "reset") {
+      adHoc=false;
+      if(!m.keepReference){caseAnswers=undefined;invalidReference=false;}
       token = m.token;defaultBusy=false; busy = false; transitioning = false; subject = m.subject; terminal=false;changes.clear();clear();
       next.removeAttribute('title');
       if (m.id) select.value = m.id;
@@ -271,6 +300,10 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       review=m.review;evaluationId=m.evaluationId;
       savedCaseResult=!!m.savedForm;
       terminal=m.terminal===true;
+      adHoc=m.adHoc ?? (!m.savedForm && !m.defaulted);
+      invalidReference=false;
+      captureReference=!adHoc;
+      if(captureReference)caseAnswers=undefined;
       changes=new Map((m.caseChanges??[]).map((item:any)=>[item.linkId,item]));
       outcomeValid=!m.savedForm || !!m.savedResult;
       showOutcomes(savedCaseResult && m.savedResult?[m.savedResult]:m.activities);
@@ -329,12 +362,17 @@ lhc-item-question:has(>.crl-question-review-tools)>.lhc-de-input-unit{width:100%
 #continue{background:var(--vscode-button-background,#0e639c);color:var(--vscode-button-foreground,#fff);border-color:var(--vscode-contrastActiveBorder,var(--vscode-button-background,#0e639c))}
 #continue:enabled:hover{background:var(--vscode-button-hoverBackground,#1177bb)}
 #continue:disabled{background:var(--vscode-button-secondaryBackground,#383838);color:var(--vscode-disabledForeground,#aaa);opacity:1}
+#form-actions button.recommended:enabled{background:var(--vscode-button-secondaryHoverBackground,rgba(255,255,255,.06));border-color:var(--vscode-button-border,#297aa0);color:var(--vscode-foreground,#eee);filter:drop-shadow(0 0 3px #ffd54f) drop-shadow(0 0 6px #ffd54f)}
+#form-actions button.recommended:enabled:hover{background:var(--vscode-button-secondaryBackground,transparent)}
+#questionnaire[data-ad-hoc] h1{color:var(--vscode-foreground,#333);text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
+#ad-hoc{font:600 12px/18px var(--vscode-font-family,sans-serif);color:#362600;background:#ffe393;border-radius:3px;padding:1px 5px;white-space:nowrap}
 #form-actions{margin-top:12px}.assessment-actions{display:flex;gap:6px;margin-inline-start:auto;flex-wrap:wrap}#status{flex:1 1 11em;overflow-wrap:anywhere;margin:8px 0}
 #assessment,#codeset-label{overflow-wrap:anywhere}
 .jump{display:block;margin-inline-start:auto;width:max-content;font-size:12px;line-height:24px;color:var(--vscode-textLink-foreground,#356090);text-decoration:none}
 .jump:hover,.jump:focus-visible{text-decoration:underline}
 header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 header h1{margin:0 0 8px}
+@media(max-width:350px){header{gap:4px}header h1{font-size:15px}#ad-hoc{font-size:11px;padding-inline:4px}}
 #more:not([open])>.questionnaire-actions{display:none}
 #more{min-width:0;max-width:100%}#more summary{cursor:pointer;padding:4px 0}
 #more[open] summary{margin-bottom:4px}
@@ -342,7 +380,7 @@ header h1{margin:0 0 8px}
 #setup{margin-bottom:8px}
 </style></head><body>
 <main id="questionnaire" inert aria-busy="true">
-<header><h1>FHIR Questionnaire</h1><a class="jump" id="jump-bottom" href="#jump-top">↓ Bottom</a></header>
+<header><h1>FHIR Questionnaire</h1><span id="ad-hoc" role="status" hidden>Ad hoc</span><a class="jump" id="jump-bottom" href="#jump-top">↓ Bottom</a></header>
 <div id="setup" class="questionnaire-actions">
 <details id="more"><summary>More</summary><div class="questionnaire-actions">
 <label id="codeset-label" for="codeset">Initial state</label><select id="codeset"></select>
@@ -370,5 +408,5 @@ header h1{margin:0 0 8px}
 <button id="cancel" title="Cancel and keep your answers" hidden disabled>Cancel</button>
 </div>
 <script nonce="${nonce}" src="${asset("zone.min.js")}"></script><script nonce="${nonce}" src="${asset("lhc-forms.js")}"></script><script nonce="${nonce}" src="${asset("lformsFHIR.min.js")}"></script>
-<script nonce="${nonce}">(${installInteractiveQuestionnaire.toString()})(${pruneInteractiveResponse.toString()},${questionnaireWithoutDefaults.toString()},${retainInteractiveQuestionnaire.toString()},${inspect.toString()},${installBooleanAnswerClearControls.toString()},${installPresentationChoiceGroups.toString()},${installLformsReviewControls.toString()});</script></body></html>`;
+<script nonce="${nonce}">(${installInteractiveQuestionnaire.toString()})(${pruneInteractiveResponse.toString()},${questionnaireWithoutDefaults.toString()},${retainInteractiveQuestionnaire.toString()},${inspect.toString()},${installBooleanAnswerClearControls.toString()},${installPresentationChoiceGroups.toString()},${installLformsReviewControls.toString()},${caseAnswerSnapshot.toString()},${compareCaseAnswers.toString()});</script></body></html>`;
 }

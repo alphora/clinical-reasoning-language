@@ -110,6 +110,9 @@ function installCaseReviewer() {
     if(fromGrid&&!view.rows.length)search.focus();
   }
   window.addEventListener('message',({data:m})=>{
+    if(m.type==='view' || ((m.type==='mode' || m.type==='focus') && m.token===token)){
+      rows.toggleAttribute('data-ad-hoc',!!m.adHoc);
+    }
     if(m.type==='focus' && m.token===token){
       current=m.focus;
       $('message').textContent='';
@@ -172,6 +175,13 @@ td,th{padding:2px 5px;border-bottom:1px solid var(--vscode-panel-border,#444)}
 tr{cursor:pointer}tr:hover{background:var(--vscode-list-hoverBackground,#292929)}
 tr[aria-current]{background:var(--vscode-list-activeSelectionBackground,#064973);color:var(--vscode-list-activeSelectionForeground,white)}
 tr[aria-current] td:first-child{box-shadow:inset 3px 0 var(--vscode-focusBorder,#079eef)}
+#rows[data-ad-hoc] tr[aria-current]{background:#ffe393;color:#362600}
+#rows[data-ad-hoc] tr[aria-current] td:first-child{box-shadow:inset 3px 0 #b87800}
+#rows[data-ad-hoc] tr[aria-current] .name::before{content:"Ad hoc · ";font-weight:bold}
+#rows[data-ad-hoc] tr[aria-current] button:enabled:hover{background:#f5ca62}
+#rows[data-ad-hoc] tr[aria-current] .flags .flag{color:#784000}
+#rows[data-ad-hoc] tr[aria-current] .flags .resolved{color:#165632}
+#rows[data-ad-hoc] tr[aria-current] select{color:var(--vscode-dropdown-foreground,#eee)}
 select{width:100%;background:var(--vscode-dropdown-background,#333);color:var(--vscode-dropdown-foreground);padding:1px 4px}
 .name,.flags button,.remove{color:inherit;background:transparent}.name,.result{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.name{width:100%;display:block;text-align:left;padding-left:3px}
 .flags button{padding:0 3px;font-size:16px}.flags .flag{color:var(--vscode-editorWarning-foreground,#ffcc00)}.flags .resolved{color:var(--vscode-testing-iconPassed,#73c991)}

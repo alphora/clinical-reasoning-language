@@ -87,6 +87,62 @@ it.skipIf(!browserExecutable)('real LForms Default is manual; availability and f
  }finally{await browser.close();}
 },45000);
 
+it.skipIf(!browserExecutable)('ad hoc differences use the selected answers through edits, Continue and Reset',async()=>{
+ const html=interactiveQuestionnaireHtml('test','file:',name=>new URL('../media/lforms/'+name,import.meta.url).href)
+   .replace('<script nonce="test" src=',`<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script><script nonce="test" src=`);
+ const b=await browserFixture(html);
+ let token=1;
+ const send=msg=>b.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify({token,...msg})}}))`);
+ const form={type:'result',evaluationId:'s',questionnaire:{resourceType:'Questionnaire',url:'urn:example',status:'active',
+   item:[{linkId:'q',type:'boolean',text:'First item',definition:'urn:concept'}]},subject:'Patient/p',activities:[],
+   review:{questions:[{linkId:'q'}],outcomes:[{label:'To do'}]}};
+ const response=value=>({resourceType:'QuestionnaireResponse',questionnaire:'urn:example',item:[{linkId:'q',answer:[{valueBoolean:value}]}]});
+ const state=()=>b.evaluate(`({
+   manual:!document.getElementById('ad-hoc').hidden,
+   marks:[...document.querySelectorAll('.crl-case-change')].map(el=>[el.firstChild.data,el.title]),
+   glow:[...document.querySelectorAll('button.recommended')].map(el=>el.id)
+ })`);
+ const settled=()=>b.until(()=>b.evaluate("!document.querySelector('main').inert"),'finished rendering');
+ const click=answer=>b.evaluate(`[...document.querySelectorAll('label')].find(el=>el.textContent.trim()==='${answer}').click()`);
+ const changed={manual:true,marks:[['Ad hoc · Case Answer','Case answer: No']],glow:['continue']};
+ const glow=id=>b.evaluate(`getComputedStyle(document.getElementById('${id}')).filter`);
+ const gold='drop-shadow(rgb(255, 213, 79) 0px 0px 3px) drop-shadow(rgb(255, 213, 79) 0px 0px 6px)';
+ try{
+   await send({type:'initial',states:[{id:'case',label:'Case'}],defaults:{label:'Case'}});
+   const saved={...form,defaulted:true,savedForm:true,savedResult:'Met',terminal:true,response:response(false)};
+   await send(saved);await settled();
+   expect(await state()).toEqual({manual:false,marks:[],glow:[]});
+   await click('Yes');await b.until(async()=>!!(await state()).manual,'manual mode');
+   expect(await state()).toEqual(changed);
+   expect(await glow('continue')).toBe(gold);
+   expect(await glow('reset')).toBe('none');
+   await click('No');await b.until(async()=>!(await state()).marks.length,'answer restored');
+   expect(await state()).toEqual({...changed,marks:[]});
+   await click('Yes');await b.until(async()=>!!(await state()).marks.length,'new edit');
+   await b.evaluate("document.getElementById('continue').click()");
+   expect((await state()).glow).toEqual([]);
+   await send({type:'savedCaseInvalid',evaluationId:'s'});
+   await send({type:'error',message:'Retry evaluation'});
+   expect(await state()).toEqual(changed);
+   await b.evaluate("document.getElementById('continue').click()");
+   await send({...form,evaluationId:'live',adHoc:true,terminal:true,response:response(true),activities:['Unmet']});await settled();
+   expect(await state()).toEqual({...changed,glow:['reset']});
+   expect(await glow('reset')).toBe(gold);
+   expect(await glow('continue')).toBe('none');
+   expect(await b.evaluate("document.getElementById('continue').disabled")).toBe(true);
+   await b.evaluate("document.getElementById('reset').click()");
+   ++token;await send({type:'reset',id:'case',keepReference:true});
+   expect(await state()).toEqual({manual:false,marks:[],glow:[]});
+   await b.evaluate("document.getElementById('start').click()");
+   await send({...form,adHoc:true,response:response(true)});await settled();
+   expect(await state()).toEqual(changed);
+   await send({type:'referenceInvalid'});
+   expect(await state()).toEqual({...changed,marks:[],glow:[]});
+   await send(saved);await settled();
+   expect(await state()).toEqual({manual:false,marks:[],glow:[]});
+ }finally{await b.close();}
+},45000);
+
 it.skipIf(!browserExecutable)('case loading locks the full panel and leaves warnings and results in the footer',async()=>{
  const html=interactiveQuestionnaireHtml('test','file:',name=>new URL('../media/lforms/'+name,import.meta.url).href)
    .replace('<script nonce="test" src=',`<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script><script nonce="test" src=`);

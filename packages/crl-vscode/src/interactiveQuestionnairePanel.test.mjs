@@ -331,6 +331,33 @@ test(`case comparison skips an invalidated mount (result ${label}, refresh ${ref
  f.api.close();
 });
 
+test('ad hoc row styling is tied to the current review, separate from saved verdict ownership',async()=>{
+ let valid=true;
+ const modes=[];
+ const f=fixture(undefined,{adHocCase:id=>modes.push(id),defaults:{reviewerCase:()=> 'one',savedResult:()=> 'Met',describe:()=>({}),
+   load:()=>({caseId:'one',initial:defaultState,current:()=>true,saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,
+     q:{resourceType:'Questionnaire'},qr:{resourceType:'QuestionnaireResponse'}}})}});
+ f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await new Promise(resolve=>setImmediate(resolve));
+ const saved=f.messages.at(-1);
+ const send=(type,fields={})=>f.receive({type,token:f.token(),...fields});
+ assert.equal(saved.adHoc,false);
+ await send('answersChanged',{evaluationId:'obsolete'});
+ assert.equal(modes.at(-1),undefined);
+ f.api.caseAvailability(false);
+ await send('answersChanged',{evaluationId:saved.evaluationId});
+ f.api.caseAvailability(true);
+ assert.equal(modes.at(-1),'one');
+ valid=false;f.api.caseChanged();assert.equal(f.messages.at(-1).type,'referenceInvalid');
+ valid=true;await send('default');assert.equal(modes.at(-1),undefined);
+ await send('reset');assert.equal(f.messages.at(-1).keepReference,true);
+ await send('start');assert.equal(modes.at(-1),'one');assert.equal(f.messages.at(-1).adHoc,true);
+ await send('select',{id:'two'});assert.equal(f.messages.at(-1).keepReference,false);assert.equal(modes.at(-1),undefined);
+ await send('start');assert.equal(modes.at(-1),'one');
+ await send('default');assert.equal(f.messages.at(-1).adHoc,false);assert.equal(modes.at(-1),undefined);
+ await send('answersChanged',{evaluationId:f.messages.at(-1).evaluationId});
+ f.api.close();assert.equal(modes.at(-1),undefined);
+});
+
 test('saved results allow only a verified single-case verdict until answers or ownership change',async()=>{
  let selected='one',valid=true;
  const verdicts=[];

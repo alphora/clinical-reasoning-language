@@ -6,7 +6,13 @@ Select a row in **Case Reviewer** to follow its path in the tree, see the cited 
 
 The numbers beside **Open**, **Reviewed** and **All** count cases for the chosen result. Use **All** in the review status group to include cases with a Pass or Fail verdict.
 
-When you switch cases, **Changed** marks a different saved answer. Hover over the marker or tab to it to read the previous answer. **New** marks a question that was absent from the previous form. The comparison stays in this panel and skips repeated or ambiguous questions. Editing the form clears the markers.
+When you switch cases, **Changed** marks a different saved answer. Hover over the marker or tab to it to read the previous answer. **New** marks a question that was absent from the previous form. Comparisons stay in this panel and skip repeated or ambiguous questions.
+
+Editing an answer, starting a manual assessment or submitting an incomplete example puts the questionnaire in **Ad hoc** mode. The heading and selected case row turn gold. The form stays in Ad hoc mode until you reset it, load **More → Default**, or select another case.
+
+In Ad hoc mode, compare your answers with the selected case. Hover over **Case Answer** or tab to it to see the saved answer when a field is blank. A different answer shows **Ad hoc · Case Answer**. Matching answers have no marker. **Not in case** means the new question was absent from the saved example. If you answer a question without a saved answer, it shows **Ad hoc**.
+
+**Continue** glows gold when the form is ready to submit. At a final Ad hoc result, **Reset** glows instead. Use **Reset** to clear your answers or **More → Default** to return to the selected case with its saved answers.
 
 For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. **Continue** turns gray at a terminal result. Changing an answer clears the determination and lets you continue. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
 
