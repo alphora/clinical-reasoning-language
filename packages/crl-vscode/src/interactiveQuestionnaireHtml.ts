@@ -14,6 +14,22 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let defaultReason='Select a covered Decision Table row to use Default.', defaultLabel='', defaultBusy=false;
   let stale=false;
   const reset = doc.getElementById("reset"), cancel = doc.getElementById("cancel"), status = doc.getElementById("status");
+  const feedback = doc.getElementById("feedback");
+  const more = doc.getElementById("more");
+  // Keep the jumps local to this webview and move the keyboard starting point too.
+  for (const position of ["top", "bottom"]) {
+    doc.getElementById("jump-" + position).addEventListener("click", (event: Event) => {
+      event.preventDefault();
+      doc.getElementById(position === "top" ? "jump-bottom" : "jump-top").focus({preventScroll:true});
+      w.scrollTo(0, position === "top" ? 0 : doc.documentElement.scrollHeight);
+    });
+  }
+  let initiator: any;
+  const feedbackFor = (button: any) => {
+    initiator = button;
+    const area = doc.getElementById(button === next || button === start ? "form-feedback" : "setup-feedback");
+    if (feedback.parentElement !== area) area.append(feedback);
+  };
   const mount = doc.getElementById("form"), outcomes = doc.getElementById("outcomes");
   const assessment=doc.getElementById('assessment');
   const showAssessment=(label?:string)=>{assessment.textContent=label??'';assessment.hidden=!label;};
@@ -40,6 +56,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     start.disabled = busy || !select.value || hasResult; next.disabled = busy || !ready || !q || blocked || editError;
     select.disabled = transitioning;
     defaults.disabled=busy||stale||!!defaultReason;defaults.title=defaultReason||`Load selected row: ${defaultLabel}`;
+    cancel.hidden=stale || !busy || transitioning;
     if(stale){start.disabled=true;next.disabled=true;reset.disabled=true;select.disabled=true;cancel.disabled=true;return;}
     reset.disabled = !select.value || transitioning; cancel.disabled = !busy || transitioning;
     mount.inert = busy || !ready;
@@ -127,12 +144,15 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       const current = exported();
       // Keep the current pruned tree, including explicit clears omitted by LForms.
       response = { ...response, ...current, item: response?.item ?? current.item };
-      outcomeValid=false;busy = true; status.textContent = "Evaluating…"; controls(); send("continue", { questionnaire: q, response });
+      feedbackFor(next);
+      outcomeValid=false;busy = true; status.textContent = "Evaluating… Cancel keeps your answers."; controls();
+      feedback.scrollIntoView({block:"nearest"});
+      send("continue", { questionnaire: q, response });
     } catch (e) { editError = true; error(e); controls(); }
   });
-  start.addEventListener("click", () => { if (busy || hasResult) return; busy = true; status.textContent = "Evaluating…"; controls(); send("start"); });
-  defaults.addEventListener('click',()=>{if(defaults.disabled)return;observe();defaultBusy=true;busy=true;status.textContent=`Loading ${defaultLabel || 'selected row'}…`;controls();send('default');});
-  const clear = () => { ++render;showAssessment();reviewDispose?.();reviewDispose=undefined;outcomeValid=false;evaluationId='';review=undefined;activityLabels=[]; ready = false; blocked = false; editError = false; hasResult = false; q = response = snapshot = undefined; mount.replaceChildren(); outcomes.replaceChildren(); results.hidden = true; evaluationWarnings = []; showWarnings(); controls(); };
+  start.addEventListener("click", () => { if (busy || hasResult) return; feedbackFor(start); busy = true; status.textContent = "Evaluating…"; controls(); send("start"); });
+  defaults.addEventListener('click',()=>{if(defaults.disabled)return;observe();feedbackFor(defaults);defaultBusy=true;busy=true;status.textContent=`Loading ${defaultLabel || 'selected row'}… Cancel keeps your answers.`;controls();feedback.scrollIntoView({block:"nearest"});send('default');});
+  const clear = () => { ++render;feedbackFor(undefined);showAssessment();reviewDispose?.();reviewDispose=undefined;outcomeValid=false;evaluationId='';review=undefined;activityLabels=[]; ready = false; blocked = false; editError = false; hasResult = false; q = response = snapshot = undefined; mount.replaceChildren(); outcomes.replaceChildren(); results.hidden = true; evaluationWarnings = []; showWarnings(); controls(); };
   const showOutcomes=(activities:string[])=>{
     activityLabels=activities;
     outcomes.replaceChildren();
@@ -153,6 +173,8 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   w.addEventListener("message", (event: any) => {
     const m = event.data;
     if(m.type==='defaults'&&m.token===token){defaultReason=m.reason??'';defaultLabel=m.label??'';controls();return;}
+    // Reset, select and cancel acknowledge with a new token. Ignore the outgoing request until then.
+    if(transitioning && m.token===token && (m.type==="result" || m.type==="error"))return;
     if(m.type === "definitionStale"){if(typeof m.token!=="number" || m.token<=token)return;token=m.token;stale=true;busy=false;transitioning=false;mount.inert=true;restart.hidden=false;status.textContent=m.message;controls();return;}
     if(m.type === "restartError"){if(m.token!==token)return;status.textContent=m.message;return;}
     if (m.type === "initial") {
@@ -166,15 +188,19 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       select.hidden = m.states.length < 2;
       doc.getElementById("codeset-label").hidden = m.states.length < 2;
       subject = m.subject;
-      status.textContent = m.error || (m.initialStateError ? `Initial requests could not be loaded: ${m.initialStateError} Select Default to load the selected row.` : m.states.length ? "Select Start, or Default to load the selected row." : "Select Default to load the selected row, or add an initial request to start an empty assessment.");
+      status.textContent = m.error || (m.initialStateError ? `Initial requests could not be loaded: ${m.initialStateError} Open More and select Default to load the selected row.` : m.states.length ? "Select Start, or open More and select Default to load the selected row." : "Open More and select Default to load the selected row, or add an initial request to start an empty assessment.");
       controls();
     } else if (m.type === "cancelled") {
       token = m.token;if(!defaultBusy)outcomeValid=false;defaultBusy=false; busy = false; transitioning = false; if (m.id) select.value = m.id; status.textContent = m.message; controls();
+      if(doc.activeElement===cancel || doc.activeElement===doc.body) {
+        (initiator === defaults && !more.open ? more.querySelector('summary') : initiator)?.focus({preventScroll:true});
+      }
     } else if (m.type === "reset") {
       token = m.token;defaultBusy=false; busy = false; transitioning = false; subject = m.subject; clear();
       if (m.id) select.value = m.id;
       showAssessment(m.label ? (m.emptyAssessment ? m.label : 'Initial state: '+m.label) : undefined);
-      status.textContent = m.emptyAssessment ? "Ready for an empty assessment. Select Start, or Default to load the selected row." : "Select Start to begin."; controls();
+      status.textContent = m.emptyAssessment ? "Ready for an empty assessment. Select Start, or open More and select Default to load the selected row." : "Select Start to begin."; controls();
+      if(doc.activeElement===reset || doc.activeElement===doc.body)start.focus({preventScroll:true});
     } else if(m.token===token && m.type==='reviewError'){status.textContent=m.message;
     } else if(m.token===token && m.type==='review' && m.evaluationId===evaluationId){
       review=m.review;
@@ -210,10 +236,45 @@ export function interactiveQuestionnaireHtml(nonce: string, cspSource: string, a
 body{padding:16px;color:var(--vscode-editor-foreground,#222);background:var(--vscode-editor-background,#fff);font:14px var(--vscode-font-family,Arial)}
 nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{padding:6px 10px;font:inherit}button{cursor:pointer}button:disabled{cursor:default}#status{line-height:1.5}#form[aria-busy=true]{opacity:.6}h1{font-size:18px}#results{margin-top:20px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}#results h2{font-size:16px;margin:0 0 8px}#outcomes p{margin:6px 0;overflow-wrap:anywhere}#warnings{margin:12px 0}#warnings summary{cursor:pointer;color:var(--vscode-editorWarning-foreground,#c79420)}#warning-list{line-height:1.5;overflow-wrap:anywhere}
 ${LFORMS_REVIEW_STYLE}
-</style></head><body><h1>FHIR Questionnaire</h1><nav>
+.questionnaire-actions,#feedback{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.questionnaire-actions[hidden],.questionnaire-actions [hidden],#feedback [hidden]{display:none!important}
+.questionnaire-actions{font:12px var(--vscode-editor-font-family,monospace)}
+.questionnaire-actions button,#feedback button,.interactive-outcome button{font:12px var(--vscode-editor-font-family,monospace);cursor:pointer;padding:1px 8px;min-height:24px;border-radius:0;border:1px solid var(--vscode-contrastBorder,var(--vscode-panel-border,#454545));background:var(--vscode-editorWidget-background,#252526);color:var(--vscode-foreground,#eee)}
+.questionnaire-actions select{max-width:100%;min-width:0;padding:2px 4px;min-height:24px;background:var(--vscode-dropdown-background,#333);color:var(--vscode-dropdown-foreground,#eee);border:1px solid var(--vscode-dropdown-border,#555)}
+:is(.questionnaire-actions,#feedback,.interactive-outcome) button:enabled:hover{background:var(--vscode-toolbar-hoverBackground,#454545)}
+:is(.questionnaire-actions,#feedback,.interactive-outcome) button:disabled{opacity:.5;cursor:default}
+:is(.questionnaire-actions,#feedback,.interactive-outcome) button:focus-visible{outline:1px solid var(--vscode-focusBorder,#007fd4);outline-offset:2px}
+#continue{background:var(--vscode-button-background,#0e639c);color:var(--vscode-button-foreground,#fff);border-color:var(--vscode-contrastActiveBorder,var(--vscode-button-background,#0e639c))}
+#continue:enabled:hover{background:var(--vscode-button-hoverBackground,#1177bb)}
+#form-actions{margin-top:12px}.assessment-actions{display:flex;gap:6px;margin-inline-start:auto;flex-wrap:wrap}#status{flex:1 1 11em;overflow-wrap:anywhere;margin:8px 0}
+#assessment,#codeset-label{overflow-wrap:anywhere}
+.jump{display:block;margin-inline-start:auto;width:max-content;font-size:12px;line-height:24px;color:var(--vscode-textLink-foreground,#356090);text-decoration:none}
+.jump:hover,.jump:focus-visible{text-decoration:underline}
+#jump-top{margin-top:8px}header{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+header h1{margin:0 0 8px}
+#more:not([open])>.questionnaire-actions{display:none}
+#more{min-width:0;max-width:100%}#more summary{cursor:pointer;padding:4px 0}
+#more[open] summary{margin-bottom:4px}
+</style></head><body>
+<header><h1>FHIR Questionnaire</h1><a class="jump" id="jump-bottom" href="#jump-top">↓ Bottom</a></header>
+<div id="setup" class="questionnaire-actions">
+<details id="more"><summary>More</summary><div class="questionnaire-actions">
 <label id="codeset-label" for="codeset">Initial state</label><select id="codeset"></select>
-<button id="restart" hidden>Restart with current definitions</button><button id="default" disabled>Default</button><button id="start">Start</button><button id="continue" disabled>Continue / Re-evaluate</button><button id="reset">Reset</button><button id="cancel" disabled>Cancel</button>
-</nav><p id="assessment" hidden></p><p id="status" role="status">Loading initial states…</p><details id="warnings" hidden><summary id="warning-summary">Warnings</summary><ul id="warning-list"></ul></details><div id="form"></div><section id="results" aria-labelledby="result-heading" aria-live="polite" hidden><h2 id="result-heading">Result</h2><div id="outcomes"></div></section>
+<button id="default" disabled>Default</button></div></details>
+</div>
+<div id="setup-feedback" aria-live="polite">
+<div id="feedback"><p id="status">Loading initial states…</p><button id="cancel" aria-describedby="status" hidden disabled>Cancel</button>
+<button id="restart" hidden>Restart with current definitions</button></div>
+</div>
+<p id="assessment" hidden></p><details id="warnings" hidden><summary id="warning-summary">Warnings</summary><ul id="warning-list"></ul></details>
+<div id="form"></div>
+<div id="form-actions" class="questionnaire-actions" role="group" aria-label="Questionnaire actions">
+<button id="continue" disabled>Continue</button>
+<span class="assessment-actions"><button id="reset" title="Clear the current form and return to the starting state">Reset</button><button id="start">Start</button></span>
+</div>
+<div id="form-feedback" aria-live="polite"></div>
+<section id="results" aria-labelledby="result-heading" aria-live="polite" hidden><h2 id="result-heading">Result</h2><div id="outcomes"></div></section>
+<a class="jump" id="jump-top" href="#jump-bottom">↑ Top</a>
 <script nonce="${nonce}" src="${asset("zone.min.js")}"></script><script nonce="${nonce}" src="${asset("lhc-forms.js")}"></script><script nonce="${nonce}" src="${asset("lformsFHIR.min.js")}"></script>
 <script nonce="${nonce}">(${installInteractiveQuestionnaire.toString()})(${pruneInteractiveResponse.toString()},${questionnaireWithoutDefaults.toString()},${retainInteractiveQuestionnaire.toString()},${inspect.toString()},${installBooleanAnswerClearControls.toString()},${installPresentationChoiceGroups.toString()},${installLformsReviewControls.toString()});</script></body></html>`;
 }
