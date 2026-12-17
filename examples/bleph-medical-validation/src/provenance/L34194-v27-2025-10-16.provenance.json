@@ -276,28 +276,28 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-complaint-unmet",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-necessity-unmet",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-complaint-unmet",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-necessity-unmet",
           "relation": "tests-branch",
@@ -349,14 +349,14 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-cosmetic-unmet",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-cosmetic-unmet",
           "relation": "tests-branch",
@@ -443,14 +443,14 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-mrd-unmet",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-photos-unmet",
           "relation": "tests-branch",
@@ -530,21 +530,21 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-driving-met",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-mrd-met",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "ptosis-other-activity-met",
           "relation": "tests-branch",
@@ -565,7 +565,7 @@
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "demo-ptosis-unguarded-met",
           "relation": "tests-branch",
@@ -630,14 +630,14 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-photos-unmet",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-skin-unmet",
           "relation": "tests-branch",
@@ -730,21 +730,21 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-other-activity-met",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-pseudo-mrd-met",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-side-gaze-met",
           "relation": "tests-branch",
@@ -1087,7 +1087,7 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "demo-upper-uncertainty-unmet",
           "relation": "tests-branch",
@@ -1122,21 +1122,21 @@
       ],
       "cel": [
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-other-activity-met",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-pseudo-mrd-met",
           "relation": "tests-branch",
           "status": "linked"
         },
         {
-          "file": "src/cel/mv/medical-validation.cel",
+          "file": "src/cel/regression/mv/medical-validation.cel",
           "kind": "case",
           "caseId": "upper-side-gaze-met",
           "relation": "tests-branch",

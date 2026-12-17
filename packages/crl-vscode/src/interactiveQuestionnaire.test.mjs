@@ -22,7 +22,7 @@ it('Default prepares definitions with missing or malformed standalone initial st
 it('interactive Restart prepares definitions with the same explicit MV date despite inherited environment',()=>{
  vi.stubEnv('SOURCE_DATE_EPOCH','946684800');
  try{
-  const prepared=prepareInteractivePolicy(resolve(import.meta.dirname,'../../../examples/bleph-medical-validation/src/cel/mv/medical-validation.cel'),{date:'2026-10-08',capability:'publishable'});
+  const prepared=prepareInteractivePolicy(resolve(import.meta.dirname,'testdata/interactive-questionnaire/src/cel/mv/cases.cel'),{date:'2026-10-08',capability:'publishable'});
   const dated=prepared.definitions.entry.map(e=>e.resource).filter(r=>r.date);
   expect(dated.length).toBeGreaterThan(0);expect(dated.every(r=>String(r.date).startsWith('2026-10-08'))).toBe(true);
   expect(process.env.SOURCE_DATE_EPOCH).toBe('946684800');

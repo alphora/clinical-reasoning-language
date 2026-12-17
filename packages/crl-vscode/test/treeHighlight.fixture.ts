@@ -1,7 +1,7 @@
 import { criterionReviewMembership, projectCriterionReview } from '../src/criterionReviewProjection';
 import { criterionGateIdentities } from '@smile-digital-health/crl/provenance';
 // Production model and renderer; browser bridge uses their paint without an extension host.
-import { resolveCelSuite, buildSuiteExecutionModel, nodeKey, conceptDeclRef, caseViewKey } from '@smile-digital-health/crl';
+import { projectCaseList, resolveCelSuite, buildSuiteExecutionModel, nodeKey, conceptDeclRef, caseViewKey } from '@smile-digital-health/crl';
 import { renderFlowPane, toggleCriterionExpansion, expandTraversalCriteria, expandQuestionInputs, FLOW_STYLE } from '../src/flowPaneHtml';
 import { executionRoutes, buildRouteQuestionnaire } from '../src/executionRoutes';
 import { buildRouteCards, definitionValueInputs } from '../src/routeCards';
@@ -13,9 +13,9 @@ import { buildRuntimeRefIndex } from '../src/failedCriterionPeek';
 import { resolveThisNode } from '../src/thisNodeMarker';
 
 export function fixture(cel: string) {
-  const suite = resolveCelSuite(cel);
+  const suite = resolveCelSuite(cel, 'regression');
   if (!suite.ok) throw Error(JSON.stringify(suite.diagnostics));
-  const model = buildSuiteExecutionModel(suite.suite)!;
+  const model = buildSuiteExecutionModel(projectCaseList(suite.suite, 'default'))!;
   const opts = {
     concepts: model.conceptLayer, guardOutlines: model.guardOutlines,
     traversalNavigation: true, defExpr: (lib: string, name: string) => model.defExpr.get(nodeKey(conceptDeclRef(lib, name))),

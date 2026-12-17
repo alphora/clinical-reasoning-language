@@ -80,13 +80,22 @@ test('parallel sibling activities count separately; unsupported nested actions a
 });
 
 test('real Bleph has seven covered underlying paths and six compact rows, with exact deeper counts',()=>{
- const file=fileURLToPath(new URL('../../../examples/bleph-medical-validation/src/cel/mv/medical-validation.cel',import.meta.url));
+ const file=fileURLToPath(new URL('../../../examples/bleph-medical-validation/src/cel/regression/mv/medical-validation.cel',import.meta.url));
  const cm=buildExecutionModel(resolveCelImports(file));assert.equal(cm.scenarios.scenarios.length,18);
  const entries=cm.scenarios.scenarios.flatMap(s=>executionRoutes(s,cm.crlStructure).map(route=>({caseId:s.case.name,route})));
  const root=cm.crlStructure.find(d=>d.decision.includes('Blepharoplasty And'))??cm.crlStructure[0];
  const before=JSON.stringify(cm.crlStructure),model=buildDecisionTable(cm.crlStructure,entries,{nodeKey:root.nodeKey});
  assert.equal(model.error,undefined);assert.equal(model.underlyingRows,7n);assert.equal(model.totalRows,6n);assert.equal(model.uncoveredRows,0n);assert.equal(model.rows().length,6);
- const counts=new Map();const walk=n=>{counts.set(n.label,buildDecisionTable(cm.crlStructure,entries,{nodeKey:n.nodeKey}).totalRows);n.children.forEach(walk);};root.children.forEach(walk);
+ const counts=new Map(),expanded=new Set();
+ const walk=n=>{
+  if(n.uncertaintyGuard)expanded.add(n.nodeKey);
+  counts.set(n.label,buildDecisionTable(cm.crlStructure,entries,{nodeKey:n.nodeKey}).totalRows);
+  n.children.forEach(walk);
+ };
+ root.children.forEach(walk);
+ const cosmetic=root.children.find(n=>n.label==='when Cosmetic Surgical Purpose');
+ assert.equal(expanded.size,1);
+ assert.equal(buildDecisionTable(cm.crlStructure,entries,{nodeKey:cosmetic.nodeKey},{expanded}).rows().length,7);
  assert.equal(counts.get('when Cosmetic Surgical Purpose'),6n);assert.equal(counts.get('when Upper Blepharoplasty Under Review'),4n);
  assert.equal(counts.get('when Functional Necessity Documented'),5n);assert.equal(counts.get('when Upper Blepharoplasty Evidence'),2n);
  assert.equal(JSON.stringify(cm.crlStructure),before);

@@ -1,0 +1,16 @@
+{
+  "resourceType": "QuestionnaireResponse",
+  "id": "l34194-bleph-example-blepharoplasty-and-blepharopto-7fb760d6a2d5",
+  "questionnaire": "http://example.org/crl/Questionnaire/l34194-bleph-example-blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8",
+  "status": "in-progress",
+  "subject": {
+    "reference": "Patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8"
+  },
+  "item": [
+    {
+      "linkId": "1",
+      "definition": "http://example.org/crl/StructureDefinition/l34194-bleph-example-cosmetic-surgical-purpose#Observation.value[x]",
+      "text": "Is this procedure solely cosmetic, with no functional benefit?"
+    }
+  ]
+}

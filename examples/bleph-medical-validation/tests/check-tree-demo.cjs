@@ -1,14 +1,15 @@
 // Maintained teaching-fixture check; it does not substitute for native or UI qualification.
 const assert = require('node:assert/strict');
 const { join } = require('node:path');
-const { runRegression, resolveCelSuite, buildSuiteExecutionModel } = require('@smile-digital-health/crl');
+const { runRegression, resolveCelSuite, projectCaseList, buildSuiteExecutionModel } = require('@smile-digital-health/crl');
 const project = join(__dirname, '..');
 const result = runRegression(project);
 assert.equal(result.success, true, JSON.stringify(result));
 assert.equal(result.caseCount, 52);
-const selected = resolveCelSuite(project);
+const selected = resolveCelSuite(project, 'regression');
 assert.equal(selected.ok, true, JSON.stringify(selected.diagnostics));
-const model = buildSuiteExecutionModel(selected.suite);
+// Exercise the 18 teaching cases even after a reviewer customizes selected.json.
+const model = buildSuiteExecutionModel(projectCaseList(selected.suite, 'default'));
 assert.equal(model.scenarios.scenarios.length, 18);
 assert(model.scenarios.scenarios.every(s => s.status === 'pass'));
 

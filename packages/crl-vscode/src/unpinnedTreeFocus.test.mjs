@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { treeTraversal, treeTraversalSignature, terminalTraversals, treeFocusPaint } from './unpinnedTreeFocus.ts';
 import { traversalRouteNeighbors } from './branchNavigation.ts';
 import { renderFlowPane, toggleCriterionExpansion } from './flowPaneHtml.ts';
-import { resolveCelSuite, buildSuiteExecutionModel, caseViewKey } from '@smile-digital-health/crl';
+import { projectCaseList, resolveCelSuite, buildSuiteExecutionModel, caseViewKey } from '@smile-digital-health/crl';
 import { executionRoutes } from './executionRoutes.ts';
 import { buildRuntimeRefIndex } from './failedCriterionPeek.ts';
 import { resolveThisNode } from './thisNodeMarker.ts';
@@ -263,8 +263,8 @@ test('a direct question includes only its owned input outlines, never downstream
 });
 
 test('real Bleph terminals and nonterminal prefixes exclude every off-route structural node',()=>{
-  const selected=resolveCelSuite(fileURLToPath(new URL('../../../examples/bleph-medical-validation/src/cel/mv/medical-validation.cel',import.meta.url)));
-  assert.equal(selected.ok,true);const cm=buildSuiteExecutionModel(selected.suite);assert.ok(cm);
+  const selected=resolveCelSuite(fileURLToPath(new URL('../../../examples/bleph-medical-validation/',import.meta.url)),'regression');
+  assert.equal(selected.ok,true);const cm=buildSuiteExecutionModel(projectCaseList(selected.suite,'default'));assert.ok(cm);
   const rendered=renderFlowPane(cm.crlStructure,{concepts:cm.conceptLayer,guardOutlines:cm.guardOutlines});
   const index=buildRuntimeRefIndex(cm.crlStructure);
   const entries=cm.scenarios.scenarios.flatMap(sv=>executionRoutes(sv,cm.crlStructure).map(route=>treeTraversal(cm.caseIdByName[caseViewKey(sv.case)],sv,route,

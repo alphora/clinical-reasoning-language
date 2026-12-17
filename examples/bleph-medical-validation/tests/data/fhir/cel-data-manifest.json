@@ -2,8 +2,1624 @@
   "schemaVersion": 1,
   "cases": [
     {
+      "caseName": "upper — missing procedure",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-missing-procedure",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d/patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d.json",
+          "sha256": "8e02e32739ee259a39a3f6faa101ec809dc916f718d0d797c9bf1e40e9e16f80"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-1840a82f06aa",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d/observation/blepharoplasty-and-blepharoptosis-repair-re-1840a82f06aa.json",
+          "sha256": "44173d2c97c2ba97a9c80a20487abb9c33f347cf8d5771a3f13ecb995b6f13e5"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-054d96a844e1",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d/observation/blepharoplasty-and-blepharoptosis-repair-re-054d96a844e1.json",
+          "sha256": "1ad7e43ce78dc23c988d7d7fa3d5e091005d3432c7002a0c306b95f2b5470dae"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-138ceef4b186",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d/observation/blepharoplasty-and-blepharoptosis-repair-re-138ceef4b186.json",
+          "sha256": "9b3f471b657fbf4c0a9d9a3a65ae87a4c5f963ef19220f7855e17d54c8629e95"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4acce3830193",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d/observation/blepharoplasty-and-blepharoptosis-repair-re-4acce3830193.json",
+          "sha256": "0972cda7242c878ea3ec8b14b34fbdda857b6a48c56beef0e607f8bf6095e964"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-547746d2b6ef",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-c6648199f36d/observation/blepharoplasty-and-blepharoptosis-repair-re-547746d2b6ef.json",
+          "sha256": "da5efb9a0fee7e013d74c238f1f6b856f26032b28e5fd52885875f77581d3abc"
+        }
+      ]
+    },
+    {
+      "caseName": "upper — missing cosmetic",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-missing-cosmetic",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1/patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1.json",
+          "sha256": "3126a8d3400e8e68dc4650504e524d87e391bd885dfe7bc9be5e001a648db560"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-3760d81b86df",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1/observation/blepharoplasty-and-blepharoptosis-repair-re-3760d81b86df.json",
+          "sha256": "e0b0de8d04d5d04fe41fcfedfc1e3001b08bcc505eee42b98009f29fa42c415f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-9a8db0dddaeb",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1/observation/blepharoplasty-and-blepharoptosis-repair-re-9a8db0dddaeb.json",
+          "sha256": "5f4157af194bd7fb74be69412a7b6ef115eda52037602c785fd5b332599ba242"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-7d462ea6d256",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1/observation/blepharoplasty-and-blepharoptosis-repair-re-7d462ea6d256.json",
+          "sha256": "15839f42670c559eecddc49d2831c9a2c0f159ec54e745560344f90dfdcf6dfa"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4890d6c38e22",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1/observation/blepharoplasty-and-blepharoptosis-repair-re-4890d6c38e22.json",
+          "sha256": "094cede8af204c486777fa329030cbe5dd66aa37c9141f566bf50d95b47683ec"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-073b390900a8",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-28bbf907f3b1/observation/blepharoplasty-and-blepharoptosis-repair-re-073b390900a8.json",
+          "sha256": "0320fd7cb02bfc050e6ef5bc8fb9c0356ebf681a5c7ef06f6b262d04f3f08aaf"
+        }
+      ]
+    },
+    {
+      "caseName": "upper — missing complaint",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-missing-complaint",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c/patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c.json",
+          "sha256": "95be8dafda3de78318535964440d9ff0dfa21de8c0c6cffa641276b602f70664"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-caa61142fb9a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c/observation/blepharoplasty-and-blepharoptosis-repair-re-caa61142fb9a.json",
+          "sha256": "1a29cffea7ea67122ad11366359acf927de3cbeb5e7dbabb2283c164ba3d057e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-8d794204da57",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c/observation/blepharoplasty-and-blepharoptosis-repair-re-8d794204da57.json",
+          "sha256": "e9f5cc5d6be9913e468e1fcf7bb3987ea4b96bb9b8c6fdcea1fb4753399b1b00"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-50242dc04b87",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c/observation/blepharoplasty-and-blepharoptosis-repair-re-50242dc04b87.json",
+          "sha256": "38a03fce034c2d8943c4f0532652de1ab43861f7c7d5a017afb57b22fd265f14"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-8357b580ff9f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c/observation/blepharoplasty-and-blepharoptosis-repair-re-8357b580ff9f.json",
+          "sha256": "b803c9cd0e0a577b3123c28400dbaeacf11f337bd4c0d041da0804d30e66ab18"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-8360a17a7c6d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6390f9502c4c/observation/blepharoplasty-and-blepharoptosis-repair-re-8360a17a7c6d.json",
+          "sha256": "d4842083ffcf51e9befb903d8105ae2392c9235c905eaafcd26f60f3703cce5d"
+        }
+      ]
+    },
+    {
+      "caseName": "upper — missing necessity",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-missing-necessity",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d/patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d.json",
+          "sha256": "0e9a1f69fdd0231eb84589725eeb3cca38ef2e916b2d35030a83fd107f5ea6bf"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-2c5c0b61bcdc",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d/observation/blepharoplasty-and-blepharoptosis-repair-re-2c5c0b61bcdc.json",
+          "sha256": "29c8a61e8ebb9484ef062533ede29b57d071f4e0a08aec60eb97b78db2a0f7f1"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-306e77b34734",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d/observation/blepharoplasty-and-blepharoptosis-repair-re-306e77b34734.json",
+          "sha256": "f4659d05fe7011fa675e34f67cc1580601a32736b8ca32a7c6bbc644808ae141"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5e1dfd0d0c2c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d/observation/blepharoplasty-and-blepharoptosis-repair-re-5e1dfd0d0c2c.json",
+          "sha256": "81377737e80641aac91790af97cdf7e6bf4ad19dd1c0b0d4f711fca1f340a407"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-98988b00a913",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d/observation/blepharoplasty-and-blepharoptosis-repair-re-98988b00a913.json",
+          "sha256": "152ddb309df87dea6c85be222f9ae54197d81e44cdf425f0697e2e247a301220"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bfcdf1b1de5e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-82b1509f575d/observation/blepharoplasty-and-blepharoptosis-repair-re-bfcdf1b1de5e.json",
+          "sha256": "e93a9502dcc8bbb59da00d563160597c43dc880ebf4ea105c81c0c838aad4451"
+        }
+      ]
+    },
+    {
+      "caseName": "upper — missing skin",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-missing-skin",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582/patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582.json",
+          "sha256": "a730c1c0c327ae0d89664e06efc873c78dd2bdd869454b90060d7f3d741cd4dc"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-86fe10ebf1f4",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582/observation/blepharoplasty-and-blepharoptosis-repair-re-86fe10ebf1f4.json",
+          "sha256": "52c154bf0757e83944f995d097ea0f15030ed4907e40e56ad1627e5ce7fff0e4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-33c39365f7b1",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582/observation/blepharoplasty-and-blepharoptosis-repair-re-33c39365f7b1.json",
+          "sha256": "f3012a5a12d55d63eb281fd7ddbc9d8b6ac5412850b2936f49be55266bcd7cc1"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d70bdd7945b5",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582/observation/blepharoplasty-and-blepharoptosis-repair-re-d70bdd7945b5.json",
+          "sha256": "775008813e5d87f1c792458d6c44ad59be9b9b023d0de1a042bec57c15ee3d67"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-471f8153b72e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582/observation/blepharoplasty-and-blepharoptosis-repair-re-471f8153b72e.json",
+          "sha256": "d66b24567615964e0fea8669ee3b9f8e13f006750ad7f651209892ac4fd613fe"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-098f6e6e0658",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a100bfe49582/observation/blepharoplasty-and-blepharoptosis-repair-re-098f6e6e0658.json",
+          "sha256": "dc8d9a43cc3e70bcd68f815a2923667a374788ef6e350da737d367bebdb20209"
+        }
+      ]
+    },
+    {
+      "caseName": "upper — missing upperPhotos",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-missing-upperPhotos",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1/patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1.json",
+          "sha256": "853e0fe917c97f3943b5db33a75d5c6050c1e365b172f176799264e4adae29d4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-74cc572d9faa",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1/observation/blepharoplasty-and-blepharoptosis-repair-re-74cc572d9faa.json",
+          "sha256": "e5900de58d56cb00afa20ab5ccc5461162f233b609cd57aa9d67a56b5c232661"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-481538ad0c1a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1/observation/blepharoplasty-and-blepharoptosis-repair-re-481538ad0c1a.json",
+          "sha256": "9d0fc1435a253f1a6b5afbcebe57996d6d3de639bdecf758dcf1b33cdaba4f41"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-663ea837e11b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1/observation/blepharoplasty-and-blepharoptosis-repair-re-663ea837e11b.json",
+          "sha256": "37ef7506d7681d92834d886ba312ac8c33ff41d71469aa80b6c196a45110e498"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bcf4bc45bdd0",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1/observation/blepharoplasty-and-blepharoptosis-repair-re-bcf4bc45bdd0.json",
+          "sha256": "47febfad4416613920997313417993e465ed53b08eda1ebc19b0dd4bcd5bbfc3"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-206371d15a47",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-21431d798cd1/observation/blepharoplasty-and-blepharoptosis-repair-re-206371d15a47.json",
+          "sha256": "0854880e0aa7011acf6b319b64961993828171a024d584a20b23f6eff9f10f85"
+        }
+      ]
+    },
+    {
+      "caseName": "ptosis — missing procedure",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-missing-procedure",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46/patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46.json",
+          "sha256": "cf34cfda0890d731be0afc09bc065d51193303cce82defb1cdfa4861782e9d12"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-dded2f22992f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46/observation/blepharoplasty-and-blepharoptosis-repair-re-dded2f22992f.json",
+          "sha256": "39decef57eb3f4c8d45d571cf24db23c97b79fac0c1691b0ab655991a9bc7b2e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-1f93dc9b40a2",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46/observation/blepharoplasty-and-blepharoptosis-repair-re-1f93dc9b40a2.json",
+          "sha256": "085f3e1edd8a5ccb88e5ed00c84cab4b946af034cb0ce1edc7a07975aff4807b"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-fcf0fc246166",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46/observation/blepharoplasty-and-blepharoptosis-repair-re-fcf0fc246166.json",
+          "sha256": "08eb334fdcdf41b85601389695fd9418c3e94cf6023c5465a2a8d51a06f0f293"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-20877109a57e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46/observation/blepharoplasty-and-blepharoptosis-repair-re-20877109a57e.json",
+          "sha256": "12cbc5193ffa602818c9f0fb6b317b17761d5d8afeb03645d78d8b714c2dba58"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-efee643c6ef5",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-68a59f3beb46/observation/blepharoplasty-and-blepharoptosis-repair-re-efee643c6ef5.json",
+          "sha256": "7985f67519379e754bfb9fb6aecb702134e1b6d98b3af00b445b1d1f74ce2f0e"
+        }
+      ]
+    },
+    {
+      "caseName": "ptosis — missing cosmetic",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-missing-cosmetic",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760/patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760.json",
+          "sha256": "001248234034fd15174c8f61dce75c8c68a1b20d87b25320ff86f767f9cf4c57"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ec3e2f576e82",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760/observation/blepharoplasty-and-blepharoptosis-repair-re-ec3e2f576e82.json",
+          "sha256": "21e2c472b5e2d6201ee4a221211ce508c9dc9a5f0b6c08e815d59e0068e4f270"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-3e6bdf8d7605",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760/observation/blepharoplasty-and-blepharoptosis-repair-re-3e6bdf8d7605.json",
+          "sha256": "8d7a417a9426f53ac87093ff878661ee2e57bab82c45f94d9db965d503fa7471"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b031cc62475e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760/observation/blepharoplasty-and-blepharoptosis-repair-re-b031cc62475e.json",
+          "sha256": "6d5b543270988742039109d27a4cb55ea17fb8c2c2913cedf2bfbc7098e0a5ef"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-2bda8fb7d371",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760/observation/blepharoplasty-and-blepharoptosis-repair-re-2bda8fb7d371.json",
+          "sha256": "f09024dee5b15500d05447ddcfd39e781717c2b253fb521a29532c72e91500cc"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-cb4e3163df24",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4dc2da82a760/observation/blepharoplasty-and-blepharoptosis-repair-re-cb4e3163df24.json",
+          "sha256": "c5c5203a1cda32a9263c7436d4636a169dde93be6bd89f6cd88a2d92e741d418"
+        }
+      ]
+    },
+    {
+      "caseName": "ptosis — missing complaint",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-missing-complaint",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b/patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b.json",
+          "sha256": "72321d2896435e86343da039cfe2f4945fcf15f3e6cddc2e63ed0ebefa73690d"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-7c542e83ea6b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b/observation/blepharoplasty-and-blepharoptosis-repair-re-7c542e83ea6b.json",
+          "sha256": "dcd4e85172096aa524089b325adff9ccf73555f16ca906b1ebe0cd1748ce1d85"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-781c11a346c8",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b/observation/blepharoplasty-and-blepharoptosis-repair-re-781c11a346c8.json",
+          "sha256": "afab94ddb38f379cf1ba698b6623e5b2cfc725d51cd2da5061ee8be7e8ce7bb9"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-256b047636f1",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b/observation/blepharoplasty-and-blepharoptosis-repair-re-256b047636f1.json",
+          "sha256": "5d47cbff5ccdda2f56bf37cacab17bbf101ed6a8368cbac23591b341ad7be59b"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-79ee6db26173",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b/observation/blepharoplasty-and-blepharoptosis-repair-re-79ee6db26173.json",
+          "sha256": "f6b4d68921399caf4bf0b568678f054bc99c9360fe162eb36c67724bc8829ecb"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-37c64b4a9ef2",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-6a07cd89b72b/observation/blepharoplasty-and-blepharoptosis-repair-re-37c64b4a9ef2.json",
+          "sha256": "28e8194cd48b196ce5ca3ddc74bf11c74aa56621b6566418d1c5557bc48d3b21"
+        }
+      ]
+    },
+    {
+      "caseName": "ptosis — missing necessity",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-missing-necessity",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5/patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5.json",
+          "sha256": "5f19f13ed4f400fff662d5bab59fb589d51925dd701d451c438567317f857e10"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-71d9ac39e9c3",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5/observation/blepharoplasty-and-blepharoptosis-repair-re-71d9ac39e9c3.json",
+          "sha256": "123bf6a775a1fafe79ff5e947fbcdcbd8411b3602a036ba7189f42e754ff00c3"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-f3fb07a6c4c3",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5/observation/blepharoplasty-and-blepharoptosis-repair-re-f3fb07a6c4c3.json",
+          "sha256": "c76bda33585c2827c42fced4857ac365504a6bb9fe17125a816b15061cc33baf"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-20422b666b10",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5/observation/blepharoplasty-and-blepharoptosis-repair-re-20422b666b10.json",
+          "sha256": "1c6c4ce99de92ee9cf9f3272cdcbbed6c18fda52c31feb35fa591cac2961c0ae"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4b13de8c4657",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5/observation/blepharoplasty-and-blepharoptosis-repair-re-4b13de8c4657.json",
+          "sha256": "e1aeaa31fa2cca30b8ab77a5c40640822c8ef3db6395a3f93964f9badc67fde6"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4ea0834e2416",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ed7d5ad05ab5/observation/blepharoplasty-and-blepharoptosis-repair-re-4ea0834e2416.json",
+          "sha256": "084f174b5257a1644d5c52447b6dd458159c92e439eefe7bb695827802288da5"
+        }
+      ]
+    },
+    {
+      "caseName": "ptosis — missing mrd",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-missing-mrd",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920/patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920.json",
+          "sha256": "09ab99a6b998dad204af5ae6d3482e98d42b674cdf2b35e177dfc4b5e21e00bd"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a47a54522478",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920/observation/blepharoplasty-and-blepharoptosis-repair-re-a47a54522478.json",
+          "sha256": "34acf79c34abcc30e380da5878a77d783fafc708d11414272d93617c83050436"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5eea62516961",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920/observation/blepharoplasty-and-blepharoptosis-repair-re-5eea62516961.json",
+          "sha256": "e50993a0cf8b7959e03a82214e69cf1c678eaf4e18fac0aca24f8040af66dd60"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5aea1de9bf34",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920/observation/blepharoplasty-and-blepharoptosis-repair-re-5aea1de9bf34.json",
+          "sha256": "446c400a9d40060c0646d46ce6f6f3f4ab5e96ab3ab8ff856ecae2b01f91ad1e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4b62b7942f73",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920/observation/blepharoplasty-and-blepharoptosis-repair-re-4b62b7942f73.json",
+          "sha256": "3b80dfe2b99e3193ed903d6d8d1cc2af2a46a9f997fe18997395c946199fb220"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bc2c8c5ae71c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f0c8b3e50920/observation/blepharoplasty-and-blepharoptosis-repair-re-bc2c8c5ae71c.json",
+          "sha256": "f732f4f9144dd229d44e3ee8d63af18fb4f576528f454218372535c03f233747"
+        }
+      ]
+    },
+    {
+      "caseName": "ptosis — missing ptosisPhotos",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-missing-ptosisPhotos",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f/patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f.json",
+          "sha256": "5e4fd4f87247c44e90a42b821a8d411f57892c4b1842e8c8d5d7f4918ff23bbf"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-93c724c7fd0d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f/observation/blepharoplasty-and-blepharoptosis-repair-re-93c724c7fd0d.json",
+          "sha256": "7bb6d85b5a054d1b210198511b5e567c538bb1c06ae70aa789c141460c1e7a48"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-6effa33c4f5c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f/observation/blepharoplasty-and-blepharoptosis-repair-re-6effa33c4f5c.json",
+          "sha256": "b9387914066597343b6ef6200c37bea30c66bfb8ef7ba5d3ebdad3e516e1383f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-c04dfc4faa4d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f/observation/blepharoplasty-and-blepharoptosis-repair-re-c04dfc4faa4d.json",
+          "sha256": "163aa1c3ee51fec6996a28100f5d81abe6d70c9fe307e727c8cf03000cf61e23"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-7ec5f4eaf50f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f/observation/blepharoplasty-and-blepharoptosis-repair-re-7ec5f4eaf50f.json",
+          "sha256": "e22eea05ff4980e859d2b17e861d3ebc9554bc56058f599d79e11e7b672ed895"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4a7b8a1b626b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5e009ea5920f/observation/blepharoplasty-and-blepharoptosis-repair-re-4a7b8a1b626b.json",
+          "sha256": "5461f43f6e96ce4ce1b62f14c178cc59be01385c6117142fc81ca80789c0a345"
+        }
+      ]
+    },
+    {
+      "caseName": "Upper assessment ignores positive ptosis evidence",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-irrelevant-ptosis-positive",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef.json",
+          "sha256": "5dac81ae32a822d49eeca2a5e4f15244babd22b28e0c24eba0300d934cfc45c6"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-1a2eef6518df",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-1a2eef6518df.json",
+          "sha256": "976fb587855342e7104a7c83b5114864d5ef632733b67a93cf7b373c5cb6fe26"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-94ad3f06ec96",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-94ad3f06ec96.json",
+          "sha256": "43ba11f87b058b04525ea90db0f12902101c87c048e8716d20b93600842d0bb3"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-1935b69cfeeb",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-1935b69cfeeb.json",
+          "sha256": "48bd19405a420dfb3c9b2361858eaeb4be0d80e98041af57ed2b15e202d022a8"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-723a2cbeaebf",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-723a2cbeaebf.json",
+          "sha256": "f94dc03a2c81804286d558f93cc4554c5b96393e681cfdb40221d4bdea727fa3"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-95a7d15d3541",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-95a7d15d3541.json",
+          "sha256": "6d2b61a782b916d6308c7c4c09ecf8b557eeb9cd3df9e52ca7e7423961bb5f12"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-892b2d9af4ae",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-892b2d9af4ae.json",
+          "sha256": "ba2c738645e0ec5903bb37869641225b16366220098a2f1d146c0609d32a604e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-391077dc83ca",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-391077dc83ca.json",
+          "sha256": "937127f0b1cf119c03f4cc01dfa7737a82b723992ea5f675fb470aa6ceeb9965"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-f71e0c0f28bd",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-bd35edca4eef/observation/blepharoplasty-and-blepharoptosis-repair-re-f71e0c0f28bd.json",
+          "sha256": "25d20b7936102e367476f35a28b0b3b110fdd4f16d42d213470ba68283ce63ce"
+        }
+      ]
+    },
+    {
+      "caseName": "Upper assessment ignores negative ptosis evidence",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-irrelevant-ptosis-negative",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5540c1228add",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add.json",
+          "sha256": "7e38ed1532edd8d942e46a2789a3d7b482fcb5152263fdaa5efff4da75642430"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d01ba31b3bd1",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-d01ba31b3bd1.json",
+          "sha256": "75bc1ae1c08722aeca714e8616d1a63d1854e746435c8f5577e8863b8f060774"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a8aea8d4b54d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-a8aea8d4b54d.json",
+          "sha256": "7a3ef117809d723d99d9fb0510fd23c0b034935d300d7b4f6d91b3f4f4dec837"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-e50355d78fdd",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-e50355d78fdd.json",
+          "sha256": "e5a116001dd68b941e5170d824953262ac2d0c53f012dca6cb791eb6a84d1bd5"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-becc36a0b362",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-becc36a0b362.json",
+          "sha256": "39fbcf57a1ed1dc8de7a6c3577e5bc7e611b2c79803f595fee470151a456ea00"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-528bcd54c43f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-528bcd54c43f.json",
+          "sha256": "18a28b622b4070a07f3058a7ae83322cedead8f75013fbcb0c1ac3f50ba02fd4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-348dab1919e2",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-348dab1919e2.json",
+          "sha256": "5180c357a2adcf36790c4641547f0f31f8e0ebd6c584f5d6ffc863293a27920f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-dbdfc73cf4d7",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-dbdfc73cf4d7.json",
+          "sha256": "395a8acb3b8d38403d78912d10333b0a156c83f35fc709f8a183f699dd3129ab"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0f696aa4eda6",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5540c1228add/observation/blepharoplasty-and-blepharoptosis-repair-re-0f696aa4eda6.json",
+          "sha256": "523fbdad9d7b401ac3f8251f6112abaa27b9f991a99dbc1589852bf28c84ea01"
+        }
+      ]
+    },
+    {
+      "caseName": "Ptosis assessment ignores positive skin evidence",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-irrelevant-skin-positive",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744.json",
+          "sha256": "906795cabd61e00433a3d2b21df84db8a71e168c81ba8f1def33a102933df9e4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-56856bf39b70",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-56856bf39b70.json",
+          "sha256": "006c8e3f6890e805de44af6aa83e7078a23569063bdf02555a7c12914b2f3a5a"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0ad6603de74a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-0ad6603de74a.json",
+          "sha256": "ae28019b91f67d5d8cdcd2d37de685cbc2e8165f02d966249bfdf8276dd3a386"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ebba9884224d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-ebba9884224d.json",
+          "sha256": "b2d7aae08bb054663e68e98260b8f4c64c02ccab4f52fe2c2a6d7664baf26571"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-e738ddc2b407",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-e738ddc2b407.json",
+          "sha256": "74e8b9529a0729bcbeb88c1a6bb520e813d00964cd36e100b62cee9e75a3b23a"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-530fd39cc450",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-530fd39cc450.json",
+          "sha256": "da400fc53fdc4e4aa7aa4425b77b3238e8b7df177cfb2849de1b802973f4c522"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-8e72aa763e9b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-8e72aa763e9b.json",
+          "sha256": "5e5f849d763c07fa9afcc3b3ba737b25e1ba0954e8193ea2bf0af0211655cf98"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-698ebe56454e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-698ebe56454e.json",
+          "sha256": "11621f34af93f6648c06a06f1226221fc5ed577d78815c491926de3b684ddc3f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b7cd454cacb8",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59ad613a6744/observation/blepharoplasty-and-blepharoptosis-repair-re-b7cd454cacb8.json",
+          "sha256": "b519a83c6e61566298d5d8dd43798e083db48aafaf860acf5974aaca1c9794c2"
+        }
+      ]
+    },
+    {
+      "caseName": "Ptosis assessment ignores negative skin evidence",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-irrelevant-skin-negative",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4766369b2514",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514.json",
+          "sha256": "1a8eba004c6d997d879dcfa0a135f830868788bc6011a63823173695326cf809"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-f1a7587f03c6",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-f1a7587f03c6.json",
+          "sha256": "3886da881e4d961ca594536397f0cd4dd650819d0d0bb9708f9c3856565b5591"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b90944c9fe50",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-b90944c9fe50.json",
+          "sha256": "ee612b4dbc8cfd406a8540c589ff6b069cbddb044c451aefa890fd3add47daef"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-916667ed4b12",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-916667ed4b12.json",
+          "sha256": "a2c08398f46dac0a0cae2c8997860b4ec85b80b6d9ec109521e4e043d5590cab"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-4bc0f55b8bc8",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-4bc0f55b8bc8.json",
+          "sha256": "8327ad9da2575a1c739be75e4f155d7bdd74a3c91916510417be90e4109ca0e1"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-540c9f3c98b3",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-540c9f3c98b3.json",
+          "sha256": "a6a1380d47ab176d901dd6130e28cb8c94f6f4d813849ce04e9580952a5c7b53"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-73706da6d369",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-73706da6d369.json",
+          "sha256": "880c506a4dcd604c5b75c478fbab4164ac2e1194fb344b6de3a75c6dc0fe8ec6"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-10cb2de9cc26",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-10cb2de9cc26.json",
+          "sha256": "a77daaa92f64b11f9177c92a32f5dd8e0826204d4a1aa1b49a063d34eeabd7e2"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a091c65d0a28",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-4766369b2514/observation/blepharoplasty-and-blepharoptosis-repair-re-a091c65d0a28.json",
+          "sha256": "5259987055c961ce421fef0b4908fdefd1232be9a077620c51c50937d98df728"
+        }
+      ]
+    },
+    {
+      "caseName": "Ptosis findings do not replace upper skin findings",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-ptosis-evidence-no-substitute",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6.json",
+          "sha256": "678cc044e1886b7a9221931b98078366a5ceb082d19560f6b1fe649c64ae6c76"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d0cab61bce05",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-d0cab61bce05.json",
+          "sha256": "db5d76a2b0fb423c1a7f429f02ac629c526ac45b8c5348bb837992ca9ddd47ce"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-7fa41c59189f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-7fa41c59189f.json",
+          "sha256": "08a2f54b07da051552e6f34a1c7b1f257b750b41ee540c2a99909d613040449c"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-6dab2a9b29d1",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-6dab2a9b29d1.json",
+          "sha256": "e45ed1f7a736b4fc2530933bc3a1af4271b60286c48ccbb2018061c1c384795e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-9f4ac3782766",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-9f4ac3782766.json",
+          "sha256": "17dd1e7291f0ef5fe741abda03361d1b57451dc03995e62d3feef26ad7a48841"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-67a283fb0966",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-67a283fb0966.json",
+          "sha256": "30608b442fd8f7e87aa1446f2dd21318c8f0e21a219edee52410473be63f680e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a2e574abed27",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-a2e574abed27.json",
+          "sha256": "802a988c2c00cf478fe90ecb994863b70b1251f7a65ce3ab1aa961569e448909"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0305a186135c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-0305a186135c.json",
+          "sha256": "ac9c971d45dbf59d178d59e1424af4d3c931fb6dd9f094f53af428d6874102d6"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-778833499030",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-eceb8c7792d6/observation/blepharoplasty-and-blepharoptosis-repair-re-778833499030.json",
+          "sha256": "fc851383eb0c134868edad6e41be02ac5353111e71344632d20b3deb92f7ffde"
+        }
+      ]
+    },
+    {
+      "caseName": "Skin findings do not replace true-lid MRD",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-skin-evidence-no-substitute",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48.json",
+          "sha256": "f0236f6a7c2ea3d1803ffcda75949dbf1ff81a98e5e1aed6a7ae974d77245c6e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-92f819f5ca3d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-92f819f5ca3d.json",
+          "sha256": "91d3867943ba7b4d78e462e6ee7df09974695054e190524b037967e55217cc24"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b0b407c1d52e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-b0b407c1d52e.json",
+          "sha256": "b1ff942bdb68dd3e36ff71ad34b5e8591bfbd89e90e5cc7374afa0599cc8b52a"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-3f5ea604c57d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-3f5ea604c57d.json",
+          "sha256": "04d7870bef2a96056eae173c6c5ce38b8d733c539cd5b341e1b3055e27a5230e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-61b678c761f7",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-61b678c761f7.json",
+          "sha256": "fc3a50b50b0d6132cef997cfc9bb3a7ea075cf3f9ad213828c5fd8cf03527615"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0eacd4f3bb25",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-0eacd4f3bb25.json",
+          "sha256": "72538451ded37c6753207e5e4331bf960486c62a77ce65e8ff0554b53f156471"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-df8c4745d765",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-df8c4745d765.json",
+          "sha256": "90015f30dc165a42c90963491fea304deb1bb887fe55cc032f9b40ba322e942a"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-f6278f543be7",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-f6278f543be7.json",
+          "sha256": "7f03eed69a2921b2abe67bbbe62f1c495686bd25df61756de07979b80f3069bf"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0fa309898af8",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8869f98caa48/observation/blepharoplasty-and-blepharoptosis-repair-re-0fa309898af8.json",
+          "sha256": "800ddf2e1e1fdf499d694533b68519f527b98a8ecd190ac5a5a82fd634b396ed"
+        }
+      ]
+    },
+    {
+      "caseName": "Functional correction also improves appearance",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "functional-incidental-appearance-met",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-115489cd596b",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b/patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b.json",
+          "sha256": "432c465a05e3b5637f68162a4568cc0e9e87ca4a7b609a0c2826ed948d9b2c39"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-819e2586fae6",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b/observation/blepharoplasty-and-blepharoptosis-repair-re-819e2586fae6.json",
+          "sha256": "9c16116a3aa89b8667512441428145b56e581dc11bdae58d78666212bcd51925"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-7df164be7089",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b/observation/blepharoplasty-and-blepharoptosis-repair-re-7df164be7089.json",
+          "sha256": "940a1c0590d44ae90a66477439801c819e9d1299c0b81aa3722a83090f1f416f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-8b9a13120b1b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b/observation/blepharoplasty-and-blepharoptosis-repair-re-8b9a13120b1b.json",
+          "sha256": "5bb474cf976308ab0328beed4ffd29b42e72ff4d4b892468cb4ea82669ce3345"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-9836f12395c4",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b/observation/blepharoplasty-and-blepharoptosis-repair-re-9836f12395c4.json",
+          "sha256": "b05268775ac40bceb8d2d97005f2dbc2a7d92acb2f9a4f79646b856913fcc876"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-e566e936710f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b/observation/blepharoplasty-and-blepharoptosis-repair-re-e566e936710f.json",
+          "sha256": "857c81f30ec522a80a5defc5d663a73817c7f813b079033039b6920a877eae89"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bab68b526ea6",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-115489cd596b/observation/blepharoplasty-and-blepharoptosis-repair-re-bab68b526ea6.json",
+          "sha256": "b1b7a5a7b6fdb7648704b889d09971bd8bc0afb8ec88aa89ef361590b4c6f65a"
+        }
+      ]
+    },
+    {
+      "caseName": "Mixed session — independently necessary upper procedure",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "mixed-session-upper-met",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8/patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8.json",
+          "sha256": "a18ce40a6539ca044ea07b1eb69d3f511d30bf43ca2450013b5af727596515ab"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-09d3bc36082c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8/observation/blepharoplasty-and-blepharoptosis-repair-re-09d3bc36082c.json",
+          "sha256": "1721e1d4c3de763b1d886b01fe0f2c76dac398fb9d6d989b125352d5ab59cb19"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-57b4c7ec0943",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8/observation/blepharoplasty-and-blepharoptosis-repair-re-57b4c7ec0943.json",
+          "sha256": "b72b89103e899ae535fcb04eac587d2de553e9cbe45959bf019e2a4d8e60fa83"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-e101539bcc34",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8/observation/blepharoplasty-and-blepharoptosis-repair-re-e101539bcc34.json",
+          "sha256": "7423aad4125b6f0b43d6f5ee2887ba318bf5dee33c00b5ac97ee11ca317974a6"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-c3fc52857c66",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8/observation/blepharoplasty-and-blepharoptosis-repair-re-c3fc52857c66.json",
+          "sha256": "fb6da23865566d91b9880537214492409b09f66b4e338b883252bd43adc5365f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b69c00349523",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8/observation/blepharoplasty-and-blepharoptosis-repair-re-b69c00349523.json",
+          "sha256": "5885ec7f1cc958eab08a30c44372dca288dc943180502c6ec4df349ed8cbefd6"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-83fa3c1a032a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-1413c558b6d8/observation/blepharoplasty-and-blepharoptosis-repair-re-83fa3c1a032a.json",
+          "sha256": "fb8f37ec71ddabeed0edb8f7a66deae30f74b25426e25095caaed1fa567676a0"
+        }
+      ]
+    },
+    {
+      "caseName": "Mixed session — additional solely cosmetic ptosis procedure",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "mixed-session-ptosis-cosmetic-unmet",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-03d8b7f439e7",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-03d8b7f439e7",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-03d8b7f439e7/patient/blepharoplasty-and-blepharoptosis-repair-re-03d8b7f439e7.json",
+          "sha256": "e92e9558d5ed11f561bf1160b5f8912b48c8209bf51d3e4ba5726deef3b09dc9"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-01091051bbf9",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-03d8b7f439e7/observation/blepharoplasty-and-blepharoptosis-repair-re-01091051bbf9.json",
+          "sha256": "2ba3ce335507cb311baadd3c72fc2085f1badffe029089cebd05082bd69dbd05"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-9d48bae19025",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-03d8b7f439e7/observation/blepharoplasty-and-blepharoptosis-repair-re-9d48bae19025.json",
+          "sha256": "987f5466033de81bdb951ab32b480e0c282261044ce2883e2525b883a317cd01"
+        }
+      ]
+    },
+    {
+      "caseName": "Negative skin finding with photographs unanswered",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-negative-finding-photo-unanswered",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c/patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c.json",
+          "sha256": "260c975a0c01cd6a9fe00e5a0918c32856cbb1340e05fa0a9f622439ccb5e755"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-26d516464e52",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c/observation/blepharoplasty-and-blepharoptosis-repair-re-26d516464e52.json",
+          "sha256": "4ca64cbab819878c79eb9d64e172396d9bdc1a4ebe34a4563654804661322b5e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-7653e14c7a7b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c/observation/blepharoplasty-and-blepharoptosis-repair-re-7653e14c7a7b.json",
+          "sha256": "40e8bbe81fb06b9b9c41bc1c53497c664bc6c85360238071bce26f2fd4881666"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-6391c635960c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c/observation/blepharoplasty-and-blepharoptosis-repair-re-6391c635960c.json",
+          "sha256": "16555af2716693cbd4c6ec6fa0aa0506e6cd8ed3003a0784e8db34544180cdf4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5b015649f406",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c/observation/blepharoplasty-and-blepharoptosis-repair-re-5b015649f406.json",
+          "sha256": "c8552353f84740996fc2ef6cc307b8ebabd51c1de0563f9abd62adcd7f8df945"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-77f22c9fbcba",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-dce9b3f5de0c/observation/blepharoplasty-and-blepharoptosis-repair-re-77f22c9fbcba.json",
+          "sha256": "99b02d5d1c63b1d8e2e93af360fcef93f1b1569a661914ed3ae299a9e843a164"
+        }
+      ]
+    },
+    {
+      "caseName": "Most recent skin finding qualifies",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-latest-finding-met",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b.json",
+          "sha256": "21d936f75814b12cb422a95a9df20eab926bde9144d93c46bbf12484ec9f1fe4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d09a28fc012a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/observation/blepharoplasty-and-blepharoptosis-repair-re-d09a28fc012a.json",
+          "sha256": "27e21577bf30603c4ac4ea37437c253ea46b768a0495ce24c0c74a856ff9ef66"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-378e7af53fcc",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/observation/blepharoplasty-and-blepharoptosis-repair-re-378e7af53fcc.json",
+          "sha256": "e9c36125a9be6447773d03f1fdf8d0a53de211c7b2492057acc3545131419cea"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b80607114644",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/observation/blepharoplasty-and-blepharoptosis-repair-re-b80607114644.json",
+          "sha256": "98f707e48d5b5ca15ede303544fa88f3d0f36e4a1a17944b30b83c74135ab4f3"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-cc17d890ae51",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/observation/blepharoplasty-and-blepharoptosis-repair-re-cc17d890ae51.json",
+          "sha256": "5776985d0095395c14c7c878fc219e43597265537f0c40b60c847de98932152e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-7f99122ae4bb",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/observation/blepharoplasty-and-blepharoptosis-repair-re-7f99122ae4bb.json",
+          "sha256": "275a46257fdd2edd6d330f9ffd1063509931538b1045b4bbca79682d58da6a20"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ecf9248eab2e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/observation/blepharoplasty-and-blepharoptosis-repair-re-ecf9248eab2e.json",
+          "sha256": "74fab92acf44776d321794073c5791e6960bbac6c24cf37b60c3ea893350f276"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-48753c513d3c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-8d66cb324e3b/observation/blepharoplasty-and-blepharoptosis-repair-re-48753c513d3c.json",
+          "sha256": "d33cc1d5defc7052dc93e761d2c6103827cb92c0c553c53bbd9da0ea3420c42c"
+        }
+      ]
+    },
+    {
+      "caseName": "Most recent skin finding does not qualify",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "upper-latest-finding-unmet",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-61640626fc24",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24.json",
+          "sha256": "e837754be7b088b85978d82168601430365666f0aba3bbe744bfc38ef619db5c"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-10bdb824ac34",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/observation/blepharoplasty-and-blepharoptosis-repair-re-10bdb824ac34.json",
+          "sha256": "5d1956a46c253401fd9440d3d73ccfbf3aa2b3cc91f67684bf346cec99f327ca"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-15f2c03fe4d5",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/observation/blepharoplasty-and-blepharoptosis-repair-re-15f2c03fe4d5.json",
+          "sha256": "752244ec3b19751ba19b1e036b93f4eec30d613c45837634e343c94d770bef4a"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-85ef68eaa405",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/observation/blepharoplasty-and-blepharoptosis-repair-re-85ef68eaa405.json",
+          "sha256": "e914372f350631ffcf03ca63fb71baf0859a7dea8d6714cc6ffdcda002f01ab2"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a202b2bdba1b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/observation/blepharoplasty-and-blepharoptosis-repair-re-a202b2bdba1b.json",
+          "sha256": "35d8e93d64299c05d6c698e949598c10f8ff4684f7a1903b095336d3dba1370c"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ee4870dd5e4a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/observation/blepharoplasty-and-blepharoptosis-repair-re-ee4870dd5e4a.json",
+          "sha256": "8b400a6106fe78dd6ac3efded62662e90558372434ee119d22aae9497d981228"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-c2cfee413849",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/observation/blepharoplasty-and-blepharoptosis-repair-re-c2cfee413849.json",
+          "sha256": "0c14d1805c41e7e0702aa6ccdfba8ed7d47e4c2014abc9ccc75b8fddc6a4d502"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-cc80111770ff",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-61640626fc24/observation/blepharoplasty-and-blepharoptosis-repair-re-cc80111770ff.json",
+          "sha256": "2bcc9d2c8feec45bc5f513d1f463edcd409585e9ef6b9432451bc5602b8a5b7b"
+        }
+      ]
+    },
+    {
+      "caseName": "Most recent true-margin finding does not qualify",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "ptosis-latest-mrd-unmet",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f.json",
+          "sha256": "de484314ef25fe1aabdb4afa36a4c5ef6bc08a238717b4cd6eb1a84fcf73c17f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d0853b69aa77",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/observation/blepharoplasty-and-blepharoptosis-repair-re-d0853b69aa77.json",
+          "sha256": "a02918c0722d5b70808a54750d50844d20cec7681a75f40513e822616b022df1"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-381b2a5677d6",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/observation/blepharoplasty-and-blepharoptosis-repair-re-381b2a5677d6.json",
+          "sha256": "7074c143c03d1ec29da322f63869e3f54d9e3a1431d30f5f20f91f663217a3c4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-e2ab5312000a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/observation/blepharoplasty-and-blepharoptosis-repair-re-e2ab5312000a.json",
+          "sha256": "a439929c3910259c4e12a6e65da99dd13dd1b4a107dcebbba708ab592d7e224e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5eef6e0e322f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/observation/blepharoplasty-and-blepharoptosis-repair-re-5eef6e0e322f.json",
+          "sha256": "befdcf419eb968304c26dbd3203669067a70715248c7b2d9aebe9d2060b0541c"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-2f63e8bf34b0",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/observation/blepharoplasty-and-blepharoptosis-repair-re-2f63e8bf34b0.json",
+          "sha256": "5d4863df2f3cbdd4751388203f0cfd92ee5d077075c355ae222d98815e0a4065"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-328711f01c11",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/observation/blepharoplasty-and-blepharoptosis-repair-re-328711f01c11.json",
+          "sha256": "e5ed8b774b23fae4ab680ba7773903a9d3ad7e6ffcc07824c2d56a16509f2825"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d4eec8218aa9",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a2d080a0638f/observation/blepharoplasty-and-blepharoptosis-repair-re-d4eec8218aa9.json",
+          "sha256": "0fbe8f5cf4fd85ccba2e9fb810df98700e833fc3b6f5e5fdef8917896b299030"
+        }
+      ]
+    },
+    {
+      "caseName": "Cosmetic purpose resolves before procedure selection",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "cosmetic-procedure-unanswered",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-59c69832f895",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-59c69832f895",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59c69832f895/patient/blepharoplasty-and-blepharoptosis-repair-re-59c69832f895.json",
+          "sha256": "368837506183a8297433a614b7d9c1a6d32ff58fe3715510f0b85fb9b5de24f8"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-9a9321f3dadc",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-59c69832f895/observation/blepharoplasty-and-blepharoptosis-repair-re-9a9321f3dadc.json",
+          "sha256": "8448ad30c4d7619ffac096f6f2ef82e08942479c132f25aebe25711a0ba20685"
+        }
+      ]
+    },
+    {
+      "caseName": "Cosmetic exclusion wins with otherwise qualifying evidence",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "cosmetic-full-evidence-unmet",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938/patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938.json",
+          "sha256": "e474c499d09a8b00188d807da025c945c488f69f3860d096a11d4d630bcc8fd7"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-3051920a565b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938/observation/blepharoplasty-and-blepharoptosis-repair-re-3051920a565b.json",
+          "sha256": "aaceae0f88b9a7ce3cfe813e1a9e4b36bd99db42d87afc555b4d1994563d4c1e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5085e89d6b41",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938/observation/blepharoplasty-and-blepharoptosis-repair-re-5085e89d6b41.json",
+          "sha256": "7f4ac1cecf7d1db98132b8cb8d553fa2ea72b4cbb5f3648ec2e54d7e5bda4f8d"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a2699fc83dff",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938/observation/blepharoplasty-and-blepharoptosis-repair-re-a2699fc83dff.json",
+          "sha256": "2d9ee039d4eefff4a1a77ec82a11b3c698a7e54f1e52ec8253672520caa5e436"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0efe983c6fbb",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938/observation/blepharoplasty-and-blepharoptosis-repair-re-0efe983c6fbb.json",
+          "sha256": "61012ee74d76a16b3257fd6a45a86b3fc95add103769eb2dc15efe02703012c9"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-afad3ad623c9",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938/observation/blepharoplasty-and-blepharoptosis-repair-re-afad3ad623c9.json",
+          "sha256": "35e5bc980eb0c586299e541e8869137a7027cb0baacfc639016d5031cb63c3f1"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-99f6a5748172",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-72ff5526f938/observation/blepharoplasty-and-blepharoptosis-repair-re-99f6a5748172.json",
+          "sha256": "01035edd6dd68312cb6a249281143f406ca7dfb33073309debf62cf902d1c40d"
+        }
+      ]
+    },
+    {
+      "caseName": "Negative functional complaint with necessity and procedure unanswered",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "common-negative-sibling-unanswered",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-ef240771726a",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ef240771726a",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ef240771726a/patient/blepharoplasty-and-blepharoptosis-repair-re-ef240771726a.json",
+          "sha256": "46aa6c5f376c9d9c8a8f8fe076acf2d50fa391534dea504a24e576ecad6e2e6a"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-206429028321",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ef240771726a/observation/blepharoplasty-and-blepharoptosis-repair-re-206429028321.json",
+          "sha256": "eab5ed1539f8e6733ebd8dbfaadd6ddfbb73ae0de334165c50318bfad3fb1039"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-209598976b19",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-ef240771726a/observation/blepharoplasty-and-blepharoptosis-repair-re-209598976b19.json",
+          "sha256": "77b7e57aa15320985ea89f8bebc09139c4400da632c4aaaee552c9d2e24d45f5"
+        }
+      ]
+    },
+    {
+      "caseName": "Unanswered functional necessity pauses before negative skin evidence",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "common-unanswered-later-negative",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19/patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19.json",
+          "sha256": "248988b80263af433a0f48df65d2edea740bdca00b1f4ee13a48684cd1f280fa"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ee61eb7290dc",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19/observation/blepharoplasty-and-blepharoptosis-repair-re-ee61eb7290dc.json",
+          "sha256": "99a999fc2606f4a079a15da8a2fc92ce748ff7bc33bc7779f5cdcbcb1f30f185"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-6cc77c120029",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19/observation/blepharoplasty-and-blepharoptosis-repair-re-6cc77c120029.json",
+          "sha256": "4f2d96d1ccd29ea9a8e9cad2a5c658f84291aef11731c0dbe5cb76af800e34c4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-af78d5415dcd",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19/observation/blepharoplasty-and-blepharoptosis-repair-re-af78d5415dcd.json",
+          "sha256": "16d7216b6d57f13b67f4c920a1873fe2010b1fb289343d13466ab9e1607cc1b3"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d0858168a832",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19/observation/blepharoplasty-and-blepharoptosis-repair-re-d0858168a832.json",
+          "sha256": "3760d45202b71be0c402f52969054cbc5373328afd8ca8c4a7e73143fc8c8ead"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-ac0933d7d75a",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19/observation/blepharoplasty-and-blepharoptosis-repair-re-ac0933d7d75a.json",
+          "sha256": "5a648eb42332b811240667f86f398ab14dd986f3420376013d51632a6f4dd387"
+        }
+      ]
+    },
+    {
+      "caseName": "Unanswered cosmetic purpose pauses before negative clinical evidence",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "cosmetic-unanswered-later-negative",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8/patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8.json",
+          "sha256": "604e0e2090921114c2925a69acadb4d84e33ccf912e70c970ef3314f1b665bc6"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-c1b7a691c681",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8/observation/blepharoplasty-and-blepharoptosis-repair-re-c1b7a691c681.json",
+          "sha256": "591b93fd58cb85847c0022022196661346d4482f44a4b2b861eef8ec3eab5015"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bca32ba3448d",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8/observation/blepharoplasty-and-blepharoptosis-repair-re-bca32ba3448d.json",
+          "sha256": "7197b96d66d9cd999047578f407d64792202d5a391460d394f628abad23cec4e"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-daf3b5375a65",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8/observation/blepharoplasty-and-blepharoptosis-repair-re-daf3b5375a65.json",
+          "sha256": "656a70161da727f68c11f2d8b30f00791f6bb3e9506fc2c71b9dcea2838a16be"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-213abc6bf3bd",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8/observation/blepharoplasty-and-blepharoptosis-repair-re-213abc6bf3bd.json",
+          "sha256": "a70d6ce1e5ac316d18fe5b250cf7e62193a142fb4bbe93d7e52a1d67b4b53b59"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-82b3bb981389",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-a9fb18dac2b8/observation/blepharoplasty-and-blepharoptosis-repair-re-82b3bb981389.json",
+          "sha256": "2de19041f217a60b23ec62df3f109218238c3e02aa1fa148b1caed6ee7d12a51"
+        }
+      ]
+    },
+    {
+      "caseName": "DEMO — upper guard also checks the skin answer",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "demo-upper-skin-uncertainty-unmet",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de/patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de.json",
+          "sha256": "d69d27f87f83fcf03a7ed6807fd4767cf9fd64693eb256a4affcee1dd49a9d6f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-1ba822c40197",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de/observation/blepharoplasty-and-blepharoptosis-repair-re-1ba822c40197.json",
+          "sha256": "efc20e2b52373a164d646638935eb3060dce8dc45bd6ecdcbbca36fa85f265a2"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-fc9d88612af0",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de/observation/blepharoplasty-and-blepharoptosis-repair-re-fc9d88612af0.json",
+          "sha256": "cff079fa6a1e57cbda843d7fe44e19e87e1b038bc544498138a4dc27fb1963f4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-360b8f68fa94",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de/observation/blepharoplasty-and-blepharoptosis-repair-re-360b8f68fa94.json",
+          "sha256": "b8622c2405bf6f45a77d1e409418f27610aa648fb734de5f836b26bab5994a4a"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bb69cf63db6e",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de/observation/blepharoplasty-and-blepharoptosis-repair-re-bb69cf63db6e.json",
+          "sha256": "f899cd977f8766d48c218ab45aec8dcd08c3ae357cc0358c9a3661e48a76f9f1"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0ae2c6f464fc",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de/observation/blepharoplasty-and-blepharoptosis-repair-re-0ae2c6f464fc.json",
+          "sha256": "28769423901a4ea745051d8a82b665605b7263d9db7fc6b92920bd6ae474dfab"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-d5d6ed34e64b",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-5490b22f82de/observation/blepharoplasty-and-blepharoptosis-repair-re-d5d6ed34e64b.json",
+          "sha256": "792746d700bcf451d897a72e3494db57011f6713bef957f6f85b8feeeda4beb0"
+        }
+      ]
+    },
+    {
+      "caseName": "DEMO — uncertain No complaint fails before the guard",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "demo-upper-uncertain-no-complaint",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b47f00506101",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101/patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101.json",
+          "sha256": "414ac91c7b11a96f0a0f66e6096cc77aa87feca92dfa1fcf616ad9fb7134dcd7"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-9b67cd3ddedb",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101/observation/blepharoplasty-and-blepharoptosis-repair-re-9b67cd3ddedb.json",
+          "sha256": "91291cacbac6517e5902ade231fd44eae60946eefb99e1ab892c5c884b8bce1b"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-c5e13515758c",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101/observation/blepharoplasty-and-blepharoptosis-repair-re-c5e13515758c.json",
+          "sha256": "60a3d0e7cb826bd2f8d8368800d721554da5f6ef4e024029e8704a276033651b"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-749c3e807433",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101/observation/blepharoplasty-and-blepharoptosis-repair-re-749c3e807433.json",
+          "sha256": "aab1977722e592991bb9354a89d86e33a82fc0b4efd9e3ec2a5f12b85dbce3de"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-613e5e43a7af",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101/observation/blepharoplasty-and-blepharoptosis-repair-re-613e5e43a7af.json",
+          "sha256": "94be58ca638596f7f2f971ceface780569540fd83659a174c0e64807c58ac856"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-a2395d0ae3ee",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101/observation/blepharoplasty-and-blepharoptosis-repair-re-a2395d0ae3ee.json",
+          "sha256": "19ebefa1fcd89384219fd1c45b160cc026c3fd7eb10c4055fcf464c9e17b14ce"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-1661cee877f9",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-b47f00506101/observation/blepharoplasty-and-blepharoptosis-repair-re-1661cee877f9.json",
+          "sha256": "1a12778dbd20ac074aa432a15b71f7e9c2a8ccdd704bed417e346a6aaa4e1c4a"
+        }
+      ]
+    },
+    {
+      "caseName": "DEMO — uncertain No skin fails before the guard",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "demo-upper-uncertain-no-skin",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9/patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9.json",
+          "sha256": "14d519d6fbe98e2f40efb2a380934af5b11205da8808bb1f1a7ba24eacef21f1"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-261d8c7c21fd",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9/observation/blepharoplasty-and-blepharoptosis-repair-re-261d8c7c21fd.json",
+          "sha256": "40eba77adf64182e91a781abd8d17fe77fa7295f5032a3f20b0ad4010b5f3690"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b48f2e800aba",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9/observation/blepharoplasty-and-blepharoptosis-repair-re-b48f2e800aba.json",
+          "sha256": "f9191dfdfc41454597e2e00c195fc482bb87a49df4c98c077fa7ce08b1b27076"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-dcbbf917f2b0",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9/observation/blepharoplasty-and-blepharoptosis-repair-re-dcbbf917f2b0.json",
+          "sha256": "c6f53d57c7dd29d470ac8dd5cf9e8625871ef8813ecc88dd10562e5f7ff205e4"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b16454501735",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9/observation/blepharoplasty-and-blepharoptosis-repair-re-b16454501735.json",
+          "sha256": "24046ae1a24d6b9a72953c06c40c6ae276c8f6cc9925420790fe03b75d1fee28"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-0ee5aae8b28f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9/observation/blepharoplasty-and-blepharoptosis-repair-re-0ee5aae8b28f.json",
+          "sha256": "260642d62eff4bcc39d00e21db4b7c3b54eecbcd01f03855f800031eb5323d75"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-79e5a6a4c3dc",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-519088a04cc9/observation/blepharoplasty-and-blepharoptosis-repair-re-79e5a6a4c3dc.json",
+          "sha256": "1db5c89dd3cbc716745e462f569135a0057a7150605f392cf652eb6a179455cc"
+        }
+      ]
+    },
+    {
+      "caseName": "DEMO — missing complaint still pauses before uncertainty",
+      "sourceFile": "src/cel/regression/medical-validation.cel",
+      "caseId": "demo-upper-missing-complaint-pause",
+      "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c",
+      "artifacts": [
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c",
+          "resourceType": "Patient",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c/patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c.json",
+          "sha256": "af35836bb03a945b4df75ac107dd51382a2b3574dae9df2d872f64bbf6be5925"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-b566b225e531",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c/observation/blepharoplasty-and-blepharoptosis-repair-re-b566b225e531.json",
+          "sha256": "cdbb1738b7c3a032f5ae1036a353efd7210c6929587546476a2a0e6f5c45342f"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-bf53b6f77ad4",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c/observation/blepharoplasty-and-blepharoptosis-repair-re-bf53b6f77ad4.json",
+          "sha256": "1ac93654a734a893410dabf776a9cf0984fa5585d091706d919fb9052e158946"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-601545d52d8f",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c/observation/blepharoplasty-and-blepharoptosis-repair-re-601545d52d8f.json",
+          "sha256": "3e55e99dab62da1555beb009708e3f8a5fceb86af391aae62ff5c7047330d441"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-df003aaf1125",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c/observation/blepharoplasty-and-blepharoptosis-repair-re-df003aaf1125.json",
+          "sha256": "336af913c46415826655e31442361960b0f901745f5be87646abaf0c1eaf353d"
+        },
+        {
+          "id": "blepharoplasty-and-blepharoptosis-repair-re-50e295c65f28",
+          "resourceType": "Observation",
+          "path": "patient/blepharoplasty-and-blepharoptosis-repair-re-f1eca67eb85c/observation/blepharoplasty-and-blepharoptosis-repair-re-50e295c65f28.json",
+          "sha256": "16d19b8d3a4cd148aa18513c14b4044d81ab1ca7c18f36a30988c80934f113d2"
+        }
+      ]
+    },
+    {
       "caseName": "Upper blepharoplasty — pseudo-MRD 2.0 mm or less",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-pseudo-mrd-met",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-fb2e0771ec55",
       "artifacts": [
@@ -53,7 +1669,7 @@
     },
     {
       "caseName": "Upper blepharoplasty — side-gaze obstruction",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-side-gaze-met",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-5ee2778cace9",
       "artifacts": [
@@ -103,7 +1719,7 @@
     },
     {
       "caseName": "Upper blepharoplasty — another affected daily activity",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-other-activity-met",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-6ee5c421d80b",
       "artifacts": [
@@ -153,7 +1769,7 @@
     },
     {
       "caseName": "Ptosis repair — actual-margin MRD 2.0 mm or less",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-mrd-met",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-d22e430a05da",
       "artifacts": [
@@ -203,7 +1819,7 @@
     },
     {
       "caseName": "Ptosis repair — visual interference with driving",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-driving-met",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-b0dbe8d9c43c",
       "artifacts": [
@@ -253,7 +1869,7 @@
     },
     {
       "caseName": "Ptosis repair — another affected daily activity",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-other-activity-met",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-3389c81f0be3",
       "artifacts": [
@@ -303,7 +1919,7 @@
     },
     {
       "caseName": "upper procedure — solely cosmetic",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-cosmetic-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-f97ad71f6adf",
       "artifacts": [
@@ -329,7 +1945,7 @@
     },
     {
       "caseName": "upper procedure — no documented functional complaint",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-complaint-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-2266ed1ef5e0",
       "artifacts": [
@@ -379,7 +1995,7 @@
     },
     {
       "caseName": "upper procedure — individual necessity not established",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-necessity-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-67f526b536af",
       "artifacts": [
@@ -429,7 +2045,7 @@
     },
     {
       "caseName": "ptosis procedure — solely cosmetic",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-cosmetic-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-7da4d80e6585",
       "artifacts": [
@@ -455,7 +2071,7 @@
     },
     {
       "caseName": "ptosis procedure — no documented functional complaint",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-complaint-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-d8142e648cca",
       "artifacts": [
@@ -505,7 +2121,7 @@
     },
     {
       "caseName": "ptosis procedure — individual necessity not established",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-necessity-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-9ba03476befd",
       "artifacts": [
@@ -555,7 +2171,7 @@
     },
     {
       "caseName": "Upper blepharoplasty — neither qualifying skin finding",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-skin-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-72ed52521c38",
       "artifacts": [
@@ -605,7 +2221,7 @@
     },
     {
       "caseName": "Upper blepharoplasty — required photographs not documented",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-photos-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-7b6dae4bb980",
       "artifacts": [
@@ -655,7 +2271,7 @@
     },
     {
       "caseName": "Ptosis repair — actual-margin MRD exceeds 2.0 mm",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-mrd-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-d6054a11549d",
       "artifacts": [
@@ -705,7 +2321,7 @@
     },
     {
       "caseName": "Ptosis repair — required photographs not documented",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-photos-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-487960a8d281",
       "artifacts": [
@@ -755,7 +2371,7 @@
     },
     {
       "caseName": "DEMO — upper branch rejects an uncertain qualifying complaint",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "demo-upper-uncertainty-unmet",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-2598377142fa",
       "artifacts": [
@@ -805,7 +2421,7 @@
     },
     {
       "caseName": "DEMO — ptosis branch has no uncertainty guard",
-      "sourceFile": "src/cel/mv/medical-validation.cel",
+      "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "demo-ptosis-unguarded-met",
       "compartmentDir": "patient/blepharoplasty-and-blepharoptosis-repair-ca-b6a2e0cd2156",
       "artifacts": [

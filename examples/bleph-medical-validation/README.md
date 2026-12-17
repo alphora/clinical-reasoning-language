@@ -10,20 +10,23 @@ For a session containing multiple procedures, review each procedure separately a
 
 ## Open and review
 
-For the upcoming development features, use the regular repository checkout on
+Use a development build that supports case lists. The released 6.4.60 extension looks for CEL files in the MV folder and can show an empty review for this example. In the regular repository checkout on
 `develop`, select **Run Bleph Medical Validation** in Run and Debug, and press
 **F5**. It builds core and the extension from that checkout and opens this example.
 Stop an existing debug session before launching again to load the rebuilt code.
 
-Open `medical-validation.code-workspace`, then run **CRL: Show Medical Validation** and select Bleph. Opening this folder directly also works, using your configured panes. The workspace file opens the source, CRL Questionnaire, FHIR Questionnaire, and tree panes. The repository's **Run Bleph Medical Validation** debugger configuration opens this workspace.
+Run **CRL: Show Medical Validation** in the example workspace. The Case Reviewer opens above the tree. The starting list contains 18 examples. **Met** and **Open** show the cases that meet criteria and still need a verdict.
 
-Focus **Cosmetic Surgical Purpose** and click its pin to inspect six stacked branch views. Focus **Upper Blepharoplasty Under Review** and pin it for four branches, or pin a terminal for one. Use Shallower/Deeper to change scope. Ordinary pins appear only on focus; the glowing suggestion remains. Expanding U in the six-row table reveals the seventh underlying branch. Each row shows its actual test case; Choose case inspects another covering case. Use **Next** to traverse results and the questionnaire icon to open the Result Questionnaire. Expand descriptions and answer choices to inspect the source-specific wording. Review the corresponding source text, clinical answers, and result before setting a verdict.
+- Select a case to follow its path in the tree and highlighted source. Open **FHIR Questionnaire** to see that case’s saved answers. Choosing another case automatically loads its answers.
+- Set both filters to **All** to see the whole review list. Use **Search Case Examples** to find an example outside the list. Try “mixed session” and select a match to add it. **Remove** takes an example off the review list and keeps its saved form and review history.
+- Under **Open**, a Pass or Fail removes that row from view and selects the next open case. A pending case stays open.
+- With the original 18 cases, focus **Cosmetic Surgical Purpose** in the tree. The glowing pin appears on focus. Click it to compare six rows. Expand **U** to reveal the seventh branch. Use **Shallower** or **Deeper** to change the scope. Exploring the table leaves your case selection in the Case Reviewer.
 
 The open KE flag under `src/medical-validation/flags/` is a labeled UI demonstration. It lets you test inspecting and resolving an authoring flag in MV. Saved example verdicts in `review-samples/` are separate from active review state.
 
 ## Try the new tree displays
 
-Use a source build containing the branch-specific answer groups and uncertainty presentation support (kit 2.46). Released CRL 6.4.48 does not yet support the new presentation line.
+Use the development build and set both filters to **All** for these examples.
 
 1. Select **Upper blepharoplasty — pseudo-MRD 2.0 mm or less**. The ordinary upper route reaches **Met**, with a small **U** beside its terminal. The uncertainty check is hidden, not removed. Click **U** to show the original check and both alternatives; click it again to hide them.
 2. Expand the questions and their **Answers** under **Functional Necessity Documented**, **Upper Blepharoplasty Evidence**, and the revealed **Upper Branch Has Uncertainty**. Each check groups its full answer choices by the branch they contribute toward. The earlier checks treat **Uncertain — assume Yes (demo)** as qualifying; the final **ANY OF** instead groups both uncertain choices together, separately for each of its two questions. One question can therefore have different groups under different checks.
@@ -35,11 +38,13 @@ The guard is a Criterion combining two membership checks with `or`, displayed as
 
 ## Interactive questionnaire
 
-In the Medical Validation tree toolbar, choose **FHIR Questionnaire**. Select **Default** to evaluate the focused Decision Table row or case with all of its authored answers. Switching rows does not replace the form until you select Default again. To start an empty interview instead, choose the included request state and select **Start**. The synthetic Patient and request have no clinical answers: the first unanswered question is Cosmetic Surgical Purpose. Answer the form and use **Continue / Re-evaluate** to see the next questions or determination. **Reset** clears editable answers; the row's **Empty assessment** entry starts from its background context, and Default refills the selected row.
+Open **FHIR Questionnaire** and choose an example in the Case Reviewer. The saved form loads without another evaluation. Use **More** → **Default** to restore the selected case after editing answers. **Continue** is below the questions. **Bottom** and **Top** move between the case header and the actions.
+
+For an empty interview, choose the starter request under **More** and select **Start**. The synthetic patient and request start with the cosmetic purpose question unanswered. **Reset** and **Start** are together below the questions.
 
 The request supplies demo context only. Its CPT code does not answer Procedure Under Review; choose that procedure in the questionnaire when asked. Either procedure branch can be exercised from this starter.
 
-`tests/interactive-questionnaire/requests.cel` authors the initial Patient and ServiceRequest. The pane reads the matching `request-1/request-bundle.json`, not CEL directly. This starter is deliberately separate from the 18 MV cases and 34 regression controls; open the existing MV entry, not the starter CEL, in Medical Validation. Normal suite-based CEL emission does not select this seed.
+`tests/interactive-questionnaire/requests.cel` authors the initial Patient and ServiceRequest. The pane reads the matching `request-1/request-bundle.json`, not CEL directly. This starter is deliberately separate from the 18 MV cases and 34 regression controls; open the policy folder in Medical Validation. Normal suite-based CEL emission does not select this seed.
 
 With the repository dependencies installed and core built, run from the repository root:
 
@@ -57,13 +62,14 @@ The first command checks CEL/bundle agreement; the second regenerates only the i
 - `src/anchor-source/`: canonical text rendered from the Word source, with hash metadata.
 - `src/provenance/`: source attribution for the CRL and clinical cases.
 - `src/crl/`: policy and communicated determination activities.
-- `src/cel/mv/medical-validation.cel`: 16 original clinical examples plus two labeled tree-display demonstrations.
+- `src/cel/regression/mv/medical-validation.cel`: 16 original clinical examples plus two labeled tree-display demonstrations.
 - `src/cel/regression/medical-validation.cel`: 30 original controls plus four demo controls; full regression evaluates all 52 cases.
 - `src/cql/` and `src/fhir/`: matching generated CQL and FHIR definitions.
-- `tests/data/fhir/`: emitted MV patient data and its manifest.
+- `src/cel/mv/default.json` contains the original 18 case IDs in review order. The viewer updates `selected.json` when you change the list. Both CEL files stay under `src/cel/regression/`.
+- `tests/data/fhir/` contains the patient data and manifest for all 52 examples.
 - `tests/interactive-questionnaire/`: answer-free interactive starter CEL, its generator, and request bundle.
 - `tests/nautilus-log.md`: clearly marked synthetic log for the F5 viewer test; it records no actual Nautilus run, clinical evaluation or human approval.
-- `tests/results/`: 18 native Questionnaire/QuestionnaireResponse pairs and their manifest, generated from this source build with the pinned Quantity-capable normalized-cache engine. The manifest records actual tool/engine/input hashes. This is source-fixture evidence, not released or installed-artifact qualification.
+- `tests/results/` contains 52 saved form pairs and the regression manifest. This example requires a list-aware development build. The SDK verifies the producer version, engine, definitions and case inputs before loading the forms.
 
 The full source remains available for reading; provenance identifies the portions represented by the executable example. The frozen suite at `packages/crl/test/acceptance/bleph` separately exercises engine behavior, including ServiceRequest sourcing and local/source selection.
 
@@ -73,7 +79,7 @@ Stop and restart **Run Bleph Medical Validation** after rebuilding the extension
 
 ## Maintain
 
-Author expected results in CEL before running checks. Use full regression for both clinical and engineering cases. Re-emit the CRL definitions, MV patient data, and native results together after changes, and compare the engine's routes and answers with the case expectations. Missing evidence should remain unanswered; explicit negative findings should produce the appropriate unmet result.
+Author expected results in CEL before running checks. Use full regression for both clinical and engineering cases. When the example inputs or engine change, regenerate the complete regression output using the [case-list instructions](../../docs/cel-suites.md#saved-questionnaires). Regenerate with the matching SDK when its version changes. Emit patient data for the full inventory at the manifest input clock and compare the engine’s routes and answers with the case expectations. Editing only the review list reuses the saved results. Missing evidence should remain unanswered; explicit negative findings should produce the appropriate unmet result.
 
 The assessment follows the authored sequence: cosmetic purpose, functional necessity, procedure, then its evidence. An unanswered earlier step pauses assessment before later steps. Within each criterion, a known negative requirement establishes that criterion is unmet even if a sibling answer is missing.
 

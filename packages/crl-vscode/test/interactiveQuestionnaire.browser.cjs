@@ -288,11 +288,11 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
     // The maintained Bleph model is unchanged. Verify flat downstream pruning from
     // its real PlanDefinition ancestry, then send an unpruned pair independently.
     const blephRoot=path.resolve('examples/bleph-medical-validation');
-    const bp=native.prepareInteractivePolicy(path.join(blephRoot,'src/cel/mv/medical-validation.cel'));
+    const bp=native.prepareInteractivePolicy(blephRoot);
     const {interactiveQuestionnaireDependencies}=load('packages/crl-vscode/src/interactiveQuestionnaireDependencies.ts');
     const dependencies=interactiveQuestionnaireDependencies(bp.definitions,bp.planId);
-    const manifest=JSON.parse(fs.readFileSync(path.join(blephRoot,'tests/results/questionnaire-manifest-mv.json')));
-    const artifact=type=>JSON.parse(fs.readFileSync(path.join(blephRoot,manifest.cases[0].artifacts.find(a=>a.resourceType===type).path)));
+    const manifest=JSON.parse(fs.readFileSync(path.join(blephRoot,'tests/results/questionnaire-manifest-regression.json')));
+    const artifact=type=>JSON.parse(fs.readFileSync(path.join(blephRoot,manifest.cases.find(c=>c.caseId==='upper-pseudo-mrd-met').artifacts.find(a=>a.resourceType===type).path)));
     let bq=artifact('Questionnaire'),bqr=artifact('QuestionnaireResponse');
     bqr.authored=new Date().toISOString();
     const bi={...bp.initialStates[0],subject:bqr.subject.reference};
@@ -300,11 +300,11 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
     for(const e of bi.bundle.entry){if(e.resource.resourceType==='Patient')e.resource.id=bi.subject.split('/').pop();else if(e.resource.subject)e.resource.subject.reference=bi.subject;}
     const rawBleph=native.nativeInteractiveRunner(applySession,root);
     const fresh=await rawBleph(native.interactiveRequest(bp.definitions,bp.planId,bi,bq,bqr),new AbortController().signal);
-    assert.deepEqual(fresh.activities,['certify.Met']);
+    assert.deepEqual(fresh.activities,['Met']);
     bq=fresh.questionnaire;bqr=fresh.response;
     const bs=new native.InteractiveSession(bp.definitions,bp.planId,rawBleph);bs.reset(bi);bs.result=fresh;
     await post({type:'initial',token:10,states:[{id:bi.id,label:'Bleph'}],subject:bi.subject,dependencies});
-    await post({type:'result',token:10,questionnaire:bq,response:bqr,activities:['Met'],subject:bi.subject});await mounted();
+    await post({type:'result',token:10,questionnaire:bq,response:bqr,activities:fresh.activities,subject:bi.subject});await mounted();
     assert.ok(flatten(bq.item).length>3);
     await evaluate(`document.querySelector('#form lhc-item-boolean label[id$="|true"]').click()`);
     await until(()=>evaluate(`document.querySelectorAll('#form input[type=radio]').length===3`),'immediate Cosmetic pruning');await mounted();
@@ -313,7 +313,7 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
     const pruned=await evaluate(`window.sent.filter(m=>m.type==='continue').at(-1)`);
     assert.equal(flatten(pruned.questionnaire.item).length,1,'immediate current Q contains only Cosmetic');
     assert.equal(flatten(pruned.response.item).length,1,'immediate current QR contains only Cosmetic');
-    const pr=await bs.evaluate(pruned.response,pruned.questionnaire);assert.deepEqual(pr.activities,['not-certify.Unmet']);
+    const pr=await bs.evaluate(pruned.response,pruned.questionnaire);assert.deepEqual(pr.activities,['Unmet']);
     // Another conforming client can submit all old downstream answers: native apply
     // still excludes them when Cosmetic changes, without client pruning or merging.
     const unpruned=structuredClone(bqr);unpruned.authored=new Date().toISOString();

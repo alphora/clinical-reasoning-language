@@ -47,7 +47,7 @@ describe('interactive review source joins',()=>{
   expect(emitted.definitionOrigins.filter(o=>o.kind==='Decision').every(o=>o.decision&&o.conditions)).toBe(true);
  });
  it('focus expansion exposes the real Bleph question inside its collapsed INPUT group',()=>{
-  const graph=resolveCelImports(fileURLToPath(new URL('../../../examples/bleph-medical-validation/src/cel/mv/medical-validation.cel',import.meta.url)));
+  const graph=resolveCelImports(fileURLToPath(new URL('../../../examples/bleph-medical-validation/src/cel/regression/mv/medical-validation.cel',import.meta.url)));
   const {conceptLayer,defExpr}=assembleConceptProjections(graph),structure=buildCrlStructure(graph);
   const opts={concepts:conceptLayer,defExpr:(lib,name)=>defExpr.get(nodeKey(conceptDeclRef(lib,name))),guardOutlines:buildGuardOutlines(graph,defExpr)};
   const owner={library:'Blepharoplasty And Blepharoptosis Repair',concept:'Procedure Under Review'};

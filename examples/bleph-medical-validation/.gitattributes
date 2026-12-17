@@ -1,0 +1,5 @@
+# Patient and saved-form manifests verify the exact bytes of these files.
+tests/data/fhir/**/*.json text eol=lf
+tests/results/**/*.json text eol=lf
+# The source package binds the bytes of the local anchor.
+src/anchor-source/*.txt text eol=lf

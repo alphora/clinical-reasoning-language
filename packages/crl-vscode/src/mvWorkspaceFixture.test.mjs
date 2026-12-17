@@ -1,4 +1,4 @@
-// REFACTOR:grounded: manual FHIR Default replaces the retired saved pane; retained navigation contracts stay covered.
+// REFACTOR:grounded: the editable list and the regression inventory share stable case IDs.
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { resolve, dirname, join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { resolveCelSuite, resolveCelImports, findPolicySrc, emitCrlTwoLane, coerceFlag, isValidFlagId, runCel } from '@smile-digital-health/crl';
+import { projectCaseList, verifyRegressionResults, suiteResultsManifestPath, resolveCelSuite, resolveCelImports, findPolicySrc, emitCrlTwoLane, coerceFlag, isValidFlagId, runCel } from '@smile-digital-health/crl';
 import { discoverInitialStates, prepareInteractivePolicy, validateInitialBundle } from './interactiveQuestionnaire.ts';
+
+import { resolveLaunchTarget } from './policyLaunchTarget';
 
 const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 const example = join(root, 'examples/bleph-medical-validation');
@@ -21,7 +23,7 @@ test('the Bleph interactive starter is CEL-backed, answer-free and selectable fr
   assert.match(states[0].label, /15822/);
   assert.equal(validateInitialBundle(states[0].bundle), states[0].subject);
   assert.deepEqual(states[0].bundle.entry.map(e => e.resource.resourceType).sort(), ['Patient', 'ServiceRequest']);
-  const prepared = prepareInteractivePolicy(join(example, 'src/cel/mv/medical-validation.cel'));
+  const prepared = prepareInteractivePolicy(example);
   assert.deepEqual(prepared.initialStates, states);
   assert.equal(prepared.planId, 'l34194-bleph-example');
   const initial = runCel(resolveCelImports(join(fixture, 'requests.cel')));
@@ -32,41 +34,44 @@ test('the Bleph interactive starter is CEL-backed, answer-free and selectable fr
   assert.deepEqual(initial.runs[0].produced, []);
 });
 
-test('the Bleph MV example is discoverable and its native forms match its MV cases', () => {
-  const mv = resolveCelSuite(example, 'mv');
-  assert.equal(mv.ok, true, JSON.stringify(mv.diagnostics));
-  assert.ok(mv.suite.files.length > 0);
-  const names = [];
-  for (const file of mv.suite.files) {
-    assert.match(file.sourceFile, /^src\/cel\/mv\/.+\.cel$/);
-    assert.equal(findPolicySrc(file.path), mv.suite.policySrc);
-    names.push(...file.graph.cel.statements.filter(s => s.type === 'CELCase').map(s => s.name));
+test('Bleph opens from either list with 18 baseline examples and 52 verified saved forms', () => {
+  const all = resolveCelSuite(example, 'regression');
+  assert.equal(all.ok, true, JSON.stringify(all.diagnostics));
+  const inventory = all.suite;
+  const lists = inventory.caseLists;
+  assert.equal(lists.inventory.length, 52);
+  assert.equal(lists.default.length, 18);
+  assert.deepEqual(inventory.files.map(f => f.sourceFile).sort(), [
+    'src/cel/regression/medical-validation.cel', 'src/cel/regression/mv/medical-validation.cel'
+  ]);
+  const review = resolveCelSuite(example);
+  assert.equal(review.ok, true, JSON.stringify(review.diagnostics));
+  const first = review.suite.files.find(f => f.graph.cel.statements.some(s => s.type === 'CELCase' && s.caseId === lists.selected[0]));
+  assert.ok(first);
+  for (const entry of [example, join(example, 'src/cel/mv/default.json'), join(example, 'src/cel/mv/selected.json')]) {
+    const target = resolveLaunchTarget(entry);
+    assert.equal(target.kind, 'cel', target.detail);
+    assert.equal(target.celPath, first.path);
+    assert.equal(findPolicySrc(target.celPath), inventory.policySrc);
   }
-  assert.equal(names.filter(name => !name.startsWith('DEMO')).length, 16, 'L34194 clinical route examples');
-  assert.equal(names.filter(name => name.startsWith('DEMO')).length, 2, 'synthetic uncertainty display examples');
-  const manifest = JSON.parse(readFileSync(join(example, 'tests/results/questionnaire-manifest-mv.json'), 'utf8'));
+  const baseline = projectCaseList(inventory, 'default');
+  const cases = baseline.files.flatMap(f => f.graph.cel.statements.filter(s => s.type === 'CELCase'));
+  assert.deepEqual(cases.map(s => s.caseId), lists.default);
+  assert.equal(cases.filter(s => !s.name.startsWith('DEMO')).length, 16);
+  assert.equal(cases.filter(s => s.name.startsWith('DEMO')).length, 2);
+  const checked = verifyRegressionResults(example);
+  assert.equal(checked.ok, true, checked.reason);
+  assert.deepEqual(checked.index.eligible, new Set(lists.inventory));
+  const manifest = JSON.parse(readFileSync(join(example, suiteResultsManifestPath('regression')), 'utf8'));
   assert.ok(Number.isFinite(Date.parse(manifest.generatedAt)));
-  // The tree-display example was regenerated under 6.4.48. Fresh post-bump native results are a separate release gate.
-  assert.equal(manifest.provenance.crlVersion, "6.4.48");
-  assert.equal(manifest.provenance.producerJarSha256, "2ee7aa8ea7e76b0cf10cac558fc123d4326491087ae905f65b74f9354947b8fa");
+  assert.equal(manifest.provenance.producerJarSha256, '2ee7aa8ea7e76b0cf10cac558fc123d4326491087ae905f65b74f9354947b8fa');
   assert.match(manifest.provenance.runtimeSha256, /^[a-f0-9]{64}$/);
   assert.match(manifest.provenance.definitionClosureSha256, /^[a-f0-9]{64}$/);
-  assert.deepEqual(manifest.cases.map(c => c.caseName).sort(), names.sort());
-  for (const c of manifest.cases) {
-    assert.equal(c.state, 'generated');
-    assert.ok(c.artifacts.some(a => a.resourceType === 'Questionnaire'));
-    assert.ok(c.artifacts.some(a => a.resourceType === 'QuestionnaireResponse'));
-    for (const artifact of c.artifacts) {
-      const file = join(example, artifact.path);
-      assert.ok(existsSync(file), artifact.path);
-      assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), artifact.sha256, artifact.path);
-    }
+  for (const id of lists.inventory) {
+    const { q, qr } = checked.index.load(id);
+    assert.equal(q.resourceType, 'Questionnaire');
+    assert.equal(qr.resourceType, 'QuestionnaireResponse');
   }
-  const regression = resolveCelSuite(example, 'regression');
-  assert.equal(regression.ok, true, JSON.stringify(regression.diagnostics));
-  assert.ok(regression.suite.files.some(f => f.role === 'regression'));
-  assert.equal(regression.suite.files.reduce((n, f) => n + f.graph.cel.statements.filter(s => s.type === 'CELCase').length, 0), 52, 'clinical examples, synthetic uncertainty examples and engineering controls');
-  assert.deepEqual(regression.suite.files.filter(f => f.role === 'mv').map(f => f.sourceFile), mv.suite.files.map(f => f.sourceFile));
 });
 
 test('the Bleph debugger opens the maintained MV workspace', () => {
@@ -93,13 +98,20 @@ test('the L34194 native delivery stays bound to its source snapshot and emitted 
  const base=join(example,'src');
  const files=dir=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]);
  // Bind the verified clinical source and CQL, separately from mutable review state.
- const sources=['crl','cel','cql','anchor-source','provenance','source','refined-source'].flatMap(name=>files(join(base,name))).map(p=>[relative(base,p).replaceAll('\\','/'),p.endsWith('.docx')?readFileSync(p).toString('base64'):readFileSync(p,'utf8').replaceAll('\r\n','\n')]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+ const sources=['crl','cel','cql','anchor-source','provenance','source','refined-source'].flatMap(name=>files(join(base,name)))
+  .filter(p=>dirname(p)!==join(base,'cel/mv') || p===join(base,'cel/mv/default.json'))
+  .map(p=>[relative(base,p).replaceAll('\\','/'),p.endsWith('.docx')?readFileSync(p).toString('base64'):readFileSync(p,'utf8').replaceAll('\r\n','\n')]).sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
  const config=JSON.parse(readFileSync(join(example,'package.json'),'utf8')).crl;
  // Update this evidence binding only after source/result regeneration and native verification.
- assert.equal(createHash('sha256').update(JSON.stringify({sources,config})).digest('hex'),'08de657324829b4488f5828821e2d82075d9a87ef7aec95b03a6b0bcfa87b26d');
+ assert.equal(createHash('sha256').update(JSON.stringify({sources,config})).digest('hex'),'5470d6f6ceb44ab6fa5856093787c4566b92c2225463e28b925e5fccd96f1f31');
  const data=JSON.parse(readFileSync(join(example,'tests/data/fhir/cel-data-manifest.json'),'utf8'));
- const results=JSON.parse(readFileSync(join(example,'tests/results/questionnaire-manifest-mv.json'),'utf8'));
- assert.deepEqual(data.cases.map(c=>c.caseId).sort(),results.cases.map(c=>c.caseId).sort());
+ const results=JSON.parse(readFileSync(join(example,suiteResultsManifestPath('regression')),'utf8'));
+ assert.deepEqual(data.cases.map(c=>[c.caseId,c.sourceFile,c.compartmentDir]),results.cases.map(c=>[c.caseId,c.sourceFile,c.compartmentDir]));
+ const owners=new Map(data.cases.map(c=>[c.caseId,c.sourceFile]));
+ const provenance=JSON.parse(readFileSync(join(base,'provenance/L34194-v27-2025-10-16.provenance.json'),'utf8'));
+ for(const cluster of provenance.clusters)for(const ref of cluster.cel??[]){
+  if(ref.caseId)assert.equal(owners.get(ref.caseId),ref.file,ref.caseId);
+ }
  for(const c of data.cases)for(const a of c.artifacts)assert.equal(createHash('sha256').update(readFileSync(join(example,'tests/data/fhir',a.path))).digest('hex'),a.sha256,a.path);
  const workspace=JSON.parse(readFileSync(join(example,'medical-validation.code-workspace'),'utf8'));
  assert.deepEqual(workspace.settings['crl.medical-validation.paneOrder'],['source','tree']);
@@ -135,9 +147,12 @@ test('the Bleph demo flag is valid and historical verdicts stay outside active M
  assert.equal(file,flag.id+'.json');
  assert.equal(flag.category,'extraction');
  assert.equal(flag.anchor.name,'Cosmetic Surgical Purpose');
+ assert.equal(flag.anchor.scope,'concept');
+ assert.equal(flag.anchor.library,'Blepharoplasty And Blepharoptosis Repair');
  const sample=JSON.parse(readFileSync(join(example,'review-samples/legacy-acceptance-verdicts.json'),'utf8'));
  assert.equal(sample.schemaVersion,2);
- assert.equal(Object.keys(sample.byCaseId).length,2);
+ // Historical examples are separate from live case IDs and keep their original keys.
+ assert.deepEqual(sample.byCaseId,{'cosmetic-outranks-documented-unmet':'pass','cosmetic-both-procedures-unmet':'pass'});
  assert.equal(execFileSync('git', ['ls-files', '--', 'examples/bleph-medical-validation/src/medical-validation/bleph-medical-validation.json'], {cwd: root, encoding: 'utf8'}).trim(), '', 'human MV state is not shipped in the tracked example');
 });
 
@@ -212,7 +227,7 @@ test('the policy shares common checks before selecting procedure-specific eviden
  const provenance=JSON.parse(readFileSync(join(example,'src/provenance/L34194-v27-2025-10-16.provenance.json'),'utf8'));
  const shared=provenance.clusters.find(c=>c.crl.some(r=>r.nodeId==='otherwise/action[0]'));
  assert.deepEqual(shared.items.slice().sort(),['lcd-complaint','lcd-cosmetic','lcd-individual','lcd-minimum']);
- assert.deepEqual(shared.cel.filter(r=>r.file.includes('/mv/')).map(r=>r.caseId).sort(),['ptosis-complaint-unmet','ptosis-necessity-unmet','upper-complaint-unmet','upper-necessity-unmet']);
+ assert.deepEqual(shared.cel.filter(r=>r.file==='src/cel/regression/mv/medical-validation.cel').map(r=>r.caseId).sort(),['ptosis-complaint-unmet','ptosis-necessity-unmet','upper-complaint-unmet','upper-necessity-unmet']);
  const suite=resolveCelSuite(example,'regression');
  assert.equal(suite.ok,true,JSON.stringify(suite.diagnostics));
  const runs=suite.suite.files.flatMap(f=>runCel(f.graph).runs);
@@ -230,8 +245,9 @@ test('the policy shares common checks before selecting procedure-specific eviden
 test('procedure selection uses recency and rejects ambiguous or unrecognized answers',()=>{
  // These selector mutations exercise CRE diagnostics; native coverage is the authored CEL suite.
  for(const mode of ['tie','newer','foreign']){
-  const graph=resolveCelSuite(example,'mv').suite.files[0].graph;
-  const first=graph.cel.statements.find(s=>s.type==='CELCase');
+  const target=s=>s.type==='CELCase'&&s.caseId==='upper-pseudo-mrd-met';
+  const graph=resolveCelSuite(example,'regression').suite.files.find(f=>f.graph.cel.statements.some(target)).graph;
+  const first=graph.cel.statements.find(target);
   const ptosis=graph.cel.statements.find(s=>s.name==='procedure blepharoptosis-repair 2026-01-01');
   if(mode==='foreign'){
    graph.cel.statements.find(s=>s.name==='procedure upper-blepharoplasty 2026-01-01')
@@ -244,7 +260,7 @@ test('procedure selection uses recency and rejects ambiguous or unrecognized ans
      {type:'CELFactRefField',factName:'ptosisPhotos true 2026-01-01'});
    }
   }
-  const result=runCel(graph).runs[0];
+  const result=runCel(graph).runs.find(r=>r.case===first.name);
   if(mode==='newer'){
    assert.equal(result.status,'pass');
    assert.match(result.produced[0].viaWhen,/Blepharoptosis Repair Evidence/);

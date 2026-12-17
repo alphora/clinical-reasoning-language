@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "caseIds": [
+    "upper-pseudo-mrd-met",
+    "upper-side-gaze-met",
+    "upper-other-activity-met",
+    "ptosis-mrd-met",
+    "ptosis-driving-met",
+    "ptosis-other-activity-met",
+    "upper-cosmetic-unmet",
+    "upper-complaint-unmet",
+    "upper-necessity-unmet",
+    "ptosis-cosmetic-unmet",
+    "ptosis-complaint-unmet",
+    "ptosis-necessity-unmet",
+    "upper-skin-unmet",
+    "upper-photos-unmet",
+    "ptosis-mrd-unmet",
+    "ptosis-photos-unmet",
+    "demo-upper-uncertainty-unmet",
+    "demo-ptosis-unguarded-met"
+  ]
+}

@@ -1,4 +1,4 @@
-// Dedicated fixture producer: normal CEL emission selects only src/cel/mv.
+// Dedicated fixture producer: the standalone request lives outside the regression inventory.
 const assert = require('node:assert/strict');
 const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');

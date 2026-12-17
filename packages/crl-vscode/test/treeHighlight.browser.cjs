@@ -2,12 +2,17 @@
 const fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert/strict'),{spawn}=require('child_process'),esbuild=require('esbuild');
 const work=path.resolve(__dirname,'../../..'),out=path.resolve(process.env.CRL_TREE_HIGHLIGHT_OUT||path.join(work,'tmp/tree-highlight-fix/browser'));
 fs.mkdirSync(out,{recursive:true});
-const alias={vscode:path.join(work,'packages/crl-vscode/test/oracle/vscode-stub.ts'),'@smile-digital-health/crl':path.join(work,'packages/crl/dist/index.js'),'@smile-digital-health/crl/provenance':path.join(work,'packages/crl/dist/provenance/index.js'),'@smile-digital-health/crl/language-services':path.join(work,'packages/crl/dist/language-services/index.js')};
+const alias={
+  vscode:path.join(work,'packages/crl-vscode/test/oracle/vscode-stub.ts'),
+  'jsonc-parser':require.resolve('jsonc-parser/lib/esm/main.js'),
+};
 esbuild.buildSync({entryPoints:[path.join(__dirname,'treeHighlight.fixture.ts')],bundle:true,platform:'node',format:'cjs',outfile:path.join(out,'fixture.cjs'),alias});
-const fixture=require(path.join(out,'fixture.cjs')),source=fixture.COCKPIT_WEBVIEW_SCRIPT,data=fixture.fixture(path.join(work,'examples/bleph-medical-validation/src/cel/mv/medical-validation.cel'));
+const fixture=require(path.join(out,'fixture.cjs')),source=fixture.COCKPIT_WEBVIEW_SCRIPT,data=fixture.fixture(path.join(work,'examples/bleph-medical-validation'));
 function handler(type){const marker=`if(m.type==='${type}'){`,at=source.indexOf(marker);assert(at>=0);const start=at+marker.length;let depth=1,end=start;for(;depth&&end<source.length;end++){if(source[end]==='{')depth++;else if(source[end]==='}')depth--;}assert.equal(depth,0);return source.slice(start,end-1);}
 const pinApply=source.slice(source.indexOf('const applyFlowPin='),source.indexOf('let pendingPinFocus='));
-const pinFocus=source.slice(source.indexOf('let pendingPinFocus='),source.indexOf("window.addEventListener('message'"));
+const focusStart=source.indexOf('let pendingPinFocus='),focusEnd=source.indexOf("listen(channel,'message'",focusStart);
+assert(focusStart>=0&&focusEnd>focusStart,'expected pin focus handlers before the channel listener');
+const pinFocus=source.slice(focusStart,focusEnd);
 const renderForPin=handler('render').slice(handler('render').indexOf('if(!pendingPinFocus'),handler('render').indexOf("for(const ta of root.querySelectorAll('textarea[data-note-draft]')){const k=ta.getAttribute",handler('render').indexOf('root.innerHTML=m.html')));
 const clearLeaves=source.slice(source.indexOf('const clrLeaf='),source.indexOf('let pinnedFlowKey='));
 const script=esbuild.buildSync({stdin:{contents:`
@@ -48,7 +53,8 @@ const script=esbuild.buildSync({stdin:{contents:`
    check(rows().filter(n=>n.classList.contains('tree-focus-node')&&n.matches('.flow-crit-row')).every(n=>getComputedStyle(n.querySelector(':scope > .flow-ring')).display!=='none'),'nested criterion path rings visible');
    check(rows().filter(n=>n.classList.contains('tree-focus-node')&&n.matches('.flow-input-row')).every(n=>getComputedStyle(n.querySelector(':scope > .flow-ring')).display!=='none'),'input path rings visible');
    check(rows().filter(n=>data.nodes[n.dataset.flowKey]?.logic).every(n=>!n.classList.contains('tree-focus-node')&&getComputedStyle(n.querySelector(':scope > text')).fill!=='rgb(55, 148, 255)'),'logic labels retain normal color, never blue path');
-   check(rows().filter(n=>n.dataset.flowDecoration==='choices').every(n=>!n.classList.contains('tree-focus-node')),'answers excluded from blue path');
+   // An answer group can be on the path, its individual option codes cannot.
+   check(rows().filter(n=>data.nodes[n.dataset.flowKey]?.choice).every(n=>!n.classList.contains('tree-focus-node')),'answer codes excluded from blue path');
    check([...root.querySelectorAll('[data-flow-logic]')].every(n=>groupGlows(n)===(paint.groupKeys||[]).includes(n.dataset.flowLogic)),'only known on-route Boolean groups get automatic glow');checkGroupColors(paint.groupOutcomes);
    for(const edge of root.querySelectorAll('.flow-edge[data-flow-condition]')){
      const mark=paint.conditions.find(c=>c.key===edge.dataset.flowCondition),on=paint.nodeKeys.includes(edge.dataset.flowFrom)&&paint.nodeKeys.includes(edge.dataset.flowTo);
@@ -67,7 +73,7 @@ const script=esbuild.buildSync({stdin:{contents:`
    check(!manual.querySelector('[data-flow-decoration="choices"]'),'manual Criterion expansion leaves answer choices folded');
    check(!manual.querySelector('[data-flow-input="expanded"]'),'manual Criterion expansion leaves INPUT independent');manual.remove();
    check(root.querySelectorAll('.flow-crit-row').length>0,'nested criterion fixture coverage');
-   check(rows().some(n=>n.dataset.flowDecoration==='choices'),'answer row fixture coverage');
+   check(rows().some(n=>n.dataset.flowDecoration==='choices'&&data.nodes[n.dataset.flowKey]?.choice),'answer code fixture coverage');
    for(const terminal of Object.keys(data.choices)){
      click(row(terminal));const options=data.choices[terminal];
      for(let i=0;i<options.length;i++){if(i)click(root.querySelector('[data-tree-traversal-nav="next"]'));checkPaint();check(options.length>1?root.querySelector('.tree-traversal-nav text').textContent===(i+1)+' of '+options.length:!root.querySelector('.tree-traversal-nav'),'terminal navigator only visible for multiple routes');if(i)check(JSON.stringify([...options[i].nodeKeys].sort())!==JSON.stringify([...options[i-1].nodeKeys].sort()),'Bleph traversal arrows change highlighted body path')}
@@ -123,26 +129,38 @@ const script=esbuild.buildSync({stdin:{contents:`
  const v={postMessage:m=>{window.lastPinRequest=m}},routeCardUi={show:m=>routeCards.show(m),rebind:()=>routeCards?.rebind(),reset:()=>routeCards?.reset()};
  ${clearLeaves}
  ${pinApply}
+ const fld=document.createElement("div"),listen=(target,type,fn,capture)=>target.addEventListener(type,fn,capture),options={tableRow:false};
  ${pinFocus}
  root.addEventListener('click',e=>{const pin=e.target.closest?.('[data-flow-pin]');if(pin){e.preventDefault();e.stopPropagation();toggleFlowPin(pin.dataset.flowPin);}});
  const receiveCards=m=>{${handler('routeCards')}};
  const receiveMarks=m=>{${handler('markLeaves')}};
- const renderPinned=m=>{${renderForPin}};
+ const renderPinned=m=>{let uncertaintyDisclosures;const keepViewport=undefined;${renderForPin}};
  const showPinned=(current,focusRequest)=>{
    pin=data.pinnedRows.find(r=>r.caseId===current.caseId&&r.routeId===current.routeId&&r.traversalKey===current.traversalKey);ui.reset();pinned=true;
    renderPinned({gen:gen+1,indexVersion:1,mode:'medical-validation',preserveViewport:true,pinFocusRequest:focusRequest,html:pin.html});
    const nav=traversalRouteNeighbors(data.pinnedRows,pin,data.terminalOrder);
-   receiveCards({gen,token:'pin',pinKey:pin.leafKey,label:pin.caseId,cards:pin.cards,showQuestions:true,routeKeys:pin.routeKeys,pathNodeKeys:pin.pathNodeKeys,pathGroupKeys:pin.pathGroupKeys,pathGroupOutcomes:pin.pathGroupOutcomes,focusRequest,navigation:{current:nav.index+1,total:nav.total,previous:!!nav.previous,next:!!nav.next}});
+   receiveCards({gen,token:'pin',pinKey:pin.leafKey,label:pin.caseId,cards:pin.cards,questionMode:'inline',routeKeys:pin.routeKeys,pathNodeKeys:pin.pathNodeKeys,pathGroupKeys:pin.pathGroupKeys,pathGroupOutcomes:pin.pathGroupOutcomes,focusRequest,navigation:{current:nav.index+1,total:nav.total,previous:!!nav.previous,next:!!nav.next}});
    receiveMarks({gen,routeKeys:pin.routeKeys,routeLabel:pin.caseId,pinnedMarks:{...pin.marks,pathNodeKeys:pin.pathNodeKeys,pathGroupKeys:pin.pathGroupKeys,pathGroupOutcomes:pin.pathGroupOutcomes}});
  };
  window.runPinnedChecks=()=>{
    const pinnedStyle=document.createElement('style');pinnedStyle.textContent=ROUTE_CARD_STYLE;document.head.append(pinnedStyle);
    routeCards=installRouteCards(root,{postMessage:m=>{if(m.type==='navigatePinnedBranch'){const nav=traversalRouteNeighbors(data.pinnedRows,pin,data.terminalOrder);const next=m.dir==='next'?nav.next:nav.previous;if(next)showPinned(next,'branch-navigation')}}},()=>gen);
    const first=data.pinnedRows.find(r=>r.leafKey===data.terminalOrder[0]);showPinned(first);const visited=[];
-   for(let i=0;i<6;i++){
-     check(root.querySelector('.route-leaf-nav-count').textContent===(i+1)+' of 6','pinned count uses tree traversal total');
+   const routeCount=data.terminalOrder.length;
+   for(let i=0;i<routeCount;i++){
+     check(root.querySelector('.route-leaf-nav-count').textContent===(i+1)+' of '+routeCount,'pinned count uses tree traversal total');
      check(!root.querySelector('[data-flow-decoration="choices"]'),'pinned auto INPUT reveal does not open answer choices');
-     check(root.querySelectorAll('.route-card').length===pin.cards.length,'all real pinned questions attached without manual INPUT expansion');
+     // A question can be shown on both its original node and a later uncertainty check.
+     const shown=[...root.querySelectorAll('.route-card')];
+     const expected=pin.cards.flatMap(card=>(card.occurrences??[card]).map(o=>
+       JSON.stringify([card.id,o.ownerKey,JSON.stringify([card.library,card.concept])]))).sort();
+     const actual=shown.map(n=>{
+       const owner=row(n.dataset.ownerKey);
+       return JSON.stringify([n.dataset.cardId,owner?.dataset.flowWhen,owner?.dataset.flowQuestion]);
+     }).sort();
+     check(actual.length===expected.length,'each authored occurrence has one placement on '+pin.caseId);
+     check(actual.every((placement,index)=>placement===expected[index]),'each question attached to its authored owner on '+pin.caseId);
+     check(new Set(shown.map(n=>JSON.stringify([n.dataset.cardId,n.dataset.ownerKey]))).size===shown.length,'no duplicate question at a single node');
      check(rows().filter(n=>!n.classList.contains('flow-focus-hidden')&&!n.dataset.flowOutline).every(n=>pin.routeKeys.includes(n.dataset.flowKey)),'actual pin handler shows only current structural route');
      check(rows().every(n=>n.classList.contains('pinned-traversal-node')===pin.pathNodeKeys.includes(n.dataset.flowKey)),'pinned selected blue keys match tree paint');
      check(rows().filter(n=>n.querySelector(':scope > .flow-ring')).every(n=>(getComputedStyle(n.querySelector(':scope > .flow-ring')).display!=='none')===pin.pathNodeKeys.includes(n.dataset.flowKey)),'actual pinned blue rings match only the selected display route');
@@ -152,14 +170,14 @@ const script=esbuild.buildSync({stdin:{contents:`
      receiveMarks({gen:gen-1,pinnedMarks:{pathGroupKeys:[],pathGroupOutcomes:[]}});
      check([...root.querySelectorAll('.flow-group-halo')].map(h=>h.getAttribute('class')).join('|')===beforeStale,'stale markLeaves cannot clear or recolor current pinned groups');
      for(const c of pin.conditions)check(rows().filter(n=>pin.nodes[n.dataset.flowKey]?.outline&&!pin.nodes[n.dataset.flowKey]?.logic&&!pin.nodes[n.dataset.flowKey]?.choice&&pin.nodes[n.dataset.flowKey]?.owner===c.key).every(n=>n.classList.contains('pinned-traversal-node')),'pinned criterion route nodes blue regardless of truth');
-     visited.push(pin.traversalKey);if(i<5)click(root.querySelector('.route-branch-nav[aria-label="Next traversal"]'));
+     visited.push(pin.traversalKey);if(i+1<routeCount)click(root.querySelector('.route-branch-nav[aria-label="Next traversal"]'));
    }
-   check(new Set(visited).size===6,'pinned arrows visit all six grouped Bleph traversals');
+   check(new Set(visited).size===routeCount,'pinned arrows visit all grouped Bleph traversals');
    check(root.querySelector('.route-branch-nav[aria-label="Next traversal"]').getAttribute('aria-disabled')==='true','last pinned traversal next disabled');
-   for(let i=4;i>=0;i--){click(root.querySelector('.route-branch-nav[aria-label="Previous traversal"]'));check(root.querySelector('.route-leaf-nav-count').textContent===(i+1)+' of 6','pinned previous traverses every display route')}
+   for(let i=routeCount-2;i>=0;i--){click(root.querySelector('.route-branch-nav[aria-label="Previous traversal"]'));check(root.querySelector('.route-leaf-nav-count').textContent===(i+1)+' of '+routeCount,'pinned previous traverses every display route')}
    check(root.querySelector('.route-branch-nav[aria-label="Previous traversal"]').getAttribute('aria-disabled')==='true','first pinned traversal previous disabled');
    const duplicate=data.pinnedRows.find(r=>r.caseId!==first.caseId&&r.traversalKey===first.traversalKey);check(!!duplicate,'duplicate case fixture coverage');showPinned(duplicate);
-   check(pin.caseId===duplicate.caseId&&root.querySelector('.route-leaf-nav-count').textContent==='1 of 6','duplicate case preserves pin data and maps to existing stop');
+   check(pin.caseId===duplicate.caseId&&root.querySelector('.route-leaf-nav-count').textContent==='1 of '+routeCount,'duplicate case preserves pin data and maps to existing stop');
    return {checks:checks.length,pinnedTraversals:new Set(visited).size};
  };
  window.runPinFocusChecks=async()=>{
@@ -198,7 +216,7 @@ const script=esbuild.buildSync({stdin:{contents:`
      check(JSON.stringify(left.questions)!==JSON.stringify(right.questions),'grouped highlight routes retain different actual question answers');
      return {left,right,visibleGraphsIdentical,operandMarksIdentical,intentionallyGrouped:true};
    });
-   return {authoredCases:data.pinnedRows.length,terminals:data.terminalOrder.length,traversals:6,pairs,scope:'Current authored Bleph execution traces and actual source-built pin/cards/marks handlers, not all feasible policy executions or installed/native acceptance.'};
+   return {authoredCases:data.pinnedRows.length,terminals:data.terminalOrder.length,traversals:new Set(data.pinnedRows.map(row=>row.traversalKey)).size,pairs,scope:'Current authored Bleph execution traces and actual source-built pin/cards/marks handlers, not all feasible policy executions or installed/native acceptance.'};
  };
  window.showAuto=()=>{
    const terminal=Object.keys(data.auto)[1],snap=data.auto[terminal][0];pinnedFlowKey='';pinned=false;routeCards.reset();ui.reset();root.innerHTML=snap.html;
@@ -283,7 +301,7 @@ const script=esbuild.buildSync({stdin:{contents:`
        check([...box.querySelectorAll('[data-flow-key]')].filter(n=>n.dataset.flowComponent&&n.classList.contains('tree-focus-node')).every(n=>n.dataset.flowComponent==='expanded'),'path criteria expanded when terminal selected');
      }
    }
-   // Two-step redraw fixture tests focus cancellation independently of Bleph's six grouped choices.
+   // Two-step redraw fixture tests focus cancellation independently of Bleph's grouped choices.
    const key=Object.keys(data.auto)[0];data.auto[key].push(data.auto[key][0]);terminal=key;box.innerHTML=data.collapsedHtml;click(node());
    check(box.querySelector('.tree-traversal-nav text').textContent==='1 of 2','future multiple-route navigator still available');
    check(box.querySelector('[data-tree-traversal-nav="previous"] text').textContent==='←'&&box.querySelector('[data-tree-traversal-nav="next"] text').textContent==='→','future route navigator renders the original arrow glyphs');
@@ -319,14 +337,18 @@ async function rpc(target,method,params={}){
    const endpoint='http://127.0.0.1:'+fs.readFileSync(portFile,'utf8').split(/\r?\n/)[0];target=await(await fetch(endpoint+'/json/new?'+encodeURIComponent('http://127.0.0.1:'+server.address().port),{method:'PUT'})).json();
    const evaluate=async expression=>{const r=await rpc(target,'Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value};
    let ready=false;for(let i=0;i<100&&!ready;i++){try{ready=await evaluate('window.ready===true')}catch(e){if(!/Execution context was destroyed|Cannot find context/.test(String(e)))throw e}if(!ready)await sleep(50)}assert(ready,'Browser did not load');
-   const receipt=await evaluate('runChecks()');assert.equal(receipt.terminals,6);assert.equal(receipt.traversals,6);
+   const receipt=await evaluate('runChecks()');assert.equal(receipt.terminals,7);assert.equal(receipt.traversals,7);
    await evaluate(`showTraversal(Object.keys(data.choices)[1])`);
    const screenshot=await rpc(target,'Page.captureScreenshot',{format:'png',captureBeyondViewport:true});fs.writeFileSync(path.join(out,'highlight.png'),Buffer.from(screenshot.data,'base64'));
    await evaluate(`showTraversal(Object.keys(data.choices)[2])`);const otherScreenshot=await rpc(target,'Page.captureScreenshot',{format:'png',captureBeyondViewport:true});fs.writeFileSync(path.join(out,'other-traversal.png'),Buffer.from(otherScreenshot.data,'base64'));
    await evaluate('showInput()');const inputScreenshot=await rpc(target,'Page.captureScreenshot',{format:'png',captureBeyondViewport:true});fs.writeFileSync(path.join(out,'input-focus.png'),Buffer.from(inputScreenshot.data,'base64'));
-   Object.assign(receipt,await evaluate('runPinnedChecks()'));const pinnedScreenshot=await rpc(target,'Page.captureScreenshot',{format:'png',captureBeyondViewport:true});fs.writeFileSync(path.join(out,'pinned-six.png'),Buffer.from(pinnedScreenshot.data,'base64'));
+   Object.assign(receipt,await evaluate('runPinnedChecks()'));
+   assert.equal(receipt.pinnedTraversals,7);
+   const pinnedScreenshot=await rpc(target,'Page.captureScreenshot',{format:'png',captureBeyondViewport:true});fs.writeFileSync(path.join(out,'pinned-branches.png'),Buffer.from(pinnedScreenshot.data,'base64'));
    Object.assign(receipt,await evaluate('runPinFocusChecks()'));
-   fs.writeFileSync(path.join(out,'route-audit.json'),JSON.stringify(await evaluate('auditPinned()'),null,2));
+   const audit=await evaluate('auditPinned()');
+   assert.equal(audit.traversals,receipt.pinnedTraversals);
+   fs.writeFileSync(path.join(out,'route-audit.json'),JSON.stringify(audit,null,2));
    Object.assign(receipt,await evaluate('runDisclosureChecks()'));
    const fullScreenshot=async name=>{const metrics=await rpc(target,'Page.getLayoutMetrics'),size=metrics.cssContentSize??metrics.contentSize;const shot=await rpc(target,'Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:size.width,height:size.height,scale:1}});fs.writeFileSync(path.join(out,name+'.png'),Buffer.from(shot.data,'base64'))};
    await evaluate('showAuto()');await fullScreenshot('auto-criteria');
