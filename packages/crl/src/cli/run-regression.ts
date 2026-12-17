@@ -14,7 +14,7 @@ try {
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
     if (flag === "--help") {
-      console.log(`crl-run-regression --project <policy> [--native [--jar <engine.jar>] [--case-timeout-ms <ms>] [--retry-from <manifest>] [--workers <n>] [--evidence-root <new-absolute-directory> [--evidence-batch-mib <1..4096>]]]\nRuns each MV and regression CEL file once. Default: CRE checks only, no FHIR emission. --native enables the JVM and writes results to a new temporary directory. --retry-from retains compatible successes in that earlier regression run. Evidence defaults to ${REGRESSION_EVIDENCE_MIB} MiB per batch.`);
+      console.log(`crl-run-regression --project <policy> [--native [--jar <engine.jar>] [--case-timeout-ms <ms>] [--retry-from <manifest>] [--workers <n>] [--evidence-root <new-absolute-directory> [--evidence-batch-mib <1..4096>]]]\nRuns the full regression inventory once. Default: CRE checks only, no FHIR emission. --native enables the JVM and writes results to a new temporary directory. --retry-from retains compatible successes in the original scratch directory under the same temporary parent. Evidence defaults to ${REGRESSION_EVIDENCE_MIB} MiB per batch.`);
       process.exit(0);
     }
     if (flag === "--native") options.native = true;
@@ -46,7 +46,7 @@ try {
   }
   if (lifecycle.interrupted) return;
   console.log(JSON.stringify({ checks, ...(native ? { native } : {}) }, null, 2));
-  process.exitCode = checks.success && (!options.native || (native?.ok && native.failed === 0 && native.evidence?.complete!==false)) ? 0 : 2;
+  process.exitCode = checks.success && (!options.native || (native?.ok && native.failed === 0 && native.evidence?.complete!==false && native.readiness?.ok !== false)) ? 0 : 2;
 } catch (error) { console.error(String(error)); process.exitCode = 1; }
 
 }

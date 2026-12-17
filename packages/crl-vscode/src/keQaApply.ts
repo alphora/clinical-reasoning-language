@@ -1,10 +1,10 @@
 // REFACTOR:grounded (MV/KE): explicit KE application writes only KE-owned content; MV status remains manual.
-import { existsSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,cpSync,rmSync,readdirSync } from 'node:fs';
+import { existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync,cpSync,rmSync,readdirSync } from 'node:fs';
 import { join,resolve,relative,dirname,basename,isAbsolute,sep } from 'node:path';
 import {createHash} from 'node:crypto';
 import { loadFlags,mvReviewStatus,mvFlagRevision,canonicalMvValue,qaEditFlagId,resolveImports,findProjectRoot,
   emitCrlTwoLane,writeTwoLane,definitionClosureDigest,resolveCelImports,resolveDefinedByTarget,tokenizeCEL,
-  resolveCelSuite,emitCelSuite,writeEmitResult,produceResults,nativeResultsCurrent,localCanonicalReview,
+  resolveCelSuite,emitCelSuite,writeEmitResult,produceResults,nativeResultsCurrent,localCanonicalReview,suiteResultsManifestPath,
   type MvFlag,type QaEditRequest,type ProduceRequest,type ProduceOutcome } from '@smile-digital-health/crl';
 import { planPresentationEdit,planTerminologyEdit,planAnswerClassificationEdit } from '@smile-digital-health/crl/language-services';
 import { resolveWordingTarget } from './presentationProposal';
@@ -132,6 +132,14 @@ export async function runKeUpdates(input:KeUpdateInput,services:KeApplyServices)
   }
   if(incomplete.length || recovery.errors.length)throw Error('An interrupted KE update needs recovery. Invoke recover before applying another update.');
   const selected=selectedRequests(root,input.requests),suite=resolveCelSuite(root);if(!suite.ok || !suite.suite.policyPath)throw Error('The artifact has no unique policy and MV case suite.');
+  // Source-only staging cannot see a regression inventory retained across a source checkout.
+  const usesRegression = () => !!suite.suite.caseLists || !!lstatSync(join(root,suiteResultsManifestPath('regression')),{throwIfNoEntry:false});
+  const assertMvDestination = () => {
+    if (usesRegression()) {
+      throw Error('KE Updates cannot replace the full regression inventory. Reprocess this policy through Pipeline.');
+    }
+  };
+  if (input.operation === 'apply') assertMvDestination();
   const policy=suite.suite.policyPath,publication=mvPublicationOptions(root);assertSingleLocalPolicy(root,policy,publication);
   mkdirSync(services.storageRoot,{recursive:true});
   const scratch=mkdtempSync(join(services.storageRoot,'ke-updates-')),stage=join(scratch,basename(root));
@@ -156,7 +164,8 @@ export async function runKeUpdates(input:KeUpdateInput,services:KeApplyServices)
       })).digest('hex');
       return {ok:true,schemaVersion:1,state:'preview',requiredScopes:scopes,requests:input.requests,changes:sourceChanges,clearedCases:cleared,
         changedPaths:changes.map(u=>relative(root,u.path).replace(/\\/g,'/')),basis,
-        refreshedFolders:['tests/results',...(cleared.length?['tests/data/fhir']:[])]};
+        ...(usesRegression() ? {refreshedFolders:[],message:'Reprocess through Pipeline to refresh the full regression inventory.'} :
+          {refreshedFolders:['tests/results',...(cleared.length?['tests/data/fhir']:[])]})};
     }
     const localReview=localCanonicalReview(emitted.fhir.resources,Object.fromEntries(emitted.cqlLibraries.map(c=>[c.outputFilename,c.cql]))).projection;
     if(!changed().length && nativeResultsCurrent(root,digest,pd,services.crlVersion,localReview)){
@@ -169,6 +178,7 @@ export async function runKeUpdates(input:KeUpdateInput,services:KeApplyServices)
       retainStaticQuestionDescriptions(stage,emitted.fhir.resources.map(r=>r.resource),result);
       if(cleared.length){const stagedSuite=resolveCelSuite(stage),clock=result.manifest.provenance.inputClock;if(!stagedSuite.ok || typeof clock!=='string')throw Error('The candidate case suite or native replay clock is unavailable.');const data=emitCelSuite(stagedSuite.suite,new Date(clock));writeEmitResult(data.result,join(stage,'tests/data/fhir'));units.push({path:join(root,'tests/data/fhir'),after:preservePlaceholders(readEditTree(join(root,'tests/data/fhir')),readEditTree(join(stage,'tests/data/fhir')))});}
     }
+    assertMvDestination();
     units.push({path:join(root,'tests/results'),after:preservePlaceholders(readEditTree(join(root,'tests/results')),readEditTree(join(stage,'tests/results')))});
     // KELP locks the scopes; this checks the selected intent remains the one the KE explicitly invoked.
     selectedRequests(root,input.requests);

@@ -26,6 +26,19 @@ it.each(['emit','regression'])('native %s CLI forwards capture and exits nonzero
   }finally{process.argv=argv;rmSync(root,{recursive:true,force:true});}
 });
 
+it('blocks installation on failed list readiness even with complete capture and zero clinical failures', async () => {
+  vi.resetModules();
+  const argv = process.argv;
+  process.argv = ['node','test','--project','fixture','--native'];
+  control.produce.mockResolvedValue({ok:true,failed:0,evidence:{complete:true},readiness:{ok:false,reason:'unmatched response'}});
+  vi.spyOn(console,'log').mockImplementation(()=>{});
+  try {
+    await import('../run-regression');
+    await vi.waitFor(()=>expect(control.produce).toHaveBeenCalledTimes(1));
+    await vi.waitFor(()=>expect(process.exitCode).toBe(2));
+  } finally { process.argv = argv; }
+});
+
 it.each(['0', '-1', '1.5', '1e2', '0x20', '4097', 'NaN', 'no-root', 'no-native'])('refuses invalid evidence budget %s before the producer', async value => {
   vi.resetModules();
   const argv = process.argv;

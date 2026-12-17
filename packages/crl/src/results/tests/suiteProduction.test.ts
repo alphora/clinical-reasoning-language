@@ -1,6 +1,6 @@
 // REFACTOR:grounded: real suite/data/filesystem path; only the external JVM is substituted.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
@@ -15,11 +15,17 @@ vi.mock("node:fs", async original => {
 });
 import { produceResults, produceRegressionResults, inspectNativeRuntime } from "../produce";
 import { readSuiteResult } from "../readSuiteResult";
+import { listPublicationOptions, verifyRegressionResults } from "../verifiedRegression";
+import { nativeResultsCurrent } from "../current";
+import { ENGINE_JAR_SOURCE } from "../spawn";
+import { uniqueCapSlug } from "../../fhir-emitter/slug";
+import type { ProducerManifest } from "../manifest";
+const listFixture = vi.hoisted(() => ({ enabled: false, noForm: "", omitQr: false }));
 import type { ProducerCaseState } from "../manifest";
 import { emitResultDefinitionClosure } from '../definitionClosure';
 
 const engine = vi.hoisted(() => ({ state: "generated" as ProducerCaseState, calls: 0, javaExe:"fake-java", hasInputs: true, inputChanged: undefined as (() => void) | undefined, wait: undefined as ((input?:{repoPath:string;caseName:string}) => Promise<void>) | undefined, active:0,peak:0,fingerprints:0,prepFailAt:0,prepGate:undefined as Promise<void>|undefined,onPrepFail:undefined as (()=>void)|undefined, probeWait: undefined as Promise<void> | undefined, uncertainAt: 0 }));
-vi.mock("../spawn", async original => ({ ...await original<typeof import("../spawn")>(), verifyJar: () => ({ ok: true, hasLauncher: true, sha256: "engine-sha" }), resolveJavaAsync: async () => { await engine.probeWait; return { ok: true, javaExe: engine.javaExe, major: 21 }; } }));
+vi.mock("../spawn", async original => ({ ...await original<typeof import("../spawn")>(), verifyJar: () => ({ ok: true, hasLauncher: true, sha256: ENGINE_JAR_SOURCE.sha256 }), resolveJavaAsync: async () => { await engine.probeWait; return { ok: true, javaExe: engine.javaExe, major: 21 }; } }));
 vi.mock("../runtimeFingerprint", async original => ({ ...await original<typeof import("../runtimeFingerprint")>(), runtimeFingerprint: async () => {engine.fingerprints++;if(engine.fingerprints===engine.prepFailAt){await engine.prepGate;engine.onPrepFail?.();throw new Error("preparation control failed");}return {sha256:"a".repeat(64),cleanupConfirmed:true};} }));
 vi.mock('../nativeWorker',async original=>{
   const real=await original<typeof import('../nativeWorker')>();
@@ -32,6 +38,24 @@ vi.mock("../../emit-two-lane", () => ({ emitCrlTwoLane: (_path: string, options:
 ] } }) }));
 vi.mock("../runProducer", () => ({ runOneCase: async (opts: { artifactRoot: string; evidence?: import("../batchEvidence").CaseEvidenceCapture }, input: { caseName: string; compartmentId: string;repoPath:string }) => {
   const call=++engine.calls;engine.active++;engine.peak=Math.max(engine.peak,engine.active);try{await engine.wait?.(input);}finally{engine.active--;}engine.inputChanged?.();
+  if (listFixture.enabled) {
+    const compartmentDir = "patient/" + input.compartmentId;
+    if (listFixture.noForm && input.compartmentId.includes(listFixture.noForm)) {
+      return { caseName: input.caseName, compartmentDir, state: "no-questionnaire", reason: "engine offered no questionnaire for this path" };
+    }
+    const id = uniqueCapSlug("policy-" + input.compartmentId, 64);
+    const url = "https://example.org/fhir/Questionnaire/policy-" + input.compartmentId;
+    const types = listFixture.omitQr ? ["Questionnaire"] : ["Questionnaire","QuestionnaireResponse"];
+    const artifacts = types.map(resourceType => {
+      const path = `tests/results/fhir/${compartmentDir}/${resourceType.toLowerCase()}/${id}.json`;
+      const bytes = JSON.stringify({ resourceType, id, ...(resourceType === "Questionnaire" ? { url } :
+        { questionnaire: url, subject: { reference: "Patient/" + input.compartmentId } }) });
+      const file = join(opts.artifactRoot, path);
+      mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
+      return { path, resourceType, id, sha256: suiteHash(bytes) };
+    });
+    return { caseName: input.caseName, compartmentDir, state: "generated", artifacts };
+  }
   const artifacts = ["Questionnaire", "QuestionnaireResponse"].map(resourceType => {
     const path = `tests/results/fhir/patient/${input.compartmentId}/${resourceType.toLowerCase()}/form.json`;
     const bytes = JSON.stringify({ resourceType, id: "form" }) + "\n";
@@ -63,6 +87,7 @@ case "Same name":
 - fact is "A".
 `;
 beforeEach(() => {
+  listFixture.enabled = false; listFixture.noForm = ""; listFixture.omitQr = false;
   engine.javaExe="fake-java";engine.state = "generated"; engine.calls = 0; engine.hasInputs = true; engine.inputChanged = undefined; engine.wait = undefined; engine.probeWait = undefined; engine.uncertainAt = 0;engine.active=0;engine.peak=0;engine.fingerprints=0;engine.prepFailAt=0;engine.prepGate=undefined;engine.onPrepFail=undefined;
   root = mkdtempSync(join(tmpdir(), "crl-suite-results-")); roots.push(root);
   put("package.json", JSON.stringify({ name: "results", version: "1.0.0", crl: { canonicalBase: "http://example.org/results" } }));
@@ -95,6 +120,155 @@ it.each([false, true])("protects installed inventory independently of the input 
   expect(r).toMatchObject({ ok: false, reason: expect.stringContaining("full regression") });
   expect(readFileSync(manifest, "utf8")).toBe("original");
   expect(engine.calls).toBe(0);
+});
+
+async function listedRun() {
+  listFixture.enabled = true;
+  put("package.json", JSON.stringify({ name: "results", version: "1.0.0", crl: { canonicalBase: "http://example.org/results", date: "2026-10-03" } }));
+  for (const id of ["a", "b"]) renameSync(join(root, "src/cel/mv", id + ".cel"), join(root, "src/cel/regression", id + ".cel"));
+  for (const [name, id] of [["default", "a"], ["selected", "b"]]) put("src/cel/mv/" + name + ".json", JSON.stringify({schemaVersion: 1, caseIds: [id]}));
+  const args = { ...request(), projectPath: root, crlVersion: require("../../../package.json").version, jarSha256: ENGINE_JAR_SOURCE.sha256 };
+  const result = await produceRegressionResults(args);
+  if (!result.ok) throw new Error(result.reason);
+  const resultsRoot = dirname(dirname(dirname(result.manifestPath)));
+  roots.push(resultsRoot);
+  return { result, args, resultsRoot, pins: { resultsRoot } };
+}
+
+it("verifies staged pairs with original identity and distinguishes independent runtime verification", async () => {
+  listFixture.noForm = "control";
+  const { result, pins, resultsRoot } = await listedRun();
+  expect(result.readiness).toEqual({ ok: true });
+  const checked = verifyRegressionResults(root, pins);
+  if (!checked.ok) throw new Error(checked.reason);
+  expect([...checked.index.eligible]).toEqual(["a","b"]);
+  expect(checked.index.runtimeVerified).toBe(false);
+  expect(checked.index.cases.size).toBe(3);
+  expect(() => checked.index.load("control")).toThrow(/no valid/);
+  const b = checked.index.load("b");
+  expect(b.qr.questionnaire).toBe(b.q.url);
+  const bound = verifyRegressionResults(root, { ...pins, runtimeSha256: result.manifest.provenance.runtimeSha256 });
+  expect(bound.ok && bound.index.runtimeVerified).toBe(true);
+  for (const bad of [{ runtimeSha256: "a".repeat(64) }, { jarSha256: "wrong" }, { crlVersion: "wrong" }]) {
+    expect(verifyRegressionResults(root, { ...pins, ...bad }).ok).toBe(false);
+  }
+  expect(verifyRegressionResults(root)).toMatchObject({ ok: false, reason: expect.stringContaining("Install the complete") });
+  cpSync(join(resultsRoot, "tests/results"), join(root, "tests/results"), { recursive: true });
+  const digest = checked.index.definitionClosureSha256;
+  expect(nativeResultsCurrent(root, digest, "policy", result.manifest.provenance.crlVersion)).toBe(false);
+  expect(readSuiteResult(root, checked.index.cases.get("b")!.compartmentDir, digest).qr).toEqual(b.qr);
+  expect(readSuiteResult(root, checked.index.cases.get("a")!.compartmentDir, digest).q).toBeUndefined();
+  put("tests/results/questionnaire-manifest-regression.json", JSON.stringify({ ...result.manifest,
+    provenance: {...result.manifest.provenance, crlVersion: "older-version"} }));
+  expect(readSuiteResult(root, checked.index.cases.get("b")!.compartmentDir, digest)).toMatchObject({stale:true});
+  expect(verifyRegressionResults(root, {crlVersion:"older-version"}).ok).toBe(true);
+  put("tests/results/questionnaire-manifest-regression.json", JSON.stringify(result.manifest));
+  put("tests/results/questionnaire-manifest-mv.json", "stale legacy manifest");
+  expect(verifyRegressionResults(root)).toMatchObject({ ok:false, reason:expect.stringContaining("Unexpected saved") });
+  put("src/cel/mv/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["control"] }));
+  expect(verifyRegressionResults(root, pins)).toMatchObject({ ok: false, reason: expect.stringContaining("selected.json") });
+  expect(engine.calls).toBe(3);
+});
+
+it("accepts local publication dates across UTC midnight and rejects invalid calendar days", () => {
+  for (const date of ["2026-10-03T23:30:00-05:00", "2026-10-03T00:00:00+05:00"]) {
+    put("package.json", JSON.stringify({crl:{date}}));
+    expect(listPublicationOptions(root).date).toBe(date);
+  }
+  put("package.json", JSON.stringify({crl:{date:"2026-02-29T23:30:00-05:00"}}));
+  expect(() => listPublicationOptions(root)).toThrow(/crl.date/);
+});
+
+it("never retries into a second checkout's installed regression results", async () => {
+  const { result, resultsRoot, args } = await listedRun();
+  const other = mkdtempSync(join(tmpdir(),"crl-regression-")); roots.push(other);
+  cpSync(root,other,{ recursive:true });
+  cpSync(join(resultsRoot,"tests"),join(other,"tests"),{ recursive:true });
+  put("src/cel/regression/control.cel",cel("Control","changed"));
+  const snapshot = () => readdirSync(other, {recursive:true,withFileTypes:true}).filter(e => e.isFile()).map(e =>
+    [e.name,suiteHash(readFileSync(join(e.parentPath,e.name),"utf8"))]);
+  const before = snapshot();
+  const retryFrom = result.manifestPath.replace(resultsRoot,other);
+  expect(await produceRegressionResults({...args,retryFrom})).toMatchObject({ok:false, reason:expect.stringContaining("scratch")});
+  expect(snapshot()).toEqual(before);
+  expect(engine.calls).toBe(3);
+});
+
+it.each(["stale","link"])("checks the final tree after retry pruning (%s)", async kind => {
+  const { result, resultsRoot, args } = await listedRun();
+  const path = join(resultsRoot, "tests/results/fhir", "extra");
+  if (kind === "link") symlinkSync(root,path,"junction");
+  else writeFileSync(path,"unclaimed");
+  const fs = await import("node:fs");
+  const remove = fs.rmSync;
+  const mock = vi.spyOn(fs,"rmSync").mockImplementation((file,opts) => {
+    if (file === path) throw new Error("file busy");
+    remove(file,opts);
+  });
+  const retry = await produceRegressionResults({...args,retryFrom:result.manifestPath}).finally(() => mock.mockRestore());
+  expect(retry).toMatchObject({ok:true,readiness:{ok:false}});
+  expect(engine.calls).toBe(3);
+});
+
+it("preserves clinical outcomes while refusing a Q-only set for staging", async () => {
+  listFixture.omitQr = true;
+  const { result, pins } = await listedRun();
+  expect(result.failed).toBe(0);
+  expect(result.readiness?.ok).toBe(false);
+  expect(verifyRegressionResults(root, pins).ok).toBe(false);
+});
+
+it("refuses selected no-form cases and mismatched publication options", async () => {
+  listFixture.noForm = "clinical-b";
+  const { result, args } = await listedRun();
+  expect(result.failed).toBe(0);
+  expect(result.readiness).toMatchObject({ ok: false, reason: expect.stringContaining("selected.json") });
+  const wrong = await produceRegressionResults({ ...args, definitionOptions: { date: "2025-01-01" } });
+  expect(wrong).toMatchObject({ ok: false, reason: expect.stringContaining("crl.date") });
+  expect(engine.calls).toBe(3);
+});
+
+it("fails closed on stale, incomplete, cross-case and unbound stored results without running native", async () => {
+  const { result, resultsRoot, pins } = await listedRun();
+  const mutate = (change: (m: ProducerManifest) => void) => {
+    const m = structuredClone(result.manifest); change(m);
+    writeFileSync(result.manifestPath, JSON.stringify(m));
+    expect(verifyRegressionResults(root, pins).ok).toBe(false);
+  };
+  mutate(m => { m.cases.pop(); });
+  mutate(m => { m.cases[0].caseId = m.cases[1].caseId; });
+  mutate(m => { m.cases[0].sourceFile = "src/cel/mv/legacy.cel"; });
+  mutate(m => { m.cases[0].caseName = "renamed"; });
+  mutate(m => { m.cases[0].inputSha256 = "a".repeat(64); });
+  mutate(m => { m.cases[0].state = "populate-degraded"; });
+  mutate(m => { m.provenance.inputClock = "invalid"; });
+  mutate(m => { m.provenance.definitionClosureSha256 = "a".repeat(64); });
+  mutate(m => { m.cases[0].artifacts![0].path = "../outside.json"; });
+  mutate(m => { m.cases[0].artifacts = m.cases[1].artifacts; });
+  mutate(m => { m.cases[0].artifacts!.shift(); });
+  writeFileSync(result.manifestPath, JSON.stringify(result.manifest));
+  const checked = verifyRegressionResults(root, pins);
+  if (!checked.ok) throw new Error(checked.reason);
+  const file = join(resultsRoot, result.manifest.cases[0].artifacts![1].path);
+  const qr = JSON.parse(readFileSync(file, "utf8"));
+  for (const bad of [{ ...qr, questionnaire: "" }, { ...qr, subject: { reference: "Patient/other" } }]) {
+    const bytes = JSON.stringify(bad);
+    writeFileSync(file, bytes);
+    mutate(m => { m.cases[0].artifacts![1].sha256 = suiteHash(bytes); });
+    expect(() => checked.index.load("a")).toThrow();
+  }
+  expect(engine.calls).toBe(3);
+});
+
+it("retries only the failed case while retaining original list pairs", async () => {
+  scratchFault.fail = true;
+  const first = await listedRun().finally(() => { scratchFault.fail = false; });
+  expect(first.result.readiness?.ok).toBe(false);
+  const retry = await produceRegressionResults({ ...first.args, retryFrom: first.result.manifestPath });
+  if (!retry.ok) throw new Error(retry.reason);
+  expect(engine.calls).toBe(3);
+  expect(retry.readiness?.ok).toBe(true);
+  expect(retry.manifest.cases[0]).toMatchObject({ reused: true, producedAt: first.result.manifest.cases[0].producedAt });
 });
 
 it('result manifest identifies the exact publication settings MV saved',async()=>{

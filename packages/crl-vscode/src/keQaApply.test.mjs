@@ -35,6 +35,33 @@ function command(f){
  const c=vm.createContext({Error,Promise,join,resolve,relative,isAbsolute,runKeUpdates,vscode:{workspace:{isTrusted:true,textDocuments:[]},commands:{registerCommand:(_id,h)=>{handler=h;return{};},executeCommand:async()=>{throw Error('Cosmetic refresh unavailable');}}}});
  vm.runInContext(transformSync(decl.getText(source).replace('export function','function'),{loader:'ts',target:'es2022'}).code,c);c.registerKeUpdates({subscriptions:[],globalStorageUri:{fsPath:f.services.storageRoot},extension:{packageJSON:{version:'6.4.38'}}});return handler;
 }
+test('KE wording update cannot generate a partial result tree before list installation',async()=>{
+ const f=fixture();try{
+  saveQuestionRequest(f.root,f.flags,f.wording(),'Requested?','Requested detail');
+  mkdirSync(join(f.root,'src/cel/regression'),{recursive:true});
+  writeFileSync(join(f.root,'src/cel/regression/cases.cel'),readFileSync(f.cel,'utf8')
+    .replace('case "Selected":','case "Selected": - id is "selected".')
+    .replace('case "Unanswered":','case "Unanswered": - id is "unanswered".'));
+  rmSync(f.cel);
+  for(const name of ['default','selected'])writeFileSync(join(f.root,'src/cel/mv',name+'.json'),JSON.stringify({schemaVersion:1,caseIds:['selected']}));
+  const before=snapshot(f.root);
+  await assert.rejects(()=>f.call('apply',{produce:()=>assert.fail('unexpected regeneration')}),/full regression inventory/);
+  assert.deepEqual(snapshot(f.root),before);
+ }finally{f.close();}
+});
+test('KE wording update preserves installed regression bytes even after a legacy source checkout',async()=>{
+ const f=fixture();try{
+  saveQuestionRequest(f.root,f.flags,f.wording(),'Requested?','Requested detail');
+  mkdirSync(join(f.root,'tests/results'),{recursive:true});
+  writeFileSync(join(f.root,'tests/results/questionnaire-manifest-regression.json'),'preserve all results');
+  const before=snapshot(f.root);
+  const preview=await f.call('preview');
+  assert.deepEqual(preview.refreshedFolders,[]);
+  assert.match(preview.message,/Pipeline/);
+  await assert.rejects(()=>f.call('apply',{produce:()=>assert.fail('unexpected regeneration')}),/full regression inventory/);
+  assert.deepEqual(snapshot(f.root),before);
+ }finally{f.close();}
+});
 test('KE discovery and real preview expose current requests and never write the artifact',async()=>{
  const f=fixture();try{saveQuestionRequest(f.root,f.flags,f.wording(),'Requested?','Requested detail');saveAnswerRequest(f.root,f.flags,f.answer(),{operation:'update',system:f.system,code:'yes',display:'Requested Yes',description:'Answer detail'});
   const before=snapshot(f.root),d=discoverKeUpdates(f.root);assert.equal(d.requests.length,2);assert.equal(d.hasCrl,true);assert.equal(d.hasSource,undefined);assert.equal(d.hasFhir,true);assert.equal(d.hasCql,true);

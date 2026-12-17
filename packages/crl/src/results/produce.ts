@@ -41,6 +41,7 @@ import { digest, runtimeFingerprint } from "./runtimeFingerprint";
 import { caseKey, readRetry, reusableCase, preflightOutputs, regressionRetryRoot, excludeMvDestination, canonicalOutputRoot } from "./retry";
 import { isImplementedUseCase, type ResultUseCase } from "./useCases";
 import { BatchEvidenceWriter, EVIDENCE_LIMITS, REGRESSION_EVIDENCE_MIB, validateEvidenceRoot, type EvidenceReceipt } from './batchEvidence';
+import { listPublicationOptions, verifyRegressionResults } from "./verifiedRegression";
 
 export interface ProduceRequest {
   /** New private directory for bounded evidence from these same native calls. No replay. */
@@ -95,6 +96,8 @@ export type ProduceOutcome =
       /** Symlinks found under the results tree and deliberately not followed. */
       skippedLinks: string[];
       failed: number;
+      /** List-mode staging check, independent of clinical success and private evidence. */
+      readiness?: { ok: true } | { ok: false; reason: string };
       workerPool?:{workerLimit:number;workerPids:number[];nativeCalls:number;peakActiveCases:number;elapsedMs:number};
       evidence?: EvidenceReceipt;
       java: { exe: string; major: number };
@@ -189,12 +192,13 @@ async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regress
   try {
     const suite = selection.suite;
     if (purpose === "mv" && (suite.caseLists || lstatSync(path.join(req.outRoot, suiteResultsManifestPath("regression")), { throwIfNoEntry: false }))) {
-      return { ok: false, reason: "MV uses the full regression result manifest for case lists. Run native regression for the complete inventory. Existing results were preserved." };
+      return { ok: false, reason: "MV uses the full regression result manifest for case lists. Install the verified tests/results tree from native regression. Existing results were preserved." };
     }
     if(req.expectedRuntimeContext&&!suite.files.length)return {ok:false,reason:"Bound native production requires a nonempty CEL suite; existing results were preserved."};
     if (suite.policyPath && canonicalizeFsPath(req.crlPath) !== canonicalizeFsPath(suite.policyPath)) return { ok: false, reason: "crlPath must be the policy covered by every selected CEL file." };
     if (purpose === "regression" && req.retryFailed) excludeMvDestination(req.outRoot, suite.projectRoot);
-    const previous = req.retryFailed ? readRetry(req.outRoot, purpose, req.useCase) : undefined;
+    if (suite.caseLists) req = { ...req, definitionOptions: listPublicationOptions(suite.projectRoot, req.definitionOptions) };
+    const previous = req.retryFailed ? readRetry(req.outRoot, purpose, req.useCase, !!suite.caseLists) : undefined;
     const emission = emitCelSuite(suite, previous ? new Date(previous.provenance.inputClock!) : undefined);
     if (emission.result.diagnostics.some(d => d.severity === "error")) return { ok: false, reason: "CEL suite did not emit completely", detail: emission.result.diagnostics.map(d => d.message) };
     preflightOutputs(req.outRoot, purpose, []);
@@ -212,7 +216,10 @@ async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regress
     if (!result.ok) return attachEvidence(result);
     mkdirSync(path.dirname(result.manifestPath), { recursive: true });
     writeFileSync(result.manifestPath, JSON.stringify(result.manifest, null, 2) + "\n");
-    if (nativeQuarantined()) return attachEvidence(result); // Account for every case, but do not prune after uncertain cleanup.
+    if (nativeQuarantined()) {
+      if (suite.caseLists) result.readiness = { ok: false, reason: "Native cleanup is unconfirmed." };
+      return attachEvidence(result);
+    }
     // Existing results-tree cleanup, once for the complete selected case set.
     const scan = scanOrphans(req.outRoot, result.manifest);
     const { prunable, reportOnly } = splitOrphans(scan.orphans, req.useCase);
@@ -225,6 +232,12 @@ async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regress
       if (!isInsideResultsTree(req.outRoot, rel) && !/^tests\/results\/questionnaire-manifest-[^/]+\.json$/.test(rel)) { reportOnly.push(rel); continue; }
       try { rmSync(path.join(req.outRoot, rel)); pruned.push(rel); }
       catch { reportOnly.push(rel); }
+    }
+    if (suite.caseLists) {
+      // Match the installed reader's defaults and verify the final tree after pruning.
+      const readiness = verifyRegressionResults(suite.projectRoot, { resultsRoot: req.outRoot,
+        runtimeSha256: req.expectedRuntimeContext?.runtimeSha256 });
+      result.readiness = readiness.ok ? { ok: true } : readiness;
     }
     return attachEvidence({ ...result, pruned, orphaned: reportOnly.sort(), skippedLinks: scan.skippedLinks });
   } catch (error) { return attachEvidence({ ok: false, reason: String(error) }); }
@@ -247,7 +260,8 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
   const prepared=await prepareNativeRuntime({...req,bounds:req.bounds??DEFAULT_BOUNDS});
   if(!prepared.ok)return prepared;
   const {environment,jarPath,java,spec}=prepared;
-  const closure = emitResultDefinitionClosure(req.crlPath, req.definitionOptions, suite.purpose);
+  // The private execution copy observes handoffs locally. Published definitions retain their original canonicals.
+  const closure = emitResultDefinitionClosure(req.crlPath, req.definitionOptions, suite.caseLists ? "mv" : suite.purpose);
   const two = closure.emitted;
   // ⚠ A partial definition closure makes the engine evaluate a different artifact from the one the CEL
   // oracle describes, so every downstream state would be measured against the wrong definitions.
@@ -328,7 +342,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
   const notRun=(input:ProducerCaseInput,reason:string):ProducerCaseEntry=>({sourceFile:input.sourceFile,caseId:input.caseId,caseName:input.caseName,compartmentDir:`patient/${input.compartmentId}`,state:"not-run",reason});
   const execute=async(input:ProducerCaseInput,index:number):Promise<ProducerCaseEntry>=>{
     const inputSha256=digest({input,planDefinitionId});
-    const retained=reusableCase(req.outRoot,prior.get(caseKey(input)),inputSha256);if(retained)return retained;
+    const retained=reusableCase(req.outRoot,prior.get(caseKey(input)),inputSha256,suite.caseLists ? { input, planDefinitionId } : undefined);if(retained)return retained;
     if(nativeQuarantined()||req.signal?.aborted)return notRun(input,nativeQuarantined()?"Queue stopped: previous owned-process cleanup unconfirmed.":"Production cancelled before this case.");
     let started=false;
     try{
@@ -352,7 +366,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
         activeCases++;peakActiveCases=Math.max(peakActiveCases,activeCases);started=true;
         const before=native.calls??0;let counted=false;
         try{
-          const result=await runOneCase({javaExe:java.javaExe,signal:req.signal,engineJarPath:jarPath,bounds:spec.bounds,planDefinitionId,artifactRoot:req.outRoot,runtime:native,evidence:capture},
+          const result=await runOneCase({javaExe:java.javaExe,signal:req.signal,engineJarPath:jarPath,bounds:spec.bounds,planDefinitionId,artifactRoot:req.outRoot,runtime:native,evidence:capture,listMode:!!suite.caseLists},
             {caseName:input.caseName,compartmentId:input.compartmentId,subjectReference:input.subjectReference,repoPath});
           nativeCalls+=(native.calls===undefined?1:native.calls-before);counted=true;
           if(result.cleanupUncertain)reportNativeCleanup(false);

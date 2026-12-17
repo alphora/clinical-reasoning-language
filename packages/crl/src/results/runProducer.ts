@@ -36,10 +36,13 @@ export interface RunContext {
   artifactRoot: string;
   runtime?:NativeRuntime;
   evidence?: CaseEvidenceCapture;
+  /** REFACTOR:grounded: a lone response is not an intentional no-form control. */
+  listMode?: boolean;
 }
 
 /** What the engine returned, reduced to the two things a result consumer needs. */
 interface ExtractedResults {
+  bindingError?: string;
   questionnaire?: Record<string, unknown>;
   questionnaireResponse?: Record<string, unknown>;
   /** Bounded diagnostic text; every returned outcome is still inspected. */
@@ -53,7 +56,7 @@ interface ExtractedResults {
  * RequestGroup, and the Questionnaire may be a top-level entry OR contained on one. Both are searched,
  * because which one it is depends on engine version and is not worth coupling to.
  */
-export function extractResults(params: Record<string, unknown>): ExtractedResults {
+export function extractResults(params: Record<string, unknown>, listMode = false, planDefinitionId?: string): ExtractedResults {
   const out: ExtractedResults = {};
   // REFACTOR:grounded: inspect all embedded outcomes, even after finding the Q/QR.
   // The process capture bounds total input. Bound displayed text, never error detection.
@@ -64,8 +67,11 @@ export function extractResults(params: Record<string, unknown>): ExtractedResult
     if (!item || typeof item !== "object" || seen.has(item)) continue;
     seen.add(item);
     const res = item as Record<string, unknown>;
-    if (res.resourceType === "Questionnaire" && !out.questionnaire) out.questionnaire = res;
-    if (res.resourceType === "QuestionnaireResponse" && !out.questionnaireResponse) out.questionnaireResponse = res;
+    if (res.resourceType === "Questionnaire" || res.resourceType === "QuestionnaireResponse") {
+      const key = res.resourceType === "Questionnaire" ? "questionnaire" : "questionnaireResponse";
+      if (listMode && out[key]) out.bindingError = `Ambiguous native output: multiple ${res.resourceType} resources.`;
+      out[key] ??= res;
+    }
     if (res.resourceType === "OperationOutcome" && Array.isArray(res.issue)) {
       for (const raw of res.issue) {
         if (!raw || typeof raw !== "object") continue;
@@ -84,6 +90,17 @@ export function extractResults(params: Record<string, unknown>): ExtractedResult
     for (let i = children.length - 1; i >= 0; i--) {
       if (children[i] && typeof children[i] === "object") pending.push(children[i]);
     }
+  }
+  // Resolve the original canonical before normalization rewrites the saved reference.
+  if (listMode && !out.bindingError && out.questionnaireResponse) {
+    const q = out.questionnaire, ref = out.questionnaireResponse.questionnaire;
+    if (!q || typeof q.url !== "string" || !q.url ||
+        (ref !== q.url && !(typeof q.version === "string" && q.version && ref === q.url + "|" + q.version))) {
+      out.bindingError = "The native QuestionnaireResponse does not reference its Questionnaire.";
+    }
+  }
+  if (listMode && planDefinitionId && out.questionnaire && out.questionnaire.id !== planDefinitionId) {
+    out.bindingError ??= "The native Questionnaire does not belong to this PlanDefinition.";
   }
   return out;
 }
@@ -141,6 +158,7 @@ export function classify(
   }
   // Preserve the known repeats/population diagnostic as its own case state. The aggregate
   // unsuccessful count includes degradation; the state does not certify a disposition.
+  if (results.bindingError) return { state: "failed", reason: results.bindingError };
   const populateError = /multiple values for a non repeating group/i.test(stderr);
   if (!results.questionnaire) {
     return populateError
@@ -194,7 +212,7 @@ export async function runOneCase(ctx: RunContext, c: RunOneCase): Promise<Produc
     ...(!proc.cleanupConfirmed ? { cleanupUncertain: true } : {}),
   };
 
-  const results = params ? extractResults(params) : {};
+  const results = params ? extractResults(params, ctx.listMode, ctx.planDefinitionId) : {};
   const { state, reason } = classify(results, stderr, timedOut, proc.status, params !== undefined);
 
   const entry: ProducerCaseEntry = {

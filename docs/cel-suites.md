@@ -37,6 +37,50 @@ replace it through MV result production or retry. Older CRL versions
 through 6.4.60 ignore the lists and can treat MV as empty. Upgrade the
 tools before converting a policy.
 
+### Saved questionnaires
+
+List-based native regression uses the package `crl.date` and publishable
+definitions. Canonical handoffs terminate locally on a private execution
+copy. The delivered definitions retain their targets. For a policy with
+handoffs, `provenance.localReview` records the source and execution hashes.
+
+Run `crl-run-regression --project <policy> --native --evidence-root <new-absolute-directory>`
+on the seeded policy. Before installing results check the CRE tests,
+`native.ok`, zero clinical failures, `native.readiness.ok` and requested
+evidence completeness. Replace the whole `tests/results` directory with
+the generated one from the reported scratch root. Merging can leave stale
+forms or manifests that block review. Keep evidence private.
+
+`--retry-from` updates an original temporary regression manifest and its
+tree in place. Both legacy and list-based retries need the original scratch
+directory under the same temporary parent. Keep the original evidence and use a new evidence directory.
+The retry alone has incomplete evidence for retained cases and exits 2.
+For those cases match the original same-call evidence by frozen ID, input
+hash, runtime, production time and artifact hashes. Reject any gaps. Never
+retry an installed policy or re-evaluate cases just to capture evidence.
+
+The read-only SDK call `verifyRegressionResults(policyRoot, pins)` checks the
+installed tree or `pins.resultsRoot` (the directory containing `tests/`).
+It recomputes inputs at the manifest clock, verifies version, engine,
+definitions, exact case inventory, identities, patient, paths and file hashes.
+It checks an external runtime SHA-256 only when supplied as `pins.runtimeSha256`.
+Use a prior independent runtime observation, as described in
+[native evidence](native-batch-evidence.md). The SDK result reports
+`index.runtimeVerified` separately from file consistency.
+Readiness and the default reader use the installed SDK version and bundled
+engine pin. With another version, use the matching SDK to open the original
+run or supply independently known pins to the verifier. List-based readers
+report stale results and withhold forms on failed verification. Use one
+verified index per snapshot to load examples by ID. Keep any additional
+presentation help in the view so stored resource bytes stay intact.
+
+On success, `index.eligible` contains the IDs with a complete bound form
+and response. `index.load(caseId)` verifies the requested pair again as
+it reads it. A no-questionnaire control stays in the inventory, outside
+both review lists. A failed, degraded or ambiguous result, a missing
+response, or a listed control blocks staging. Reconcile those cases before
+delivery. Changing the selected list does not require a new native run.
+
 ## Legacy policies without either list
 
 Each policy needs its own `package.json` beside `src`, including its `crl.canonicalBase` and other emission configuration. An outer repository package alone is insufficient for suite operations. Use two folders under each policy's `src/cel/`:

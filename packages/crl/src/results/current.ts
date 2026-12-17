@@ -13,6 +13,8 @@ import { type LocalCanonicalReviewProjection, validLocalCanonicalProjection } fr
 export function nativeResultsCurrent(inputPath:string,definitionClosureSha256:string,planDefinitionId:string,crlVersion:string,localReview?:LocalCanonicalReviewProjection):boolean {
   try {
     const selected=resolveCelSuite(inputPath);if(!selected.ok)return false;
+    // KE editing reuses the MV-only manifest. It must never rewrite saved regression pairs.
+    if (selected.suite.caseLists) return false;
     const root=selected.suite.projectRoot;
     if(!selected.suite.files.length){
       const m=JSON.parse(readFileSync(join(root,suiteResultsManifestPath()),'utf8'));

@@ -672,6 +672,7 @@ function toCrlError(v: ValidationError): CRLError {
 }
 // Whole-policy MV suites and manifest-bound consumers.
 export { resolveCelSuite, suiteCaseKey } from "./cel/suite";
+export { suiteResultsManifestPath } from "./results/manifest";
 // REFACTOR:grounded: clients can select either ordered list from the one authoritative inventory.
 export { projectCaseList, parseCaseList, type CaseLists, type CaseListName } from "./cel/caseLists";
 export type { CelSuite, CelSuiteFile } from "./cel/suite";
@@ -680,6 +681,8 @@ export { caseViewKey } from "./cre/viewModel";
 // REFACTOR:grounded (MV/KE): explicit KE application uses the existing native producer, without MV lifecycle writes.
 export { inspectNativeRuntime, type RuntimeProbeRequest, type RuntimeProbeOutcome, type ExpectedRuntimeContext, produceRegressionResults, produceResults, type ProduceRequest, type ProduceOutcome } from "./results/produce";
 export { nativeResultsCurrent } from './results/current';
+export { verifyRegressionResults, listPublicationOptions, type RegressionCaseIndex, type RegressionCheck, type RegressionPins } from "./results/verifiedRegression";
+export type { SavedPair } from "./results/retry";
 export { emitCelSuite } from './cel/suiteEmit';
 export { resolveDefinedByTarget } from './cel/definedByResolve';
 export { readSuiteResult } from "./results/readSuiteResult";

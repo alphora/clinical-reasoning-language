@@ -26,6 +26,29 @@ const PARAMS = {
 };
 
 describe("extracting results from the engine envelope", () => {
+  // REFACTOR:grounded: a list reader cannot infer a pair after normalization.
+  it("preserves fatal outcomes and timeouts when a partial form has the wrong ID", () => {
+    const q = {resourceType:"Questionnaire", id:"other"};
+    const outcome = {resourceType:"OperationOutcome", issue:[{severity:"fatal", diagnostics:"original failure"}]};
+    const partial = extractResults({parameter:[q]},true,"expected");
+    expect(classify(partial,"",false,0).reason).toMatch(/PlanDefinition/);
+    expect(classify(partial,"",true,null).state).toBe("timeout");
+    expect(classify(partial,"ERROR evaluation failed",false,0).reason).toMatch(/evaluation failed/);
+    const fatal = extractResults({parameter:[q,outcome]},true,"expected");
+    expect(classify(fatal,"",false,0).reason).toMatch(/original failure/);
+  });
+  it("requires a unique original pair before normalizing a list example", () => {
+    const first = {resourceType:"Questionnaire", url:"https://example.org/first", version:"1"};
+    const second = {...first, url:"https://example.org/second"};
+    const qr = {resourceType:"QuestionnaireResponse", questionnaire: second.url + "|1"};
+    const state = (...resources: unknown[]) => classify(extractResults({ parameter: resources.map(resource => ({resource})) }, true), "", false, 0);
+    expect(state(first, second, qr).state).toBe("failed");
+    expect(state(first, qr).state).toBe("failed");
+    expect(state(qr).state).toBe("failed");
+    expect(state(second, qr, {...qr}).state).toBe("failed");
+    expect(state(second, qr).state).toBe("generated");
+    expect(state(second, {...qr, questionnaire: second.url}).state).toBe("generated");
+  });
   it("⭐ finds Q and QR nested under Parameters -> Bundle -> entry", () => {
     const r = extractResults(PARAMS);
     expect(r.questionnaire?.id).toBe("q1");
