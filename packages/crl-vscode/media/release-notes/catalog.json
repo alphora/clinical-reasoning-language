@@ -269,6 +269,16 @@
           "caption": "The result, verdict and controls are together below the questions. Bottom and Top help you move through long forms."
         }
       ]
+    },
+    {
+      "version": "6.4.62",
+      "title": "Medical Validation maintenance",
+      "features": [
+        {
+          "title": "Reviewing cases",
+          "description": "This maintenance update keeps the review workflow introduced in 6.4.61. Select a case in Case Reviewer to see its path in the Decision Tree and its answers in the FHIR Questionnaire."
+        }
+      ]
     }
   ]
 }

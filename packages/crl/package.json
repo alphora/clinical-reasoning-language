@@ -1,6 +1,6 @@
 {
   "name": "@smile-digital-health/crl",
-  "version": "6.4.61",
+  "version": "6.4.62",
   "description": "Clinical Reasoning Language (CRL) parser and validator",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -115,11 +115,9 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "antlr4ts": "^0.5.0-alpha.4",
-    "cpx": "^1.2.1",
-    "fsh-sushi": "^3.15.0",
     "jsonc-parser": "3.3.1",
     "prompts": "^2.4.2",
-    "tar": "7.5.22",
+    "tar": "8.1.9",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -127,11 +125,13 @@
     "@typescript-eslint/eslint-plugin": "^8.31.0",
     "@typescript-eslint/parser": "^8.31.0",
     "antlr4ts-cli": "^0.5.0-alpha.4",
+    "cpx": "^1.2.1",
     "eslint": "^8.57.1",
     "eslint-config-prettier": "^9.1.0",
     "eslint-import-resolver-typescript": "^4.3.4",
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-prettier": "^5.2.6",
+    "fsh-sushi": "^3.15.0",
     "markdown-it": "14.2.0",
     "onchange": "^7.1.0",
     "prettier": "^3.5.3",

@@ -4,6 +4,12 @@ Clinical Reasoning Language (CRL) parser and validator
 
 Clinical Reasoning Language (CRL) provides a structured way to model clinical decision logic, concept derivations, clinical activities, measurements, and summaries — while remaining simple, readable, and guideline-compatible.
 
+## SDK runtime
+
+Use Node.js 22 or later for the npm package and CLI. CRL uses the tar package to write FHIR archives.
+The optional FSH-to-CRL converter runs from a development checkout with its development dependencies.
+The published SDK omits that converter and its FHIR package loader. The FHIR packaging command remains available.
+
 ## CRL 5.3.0
 
 This release adds the Medical Validation Question–Result view, route question cards,

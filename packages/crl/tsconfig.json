@@ -29,6 +29,8 @@
     "**/*.test.ts",
     "**/*.spec.ts",
     "src/examples/**/*",
+    "src/cli/run-transformer-fsh-to-crl.ts",
+    "src/transformer/fsh-to-crl/**/*",
     "src/**/tests/**/*",
     "tmp/**/*",
     "*.log",

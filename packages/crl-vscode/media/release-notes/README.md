@@ -1,8 +1,14 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.61.
+Updates since CRL 6.4.41 through 6.4.62.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.62 — Medical Validation maintenance
+
+### Reviewing cases
+
+This maintenance update keeps the review workflow introduced in 6\.4\.61\. Select a case in Case Reviewer to see its path in the Decision Tree and its answers in the FHIR Questionnaire\.
 
 ## 6.4.61 — Review one case across the tree and questionnaire
 
