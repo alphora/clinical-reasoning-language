@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "c32a8a81db7adad0c9bb3f6b6304efb564126e09",
-  "auditedSchemaVersion": "2.53",
-  "auditedContentHash": "7b8e0a1ec645980b1403d8fd1435e5499933d7905ca789c889e6354565dca647",
-  "scope": "Schema 2.53 covers ordered MV case lists backed by frozen regression IDs, the guarded selection editor, standalone migration, provenance, preserved verdicts, saved native forms and full regression qualification. Includes publication settings, pre-run binding, evidence budgets and protection against subset replacement. Legacy split suites remain supported. The paired reviews and targeted tests cover CRL and local extension behavior. Hosted deployments, downstream acceptance and clinical fidelity are outside this audit.",
+  "auditedRevision": "6d2502f064e4ad026486907b99885c60e6ddcfb1",
+  "auditedSchemaVersion": "2.54",
+  "auditedContentHash": "650e59e6d0dfc4c5963293bbc46ff8c7584539e3eaeaa2a08c47fd42d037b3b9",
+  "scope": "Schema 2.54 covers ordered MV case lists backed by frozen regression IDs, the guarded selection editor, standalone migration, provenance, preserved verdicts, saved native forms and full regression qualification. Includes publication settings, pre-run binding, evidence budgets and protection against subset replacement. Legacy split suites remain supported. Flag-linked rows remain protected after resolution. Callers relying on the observed defaults can verify their order before editing. The reviews and targeted tests cover CRL and local extension behavior. Hosted deployments, downstream acceptance and clinical fidelity are outside this audit.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }
