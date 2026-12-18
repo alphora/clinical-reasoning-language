@@ -15,6 +15,9 @@ unchanged. No owning test changed in that interval.
 | authoring-kit/{index,navigation}, authoring-kit/tests/{authoring-kit,query}.test.ts and standalone and bundled MCP checks | Only named-answer-options and its navigation entry change in the payload. Search by systemMaxLength, System URI length or answerCodeSystemIdentity. The existing terminology prerequisites and reference artifacts still apply. |
 | docs/named-answer-valuesets-and-presentation.md and SDK identity functions | Show the package option, how to call both formatters from logical inputs and when to coordinate migration. Pipeline owns the final check after assembly. No target activation, runtime rollout, hosted-client verification or proof of external acceptance. |
 
+Reviewed content commit 16dde79347a2d23032b44eeb443153f1b63a80bc, schema 2.55, content hash c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e.
+550 checks passed across 18 test files. The synthetic native checks confirmed the generated local System in compiled ELM, the two named choice codings in a Questionnaire and ten expected guard outcomes. The standalone MCP probe retrieved the updated guidance and emitted both complete Systems at 100 characters.
+
 ## Protect case selection during Medical Validation, schema 2.54
 
 REFACTOR:grounded. Baseline c32a8a81db7adad0c9bb3f6b6304efb564126e09, schema 2.53, content 7b8e0a1ec645980b1403d8fd1435e5499933d7905ca789c889e6354565dca647. The subsequent 89a185d00 stamp recorded that review and changed no teaching. This interval includes the Case Reviewer through 5eff0fb4addaab0975a9d4ed6dec257ae8a3ea5f and the 6.4.61 release preparation. Compare those revisions with the reviewed content commit below for the full file inventory.

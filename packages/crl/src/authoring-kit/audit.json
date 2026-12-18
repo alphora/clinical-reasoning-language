@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "6d2502f064e4ad026486907b99885c60e6ddcfb1",
-  "auditedSchemaVersion": "2.54",
-  "auditedContentHash": "650e59e6d0dfc4c5963293bbc46ff8c7584539e3eaeaa2a08c47fd42d037b3b9",
-  "scope": "Schema 2.54 covers ordered MV case lists backed by frozen regression IDs, the guarded selection editor, standalone migration, provenance, preserved verdicts, saved native forms and full regression qualification. Includes publication settings, pre-run binding, evidence budgets and protection against subset replacement. Legacy split suites remain supported. Flag-linked rows remain protected after resolution. Callers relying on the observed defaults can verify their order before editing. The reviews and targeted tests cover CRL and local extension behavior. Hosted deployments, downstream acceptance and clinical fidelity are outside this audit.",
+  "auditedRevision": "16dde79347a2d23032b44eeb443153f1b63a80bc",
+  "auditedSchemaVersion": "2.55",
+  "auditedContentHash": "c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e",
+  "scope": "Schema 2.55 adds the opt-in complete System URI limit and SDK guidance for new answer vocabularies. It covers stable generated identities, authored and external URI diagnostics, and migration of existing answers when identifiers change. Checks include component and routing emission, local case fixtures and synthetic native output. Hosted client behavior, final consumer packages and deployment are outside this audit.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }
