@@ -23,11 +23,7 @@ export interface InteractiveReviewContext extends QuestionReviewContext {
   savedResult?: string;
   current(): boolean; outcomeCurrent(): boolean;
 }
-export interface ManualGroups {
-  epoch:number; revision:number; keys:string[];
-}
 export interface InteractiveReviewPresentation {
-  manualGroups?: ManualGroups;
   questions: InteractiveQuestionControl[];
   outcomes: { label: string; reason?: string }[];
   terminal?: boolean;
@@ -36,8 +32,6 @@ export interface InteractiveReviewHooks {
   describe(context: InteractiveReviewContext): InteractiveReviewPresentation;
   question(context: InteractiveReviewContext, action: 'focus'|'edit'|'flag', linkId: string): void | Promise<void>;
   verdict(context: InteractiveReviewContext, index: number): void | Promise<void>;
-  toggleGroup?(context:InteractiveReviewContext,key:string,epoch:number):void;
-  caseLoaded?(caseId:string):void;
   invalidated?(): void;
 }
 // REFACTOR:grounded: a saved example has no fresh engine determination until the reviewer submits it.
@@ -57,7 +51,6 @@ export interface InteractivePanelOptions {
 export function createInteractiveQuestionnairePanel(context: vscode.ExtensionContext, inspectQuestionnaire: (q: unknown) => string[] = () => [], publication: (cel:string)=>DefinitionPublicationOptions = ()=>({}), onOpenChanged: () => void = () => {}, reviewHooks?: InteractiveReviewHooks, options:InteractivePanelOptions={}) {
   let current: vscode.WebviewPanel | undefined, owner: string | undefined, session: InteractiveSession | undefined;
   let followCase:(()=>void)|undefined;
-  let sendGroups:((groups:ManualGroups)=>void)|undefined;
   let casesAvailable=true;
   let token = 0, markStale: (()=>void)|undefined, refreshReview: (()=>void)|undefined, refreshDefaults:(()=>void)|undefined;
   let candidate:InteractiveSession|undefined,cleanup:Promise<void>=Promise.resolve();
@@ -69,7 +62,6 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
   context.subscriptions.push({ dispose: close });
   return {
     close,
-    syncGroups(groups:ManualGroups) { sendGroups?.(groups); },
     refreshReview() { refreshReview?.(); },
     defaultsChanged() { refreshDefaults?.(); },
     caseChanged() { followCase?.(); },
@@ -121,8 +113,6 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         if(notifyEditor)reviewHooks?.invalidated?.();
       };
       const post = (m: any) => { if (current === panel) void panel.webview.postMessage({ ...m, token }); };
-      sendGroups=manualGroups=>{if(reviewContext && !stale)post({type:'manualGroups',evaluationId,manualGroups});};
-      panel.onDidDispose(()=>{if(!current || current===panel)sendGroups=undefined;});
       // A saved example can be compared even when it has no verdict target.
       const verifySavedForm = () => {
         if (!savedFormValid || !reviewContext) {
@@ -243,16 +233,6 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
             post({type:'interrupted',id:selected?.id});
           return;
         }
-        if(message.type==='toggleLogicGroup'){
-          const captured=reviewContext;
-          if(!captured || !reviewHooks?.toggleGroup || message.evaluationId!==evaluationId || !captured.current()
-            || typeof message.key!=='string' || !Number.isInteger(message.epoch))return;
-          try {
-            checkOrigin();
-            reviewHooks.toggleGroup(captured,message.key,message.epoch);
-          } catch(error) { post({type:'reviewError',message:String(error)}); }
-          return;
-        }
         if(message.type==='questionReviewAction' || message.type==='outcomeVerdict' || message.type==='savedCaseVerdict'){
           const captured=reviewContext;
           if(!captured || !reviewHooks || message.evaluationId!==evaluationId || !captured.current())return;
@@ -337,10 +317,6 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           if(current!==panel||token!==mine||candidate!==active||!result)return;
           if(!loaded.current())throw new Error(expected?'The selected case changed. Select Default to retry.':'The selected row changed. The previous form was retained.');
           invalidate();session=active;candidate=undefined;formCase=loaded.caseId;
-          // A successful Default can change cases without selecting a reviewer
-          // row. Establish the new group scope before publishing its controls.
-          reviewContext=undefined;
-          if(formCase)reviewHooks?.caseLoaded?.(formCase);
           selected={...active.initial!,label:`Empty assessment — ${loaded.initial.label}`};
           states=[...states.filter(s=>!s.id.startsWith('row-default:')),selected];
           savedOrigin=loaded.saved ? {id:selected.id,matches:loaded.saved.matches} : undefined;

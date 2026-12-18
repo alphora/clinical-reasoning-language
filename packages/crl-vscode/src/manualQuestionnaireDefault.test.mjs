@@ -13,14 +13,16 @@ it.skipIf(!browserExecutable)('real LForms shows only actual members, preserves 
   const q={resourceType:'Questionnaire',url:'urn:criteria',status:'active',item};
   const response={resourceType:'QuestionnaireResponse',questionnaire:q.url,subject:{reference:'Patient/p'},item:item.map(({linkId})=>({linkId,answer:[{valueBoolean:true}]}))};
   const step=(id,operator='ALL OF')=>({id,operator,criterion:'Check'});
-  const group={path:[step('shared')],routeOnly:true};
+  const group={path:[step('shared')],routeOnly:true,result:'true'};
   const questions=item.map(({linkId},i)=>({linkId,groups:i%2?[]:[group]}));
-  const review={questions,manualGroups:{epoch:1,revision:0,keys:[]},outcomes:[{label:'To do'}]};
+  const review={questions,outcomes:[{label:'To do'}]};
   await send({type:'initial',states:[{id:'one',label:'One'}],defaults:{label:'Example'},loadingCase:true});
   await send({type:'result',savedForm:true,savedResult:'Met',terminal:true,questionnaire:q,response,review,activities:[],caseChanges:[{linkId:'3',previous:'No'}]});
   await b.until(()=>b.evaluate("sent.some(m=>m.type==='savedCaseReady')"),'saved form');
   const labels=()=>b.evaluate("[...document.querySelectorAll('.crl-criterion-group')].map(n=>n.textContent)");
-  const lit=()=>b.evaluate("[...document.querySelectorAll('lhc-item-question')].map(n=>n.classList.contains('crl-group-highlight'))");
+  const lit=()=>b.evaluate("[...document.querySelectorAll('lhc-item-question')].map(n=>!!n.querySelector('.crl-criterion-segment[data-group-highlight]'))");
+  const questionStyle=()=>b.evaluate("[...document.querySelectorAll('lhc-item-question')].map(n=>{const s=getComputedStyle(n);return [s.backgroundColor,s.boxShadow,s.border,s.outline]})");
+  const original=await questionStyle();
   expect(await labels()).toEqual(['ALL OF','ALL OF','ALL OF']);
   expect(await b.evaluate("document.querySelectorAll('.crl-criterion-segment.start.end.branch').length")).toBe(3);
   await b.evaluate("window.group=document.querySelectorAll('.crl-criterion-group')[1];group.focus()");
@@ -28,24 +30,29 @@ it.skipIf(!browserExecutable)('real LForms shows only actual members, preserves 
    for (const type of ['keyDown','keyUp'])await b.rpc('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32});
   }
   await space();
-  expect(await b.evaluate("sent.at(-1)")).toEqual({type:'toggleLogicGroup',epoch:1,key:'shared',token:1,evaluationId:'case'});
-  const on={epoch:1,revision:1,keys:['shared']};
-  await send({type:'manualGroups',manualGroups:on});
+  expect(await b.evaluate("sent.some(m=>m.type==='toggleLogicGroup')")).toBe(false);
   await send({type:'review',review});
   expect(await lit()).toEqual([true,false,true,false,true]);
+  expect(await questionStyle()).toEqual(original);
+  expect(await b.evaluate("document.querySelectorAll('.crl-criterion-group[data-group-highlight=true]').length")).toBe(3);
+  expect(await b.evaluate("getComputedStyle(group.closest('.crl-criterion-segment'),'::before').borderLeftColor")).toBe('rgb(0, 139, 72)');
   expect(await b.evaluate("document.activeElement===group && group.getAttribute('aria-pressed')==='true' && !!group.closest('lhc-item-question').querySelector('.crl-case-change')")).toBe(true);
   await space();
-  expect(await b.evaluate("sent.filter(m=>m.type==='toggleLogicGroup').length")).toBe(2);
-  await send({type:'manualGroups',manualGroups:{epoch:1,revision:2,keys:[]}});
-  await send({type:'manualGroups',manualGroups:on});await send({type:'manualGroups',evaluationId:'old',manualGroups:{...on,epoch:2}});
   expect((await lit()).some(Boolean)).toBe(false);
   const path=Array.from({length:5},(_,i)=>step('nested'+i,i%2?'ANY OF':'ALL OF'));
-  questions.forEach((q,i)=>q.groups=[{path:path.slice(0,i+1),routeOnly:false}]);
+  questions.forEach((q,i)=>q.groups=[{path:path.slice(0,i+1),routeOnly:false,result:'false'}]);
   await send({type:'review',review});
   expect(await labels()).toEqual(['ALL OF','ANY OF','ALL OF','ANY OF','ALL OF']);
   expect(await b.evaluate("[...document.querySelectorAll('.crl-criterion-group')].every(t=>t.getBoundingClientRect().right<t.closest('lhc-item-question').querySelector('.crl-question-review-tools').getBoundingClientRect().left)")).toBe(true);
-  await send({type:'manualGroups',manualGroups:{epoch:1,revision:3,keys:['nested2']}});
-  expect(await lit()).toEqual([false,false,true,true,true]);
+  await b.evaluate("document.querySelectorAll('.crl-criterion-group')[2].click()");
+  // The parent rail ends at the next nested label. The fifth row only
+  // has its own and its direct parent's branches, which stay untouched.
+  expect(await lit()).toEqual([false,false,true,true,false]);
+  expect(await b.evaluate("document.querySelectorAll('.crl-criterion-segment[data-group-highlight=false]').length")).toBe(2);
+  expect(await b.evaluate("document.querySelectorAll('[data-group-highlight]:not([data-group-key=nested2])').length")).toBe(0);
+  expect(await b.evaluate("getComputedStyle(document.querySelector('.crl-criterion-group[data-group-highlight]')).borderTopColor")).toBe('rgb(197, 49, 53)');
+  await b.evaluate("document.querySelectorAll('.crl-criterion-group')[0].click();document.querySelectorAll('.crl-criterion-group')[0].click()");
+  expect((await lit()).some(Boolean)).toBe(false);
   const overlap=id=>[{path:[step('root'),step(id)],routeOnly:true},{path:[step('root'),step('other')],routeOnly:true}];
   await b.evaluate("document.querySelector('lhc-item').parentElement.style.display='grid'");
   questions.forEach((q,i)=>q.groups=i?[]:overlap('first'));
@@ -53,12 +60,20 @@ it.skipIf(!browserExecutable)('real LForms shows only actual members, preserves 
   questions[0].groups=overlap('second');
   await send({type:'review',review});
   await b.evaluate("document.querySelectorAll('.crl-criterion-group')[1].click()");
-  expect(await b.evaluate("sent.at(-1).key")).toBe('second');
+  expect(await b.evaluate("document.querySelector('[aria-pressed=true]').dataset.groupKey")).toBe('second');
+  expect(await b.evaluate("document.querySelector('[aria-pressed=true]').dataset.groupHighlight")).toBe('neutral');
+  questions[4].groups=[{path:[step('structural','ANY OF')],routeOnly:false,result:'true'}];
+  await send({type:'review',review});
+  await b.evaluate("document.querySelector('[data-group-key=structural]').click()");
+  expect(await b.evaluate("document.querySelector('[data-group-key=structural]').dataset.groupHighlight")).toBe('true');
   expect(await b.evaluate("sent.some(m=>m.type==='answersChanged')")).toBe(false);
   await b.evaluate("[...document.querySelectorAll('label')].find(e=>e.textContent.trim()==='No').click()");
   await b.until(()=>b.evaluate("sent.some(m=>m.type==='answersChanged')"),'edit');
-  expect(await labels()).toEqual([]);
-  await send({type:'review',review});expect(await labels()).toEqual([]);
+  expect(await labels()).toEqual(['ANY OF']);
+  await b.evaluate("document.querySelector('[data-group-key=structural]').click()");
+  await send({type:'review',review});
+  expect(await b.evaluate("document.querySelector('[data-group-key=structural]').dataset.groupHighlight")).toBe('neutral');
+  expect(await labels()).toEqual(['ANY OF']);
  }finally{await b.close();}
 },30000);
 it.skipIf(!browserExecutable)('real LForms Default is manual; availability and failures retain form/answers; success replaces it',async()=>{

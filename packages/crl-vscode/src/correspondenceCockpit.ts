@@ -172,7 +172,7 @@ import {
 } from "./medicalValidationStore";
 import { reviewGridHtml, REVIEW_GRID_DRAWER_STYLE, REVIEW_GRID_DRAWER_SCRIPT } from "./reviewGridHtml";
 import { renderCrlPane } from "./crlPaneHtml";
-import { collectDispositionLeafKeys, toggleCriterionExpansion, expandTraversalCriteria, expandQuestionInputs, criterionQuestionGroups, type LogicOperatorIndex, FLOW_STYLE, flowLegendChrome, renderFlowPane } from "./flowPaneHtml";
+import { collectDispositionLeafKeys, toggleCriterionExpansion, expandTraversalCriteria, expandQuestionInputs, criterionQuestionGroups, FLOW_STYLE, flowLegendChrome, renderFlowPane } from "./flowPaneHtml";
 import { renderFlowSnapshotDocument } from "./flowSnapshotHtml";
 import { captureDecisionTable, installDecisionTableWebview, DECISION_TABLE_STYLE } from './decisionTableWebview';
 import { buildDecisionTable, DECISION_TABLE_PAGE_SIZE, type DecisionTableModel, type DecisionTableRow, type DecisionTableScope } from './decisionTableModel';
@@ -489,8 +489,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     queueMicrotask(() => { if (!cockpitDisposed) { renderTreeChrome(); mvPaneLayout.request(); } });
   }
   const interactiveQuestionnaire = createInteractiveQuestionnairePanel(context, unrenderableQuestionnaireFeatures,interactivePublication,interactivePanelChanged,
-    {describe:describeInteractiveReview,question:interactiveQuestionAction,verdict:interactiveVerdict,invalidated:invalidateInteractiveEdit,
-      toggleGroup:(ctx,key,epoch)=>toggleLogicGroup(key,epoch,ctx),caseLoaded:id=>resetLogicGroups(id)},
+    {describe:describeInteractiveReview,question:interactiveQuestionAction,verdict:interactiveVerdict,invalidated:invalidateInteractiveEdit},
     {defaults:{describe:()=>{const value=questionnaireDefaultContext();return {label:value.scenario?caseDisplayName(value.scenario.case.name):undefined,reason:value.reason};},
       reviewerCase:()=>mode==='medical-validation'?reviewer.id:undefined,
       savedResult:id=>reviewExamples.find(row=>row.id===id)?.result,load:loadQuestionnaireDefault},
@@ -500,71 +499,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   const interactiveEditPanel=createBranchQuestionnairePanel(message=>{void saveInteractiveQuestion(message);},()=>{interactiveEdit=undefined;},()=>interactiveQuestionnaire.layoutPanel?.viewColumn??nextQuestionnaireColumn(),'Medical Validation — Edit Question');
   context.subscriptions.push({dispose:()=>interactiveEditPanel.close()});
   let interactiveRouteCache:{result:InteractiveReviewContext['result'];version:number;routes:ReturnType<typeof nativeReviewRoutes>}|undefined;
-  let interactiveGroupCache:{version:number;index:ReturnType<typeof criterionQuestionGroups>;operators:LogicOperatorIndex}|undefined;
-  // REFACTOR:grounded: manual highlights belong to this Case Reviewer selection.
-  // A different example can use the same route and even the same tree render.
-  const manualGroups=new Set<string>();
-  let groupEpoch=0, groupRevision=0, groupCase:string|undefined;
-  function groupSnapshot() {
-    return {epoch:groupEpoch,revision:groupRevision,keys:[...manualGroups]};
-  }
-  function publishGroups(renderTree=false) {
-    const tree=views.get('tree'),snapshot=groupSnapshot();
-    if (tree && renderTree) renderPane('tree');
-    else if (tree) postBranch(undefined,{type:'manualGroups',gen:tree.gen,manualGroups:snapshot});
-    interactiveQuestionnaire.syncGroups(snapshot);
-  }
-  function resetLogicGroups(id?:string,rebuild=false) {
-    if(!rebuild && groupCase===id)return;
-    groupCase=id;groupEpoch++;groupRevision=0;manualGroups.clear();
-    publishGroups();
-  }
-  function interactiveGroups() {
-    if (interactiveGroupCache?.version !== indexVersion) {
-      const operators:LogicOperatorIndex=new Map();
-      const index=criterionQuestionGroups(crlStructure,{
-        concepts:conceptLayer,defExpr:buildDefExprResolver(),guardOutlines,
-      },operators);
-      interactiveGroupCache={version:indexVersion,index,operators};
-    }
-    return interactiveGroupCache;
-  }
-  function toggleLogicGroup(key:string,epoch:number,ctx?:InteractiveReviewContext) {
-    const tree=views.get('tree');
-    if (mode!=='medical-validation' || epoch!==groupEpoch || cockpitDisposed) return;
-    const {operators}=interactiveGroups(),operator=operators.get(key);
-    if (!operator) return;
-    if (ctx) {
-      // Default can come from a covered tree or table row when the review
-      // filter has no selection. Its form still owns a valid evaluation.
-      if (!interactiveContextCurrent(ctx,indexVersion) || (reviewer.id && ctx.caseId && ctx.caseId!==reviewer.id)) return;
-      const current=ctx.outcomeCurrent();
-      if (!describeInteractiveReview(ctx).questions.some(q=>q.groups?.some(g=>
-        (!g.routeOnly || current) && g.path.some(step=>step.id===key)))) return;
-    } else if (!tree?.focusNodes?.[key]?.logic || tree.indexVersion!==indexVersion) return;
-    let reveal=false;
-    if (manualGroups.delete(key)) {
-      // Hidden descendants must clear too, including those with no FHIR question.
-      for (const other of manualGroups) {
-        let parent=operators.get(other)?.parent;
-        while(parent && parent!==key)parent=operators.get(parent)?.parent;
-        if(parent===key)manualGroups.delete(other);
-      }
-    } else {
-      manualGroups.add(key);
-      if (ctx && tree && !tree.focusNodes?.[key]?.logic) {
-        const owner=operator.ownerKey;
-        if (uncertaintyGuardCandidates(projectFlowStructure(crlStructure)).has(owner) &&
-          !uncertaintyGuardExpanded(owner,{expanded:expandedUncertaintyGuards,collapsed:collapsedUncertaintyGuards,forced:computeForcedUncertainty(tree)})) {
-          collapsedUncertaintyGuards.delete(owner);expandedUncertaintyGuards.add(owner);
-        }
-        for (const disclosure of operator.disclosures)expandedGuardWhens.add(disclosure);
-        reveal=true;
-      }
-    }
-    ++groupRevision;
-    publishGroups(reveal);
-  }
+  let interactiveGroupCache:{version:number;index:ReturnType<typeof criterionQuestionGroups>}|undefined;
   function interactiveRoutes(ctx:InteractiveReviewContext){
     if(interactiveRouteCache?.result!==ctx.result||interactiveRouteCache.version!==indexVersion)interactiveRouteCache={result:ctx.result,version:indexVersion,routes:nativeReviewRoutes(ctx.result.nativeResult,ctx.prepared.planId,ctx.prepared.definitionOrigins,crlStructure,ctx.prepared.localReview)};
     return interactiveRouteCache.routes;
@@ -578,20 +513,32 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   function describeInteractiveReview(ctx:InteractiveReviewContext):InteractiveReviewPresentation {
     // REFACTOR:grounded: cache only authored structure. Membership in the current
     // route belongs to this saved example or to this native result alone.
-    const {index}=interactiveGroups(),manualGroups=groupSnapshot();
-    const questionsFor=(keys?:string[])=>questionReviewPresentation(ctx.result.questionnaire,ctx.prepared.definitionOrigins,
-      undefined,{index,route:keys?.length ? new Set(keys) : undefined});
+    if (interactiveGroupCache?.version!==indexVersion) {
+      const index=criterionQuestionGroups(crlStructure,{concepts:conceptLayer,defExpr:buildDefExprResolver(),guardOutlines});
+      interactiveGroupCache={version:indexVersion,index};
+    }
+    const {index}=interactiveGroupCache;
+    const questionsFor=(keys?:string[],conditions?:TreeTraversal['conditions'])=>
+      questionReviewPresentation(ctx.result.questionnaire,ctx.prepared.definitionOrigins,
+        undefined,{index,route:keys?.length ? new Set(keys) : undefined,conditions});
     if (ctx.savedResult && ctx.caseId) {
       const reason=canReviewCase(ctx.caseId)?undefined:'This case is no longer available for review.';
       const reached=routesForCase(ctx.caseId);
-      const questions=questionsFor(reached.flatMap(r=>r.nodeKeys));
+      // REFACTOR:grounded: use the same condition evidence as the selected
+      // terminal in the tree, even if its criterion is currently collapsed.
+      const scenario=scenarioByCaseId.get(ctx.caseId);
+      const route=reached.length===1 ? reached[0] : undefined;
+      const entry=scenario && route?.terminalKind==='produced' && !route.gaps.length
+        ? treeTraversal(ctx.caseId,scenario,route,whenKeyResolver(scenario)) : undefined;
+      const questions=questionsFor(reached.flatMap(r=>r.nodeKeys),entry && [...entry.conditions,...entry.guards]);
       const terminal=reached.some(r=>r.terminalKind==='produced') &&
         !reached.some(r=>r.terminalKind==='paused'||r.terminalKind==='error');
-      return {questions,manualGroups,terminal,outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
+      return {questions,terminal,outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
     }
     const routes=interactiveRoutes(ctx);
     const mapped=routes.length>0 && routes.length===ctx.result.activities.length && routes.every(r=>r.keys?.length);
-    const questions=questionsFor(mapped ? routes.flatMap(r=>r.keys!) : undefined);
+    const questions=questionsFor(mapped ? routes.flatMap(r=>r.keys!) : undefined,
+      mapped && routes.length===1 ? routes[0].conditions : undefined);
     const entries=tableEntries();
     // A returned activity may be accompanied by another branch still asking questions.
     const answered=new Set<string>();
@@ -604,7 +551,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     };
     collect(ctx.result.response?.item);
     const terminal=(mapped || !!ctx.result.nativeDeterminations) && questions.every(q=>answered.has(q.linkId));
-    return {questions,manualGroups,terminal,outcomes:ctx.result.activities.map((_,index)=>{
+    return {questions,terminal,outcomes:ctx.result.activities.map((_,index)=>{
       const route=routes.length===ctx.result.activities.length?routes[index]:undefined;
       const match=reviewCasesForRoute(route?.keys,entries),reason=route?.reason??(!route?'Native route identity is unavailable.':match.reason);
       return reason?{label:'Unavailable',reason}:{label:pinnedVerdict(match.caseIds).label};
@@ -891,7 +838,6 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   }
   function focusReviewCase(id?:string) {
     if(mode!=='medical-validation')return;
-    resetLogicGroups(id);
     if(decisionTable&&!decisionTable.suspended)suspendDecisionTable();
     if(pinnedCards){pinnedCards=undefined;closeQuestionPanel();}
     ++routeSelectionRequest;
@@ -3010,7 +2956,6 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       v.flaggableGids = r.flaggableGids;
       v.startNodeGid = r.startNodeGid; // the chrome-mirror count badge's node
       void v.panel.webview.postMessage({ type: "render", html: r.html, gen, indexVersion, mode, disclosureToken, treeFocusToken, pinFocusRequest, uncertaintyFocusKey,
-        manualGroups:mode==='medical-validation'?groupSnapshot():undefined,
         uncertaintyDisclosures: r.uncertaintyDisclosures ?? {}, preserveViewport: v.preserveTreeViewport,viewportKey:currentCel });
     } else {
       // questionnaire (#177 slice 3) — a STATIC, read-only projection of the FOCUSED cel case's fired path. Gets the
@@ -3975,7 +3920,6 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
 
     if(pane==='tree'&&msg.type==='questionFocusResult'){acceptQuestionFocusResult(v,msg);return;}
     if (pane === "tree" && msg.gen === v.gen) {
-      if (msg.type==='toggleLogicGroup' && typeof msg.key==='string' && typeof msg.epoch==='number') { toggleLogicGroup(msg.key,msg.epoch);return; }
       if (msg.type === 'treeFocus' && typeof msg.key === 'string') { focusTreeNode(msg.key); return; }
       if (msg.type === 'cycleTreeFocus' && typeof msg.key === 'string' && typeof msg.dir === 'string') { cycleTreeFocus(msg.key, msg.dir, msg.token); return; }
       if (msg.type === 'pinFirstRoute' && typeof msg.key === 'string' && typeof msg.token === 'string' && mode === 'medical-validation') { openDecisionTableAt(msg.key); return; }
@@ -4526,7 +4470,6 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     collapsedUncertaintyGuards = preserveUncertainty ? uncertaintyDisclosure!.collapsed : new Set();
     forcedUncertaintyGuards = new Map();
     indexVersion += 1;
-    resetLogicGroups(reviewer.id,true);
     lastClicked = undefined;
     // #173 T3: the runtime-ref → CRL-row-nodeKey join (pure, off crlStructure). A prior peek's gap list is stale now.
     runtimeRefIndex = buildRuntimeRefIndex(crlStructure);
@@ -4685,7 +4628,6 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     lastClicked = undefined;
     expandedUncertaintyGuards = new Set(); collapsedUncertaintyGuards = new Set(); forcedUncertaintyGuards = new Map();
     indexVersion += 1;
-    resetLogicGroups(undefined,true);
     for (const pane of PANES) coord.clearPending(pane);
     dispatch({ type: "setInputs", index: { version: indexVersion, anchorFilePath: "", steps: [], sourceCycleIds: [], crlNav: [], celNav: [] } });
     navView.message = message;
@@ -7380,8 +7322,7 @@ const COCKPIT_WEBVIEW_BODY =
   `let pinnedFlowKey='',pinnedRouteKeys=[],pinnedPathKeys=[],pinnedGroupKeys=[],pinnedGroupOutcomes=[],currentRouteKeys=[],currentRouteLabel='',pinnedRouteLabel='',pinEpoch,currentRouteCase='',currentRouteId='';` +
   // REFACTOR:grounded: component geometry follows live cards, collapse and zoom without changing route identities.
   `const componentUi=(${installFlowComponentContainers.toString()})(root);` +
-  `let manualGroups;const logicUi=(${installFlowLogicHighlight.toString()})(root,key=>{if(!manualGroups)return false;v.postMessage({type:'toggleLogicGroup',key,gen,epoch:manualGroups.epoch});return true;});` +
-  `const receiveGroups=s=>{if(!s||options.tableRow)return;if(manualGroups&&(s.epoch<manualGroups.epoch||(s.epoch===manualGroups.epoch&&s.revision<manualGroups.revision)))return;manualGroups=s;logicUi.setManual(s.keys);};` +
+  `const logicUi=(${installFlowLogicHighlight.toString()})(root);` +
   `const alignBorders=()=>{(${alignFlowConnectorBorders.toString()})(root);componentUi();logicUi.update();};` +
   `const routeCardUi=(${installRouteCards.toString()} )(root,v,()=>gen,()=>{applyZoom();alignBorders();});` +
   `const keyboardUi=(${installFlowKeyboardActions.toString()})(root);const criterionDescriptionUi=(${installCriterionDescriptionNavigation.toString()})(root);const pinVisibility=(${installFlowPinVisibility.toString()})(root,options.tableRow===true);` +
@@ -7405,7 +7346,6 @@ const COCKPIT_WEBVIEW_BODY =
   // authoritative — a webview that hasn't re-rendered since a retarget still gates as its last mode, but the host re-checks).
   `if(!pendingPinFocus||m.pinFocusRequest!==pendingPinFocus||m.mode!=='medical-validation'||pinEpoch!==m.indexVersion){pendingPinFocus='';pinFocusVersion++;}gen=m.gen;treeFocusUi.beforeRender(m.treeFocusToken);disclosureUi.beforeRender();criterionDescriptionUi.beforeRender();root.classList.add('flow-route-review-loading');root.classList.remove('flow-policy-routes-approved');uncertaintyDisclosures=m.uncertaintyDisclosures||{};root.innerHTML=m.html;if(!m.preserveViewport)fcc.innerHTML='';if(m.mode)document.body.dataset.mode=m.mode;if(m.mode!=='medical-validation'||pinEpoch!==m.indexVersion){disclosureUi.cancel();criterionDescriptionUi.reset();logicUi.reset();treeFocusUi.reset();pinnedFlowKey='';pinnedRouteKeys=[];currentRouteKeys=[];routeCardUi.reset();}pinEpoch=m.indexVersion;applyFlowPin(true);routeCardUi.rebind();applyZoom();criterionDescriptionUi.restore();if(keepViewport){scroller.scrollLeft=keepViewport.left;scroller.scrollTop=keepViewport.top;}if(m.disclosureToken)disclosureUi.restore(m.disclosureToken);if(m.uncertaintyFocusKey){const u=[...root.querySelectorAll('[data-flow-uncertainty-toggle]')].find(n=>n.dataset.flowUncertaintyToggle===m.uncertaintyFocusKey);u?.focus({preventScroll:true});}` +
   `for(const ta of root.querySelectorAll('textarea[data-note-draft]')){const k=ta.getAttribute('data-note-draft');if(Object.prototype.hasOwnProperty.call(_d,k)){ta.value=_d[k];if(k===_a){ta.focus({preventScroll:true});try{ta.setSelectionRange(_s,_e);}catch(_x){}}}}` +
-  `if(m.mode==='medical-validation'&&m.manualGroups)receiveGroups(m.manualGroups);else manualGroups=undefined;` +
   `v.postMessage({type:'ready',gen:m.gen,indexVersion:m.indexVersion,routeToken:routeCardUi.token(),questionnaireOpen:routeCardUi.isExternal()});}` +
   // #(tree-snapshot) Todo 2: reply to the host's snapshot request with the CURRENT `#root` markup (WYSIWYG — the painted
   // overlay classes are on the rows). Strip the EPHEMERAL rings (selection `.current`/`.this-node`, agent `.node-focus`) off a
@@ -7474,7 +7414,6 @@ const COCKPIT_WEBVIEW_BODY =
   `for(const id of (m.segmentIds||[])){const el=document.getElementById(id);if(el)el.classList.add('this-node');}}` +
   // #210 (disc 239): the CRL Assist focus ring (.node-focus) on the agent's flag-anchor node. Gen-guarded clear-then-set,
   // its own channel; an empty segmentIds is a clean clear. NEVER touched by highlight/clearHighlight (independent overlay).
-  `else if(m.type==='manualGroups'&&manualGroups&&m.gen===gen){receiveGroups(m.manualGroups);}` +
   `else if(m.type==='armQuestionFocus'){questionFocusUi.arm(m);}` +
   `else if(m.type==='focusQuestionNode'){if(m.gen===gen)questionFocusUi.show(m);}` +
   `else if(m.type==='markNodeFocus'){if(m.gen!==gen)return;clrNF();` +

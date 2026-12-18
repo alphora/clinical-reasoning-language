@@ -16,7 +16,6 @@ import {fileURLToPath} from 'node:url';
 const file=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ast=ts.createSourceFile('host.ts',file,ts.ScriptTarget.Latest,true);
 const root=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='registerCorrespondenceCockpit');
 const names=['describeInteractiveReview','interactiveContextCurrent','interactiveRoutes','interactiveVerdict','interactiveWordingTarget','interactiveQuestionAction','refreshInteractiveQuestionRequest','saveInteractiveQuestion','invalidateInteractiveEdit','flushQuestionFocus','acceptQuestionFocusResult','handleDecisionTableMessage'];
-names.push('groupSnapshot','resetLogicGroups','publishGroups','interactiveGroups','toggleLogicGroup');
 const code=names.map(name=>root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
 function fixture(){
  const writes=[],paints=[],actions=[],payloads=[];let pick={state:'pass'},failPersist=false,allow=true;
@@ -29,8 +28,7 @@ function fixture(){
   routesForCase:id=>c.entries.filter(entry=>entry.caseId===id).map(entry=>entry.route),
   reviewByCaseId:{},notesByCaseId:{},crlStructure:[{nodeKey:'root',lib:'L',decision:'D',children:[{nodeKey:'owner',children:[]}]}],
   interactiveGroupCache:undefined,criterionQuestionGroups:()=>new Map(),conceptLayer:[],buildDefExprResolver:()=>undefined,guardOutlines:new Map(),
-  manualGroups:new Set(),groupEpoch:1,groupRevision:0,groupCase:'one',reviewer:{id:'one'},
-  interactiveQuestionnaire:{syncGroups:s=>actions.push(['form',s])},
+  scenarioByCaseId:new Map(),
   interactiveRouteCache:undefined,nativeReviewRoutes:()=>[{keys:route.nodeKeys}],reviewCasesForRoute,tableEntries:()=>c.entries,entries:[{caseId:'one',route},{caseId:'other',route:{nodeKeys:['different'],terminalKind:'produced'}}],
   pinnedVerdict:()=>({state:'unreviewed',label:'To do'}),REVIEW_ORDER:['unreviewed','pass','fail','pending'],REVIEW_LABEL:{unreviewed:'To do',pass:'Pass',fail:'Fail',pending:'Pending'},
   setAllReviewState,persistMv:map=>{if(failPersist)return false;writes.push(map);return true;},renderPane:p=>paints.push(p),renderTreeChrome:()=>paints.push('chrome'),driveDoneOverlay:()=>paints.push('tree'),cockpitAgentBridge:{notifyChanged:()=>{}},
@@ -43,46 +41,6 @@ function fixture(){
  vm.runInContext(transformSync(code,{loader:'ts',target:'es2022'}).code,c);
  return{c,context,target,writes,paints,actions,payloads,pick:p=>pick=p,deny:()=>allow=false,failPersist:()=>failPersist=true};
 }
-it('shares occurrence keys, reveals a folded guard, and retires the old case even on the same tree',()=>{
- const {c,context,target,actions,writes,paints}=fixture();
- const view=target.view;view.indexVersion=1;view.focusNodes.outer={logic:true};view.focusNodes.not={logic:true};
- const candidates=new Map([['root',{}]]);
- Object.assign(c,{expandedGuardWhens:new Set(),expandedUncertaintyGuards:new Set(),collapsedUncertaintyGuards:new Set(['root']),
-   uncertaintyGuardCandidates:()=>candidates,projectFlowStructure:x=>x,computeForcedUncertainty:()=>new Map(),uncertaintyGuardExpanded:()=>false});
- context.prepared.definitionOrigins=[{kind:'CaseFeature',canonical:'urn:q',library:'L',name:'A'}];
- context.result.questionnaire.item[0].definition='urn:q';
- c.criterionQuestionGroups=(_s,_o,operators)=>{
-   operators.set('outer',{ownerKey:'root',disclosures:[]});
-   operators.set('inner',{ownerKey:'root',parent:'outer',disclosures:['root','criterion']});
-   return new Map([['["L","A"]',[{ownerKey:'root',groups:[{key:'inner',operator:'ANY OF',criterion:'Guard'}]},
-     {ownerKey:'other',groups:[]}]]]);
- };
- c.toggleLogicGroup('not',1);c.toggleLogicGroup('outer',1,context);c.toggleLogicGroup('inner',1);
- expect(actions).toHaveLength(0);
- c.toggleLogicGroup('outer',1);
- expect(actions.at(-2)[1].manualGroups).toEqual({epoch:1,revision:1,keys:['outer']});
- expect(actions.at(-1)).toEqual(['form',c.groupSnapshot()]);
- c.toggleLogicGroup('inner',1,context);
- expect(c.groupSnapshot()).toEqual({epoch:1,revision:2,keys:['outer','inner']});
- expect([...c.expandedGuardWhens]).toEqual(['root','criterion']);
- expect(c.collapsedUncertaintyGuards.size).toBe(0);expect([...c.expandedUncertaintyGuards]).toEqual(['root']);
- expect(paints).toEqual(['tree']);
- c.toggleLogicGroup('outer',1);
- expect(c.groupSnapshot().keys).toEqual([]);
- context.outcomeCurrent=()=>false;c.toggleLogicGroup('inner',1,context);
- expect(c.groupSnapshot().revision).toBe(3);
- c.toggleLogicGroup('outer',1);c.resetLogicGroups('one');
- expect(c.groupSnapshot().keys).toEqual(['outer']);
- context.caseId='one';context.outcomeCurrent=()=>true;
- c.reviewer.id='two';c.toggleLogicGroup('inner',1,context);
- expect(c.groupSnapshot().keys).toEqual(['outer']);
- c.reviewer.id=undefined;c.toggleLogicGroup('inner',1,context);
- expect(c.groupSnapshot().keys).toEqual(['outer','inner']);
- c.resetLogicGroups('two');c.toggleLogicGroup('outer',1);c.toggleLogicGroup('inner',1,context);
- expect(c.groupSnapshot()).toEqual({epoch:2,revision:0,keys:[]});
- expect(actions.at(-2)[1]).toEqual({type:'manualGroups',gen:2,manualGroups:c.groupSnapshot()});
- expect(writes).toEqual([]);
-});
 it('requires a reached terminal and keeps Continue available while another branch awaits an answer',()=>{
  const f=fixture();
  const terminal=()=>f.c.describeInteractiveReview(f.context).terminal;
@@ -115,7 +73,18 @@ it('resolves repeated questions against the saved or live path, never an earlier
  };
  const current=()=>c.describeInteractiveReview(context).questions[0].groups;
  expect(current()).toEqual([{path:[{operator:'ALL OF',id:'k',criterion:'Documentation'}],routeOnly:true}]);
+ c.entries[0].route.gaps=[];c.scenarioByCaseId.set('one',{});
+ c.whenKeyResolver=()=>()=>undefined;
+ c.treeTraversal=()=>({conditions:[{key:'root',result:'false'}],guards:[]});
+ expect(current()[0].result).toBe('false');
+ c.treeTraversal=()=>({conditions:[{key:'root',result:'false'},{key:'root',result:'true'}],guards:[]});
+ expect(current()[0].result).toBeUndefined();
+ c.entries[0].route.gaps=['missing'];
+ expect(current()[0].result).toBeUndefined();
  context.savedResult=undefined;
+ c.nativeReviewRoutes=()=>[{keys:['root'],conditions:[{key:'root',result:'true'}]}];
+ expect(current()[0].result).toBe('true');
+ c.interactiveRouteCache=undefined;
  c.nativeReviewRoutes=()=>[{keys:['different']}];
  expect(current()).toBeUndefined();
  c.interactiveRouteCache=undefined;c.nativeReviewRoutes=()=>[];

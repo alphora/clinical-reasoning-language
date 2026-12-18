@@ -63,7 +63,7 @@ function reviewNavigationHost(){
   routesForCase:id=>id==='missing'?[]:[route],whenKeyResolver(){},
   treeTraversal:(caseId,s,route)=>({caseId,answer:s.answer,route}),randomUUID:()=>String(++token),
   treeFocusPaint:([entry],key)=>({key,nodeKeys:entry.route.nodeKeys,answer:entry.answer,operands:[],conditions:[]}),
-  interactiveQuestionnaire:{caseChanged(){}},unpinnedFocus:undefined,resetLogicGroups(){},
+  interactiveQuestionnaire:{caseChanged(){}},unpinnedFocus:undefined,
   handleDecisionTableMessage:()=>false,flushQuestionFocus(){},renderTreeChrome(){},legacyQuestionMode:'off',
   branchQuestionnaire:{isOpen:false},branchQuestionnaireOwner:undefined,
   driveDoneOverlay(){},driveFlagBadges(){},driveNodeFocus(){},driveThisNode(){},
@@ -171,28 +171,25 @@ it('actual pin toggle keeps keyboard focus but does not request automatic center
  vm.runInContext(code+';toggleFlowPin("root");',c);expect(calls).toContainEqual({key:'root',reveal:false});
 });
 const html=(head='',scripts='')=>`<!doctype html><html><head>${head}</head><body><div id="fcChrome"></div><div id="root"></div><div id="flagDrawer"></div>${scripts}<script>window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});${COCKPIT_WEBVIEW_SCRIPT.replace(/<\/script/gi,'<\\/script')}</script></body></html>`;
-it.skipIf(!browserExecutable)('tree group clicks go to the host, restore on render, and ignore late highlights',async()=>{
+it.skipIf(!browserExecutable)('tree group clicks paint immediately and locally, preserving route colors independently',async()=>{
  const browser=await browserFixture(html());
  try{
   const send=m=>browser.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(m)}}))`);
   const flow='<svg class="flow-svg" width="300" height="100"><path class="flow-def-edge" data-flow-from="a" data-flow-to="q" d="M10,10L90,70"/><g class="flow-logic-label" data-flow-key="a" data-flow-logic="a" data-flow-logic-kind="all" role="button" tabindex="0"><text>ALL OF</text></g></svg>';
-  const render={type:'render',gen:4,indexVersion:1,mode:'medical-validation',html:flow},initial={epoch:6,revision:0,keys:[]};
-  const set=(gen,manualGroups)=>send({type:'manualGroups',gen,manualGroups});
+  const render={type:'render',gen:4,indexVersion:1,mode:'medical-validation',html:flow};
+  const click=()=>browser.evaluate("document.querySelector('text').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
   const read=()=>browser.evaluate("[document.querySelector('[data-flow-logic]').getAttribute('aria-pressed'),document.querySelectorAll('.flow-group-halo').length]");
-  await send({...render,manualGroups:initial});
-  await browser.evaluate("document.querySelector('text').dispatchEvent(new MouseEvent('click',{bubbles:true}))");
-  expect(await browser.evaluate("sent.at(-1)")).toEqual({type:'toggleLogicGroup',key:'a',gen:4,epoch:6});
-  const on={epoch:6,revision:1,keys:['a']};
-  await set(4,on);await set(4,initial);
+  await send(render);await click();
+  expect(await browser.evaluate("sent.some(m=>m.type==='toggleLogicGroup')")).toBe(false);
   expect(await read()).toEqual(['true',1]);
-  await send({...render,gen:5,manualGroups:on});expect(await read()).toEqual(['true',1]);
-  await set(5,{epoch:7,revision:0,keys:[]});await set(5,{...on,revision:2});await set(4,{...on,epoch:7});
+  await send({...render,gen:5});expect(await read()).toEqual(['true',1]);
+  await click();
   expect(await read()).toEqual(['false',0]);
   await send({type:'unpinnedTreeFocus',gen:5,key:'q',token:'selected',nodeKeys:['q'],operands:[],conditions:[],
    groupKeys:['a'],groupOutcomes:[{key:'a',result:'true'}]});
-  await set(5,{...on,epoch:7});
+  await click();
   expect(await read()).toEqual(['true',1]);
-  await set(5,{epoch:7,revision:2,keys:[]});
+  await click();
   expect(await read()).toEqual(['false',1]);
   expect(await browser.evaluate("!!document.querySelector('.flow-group-halo.flow-condition-true')")).toBe(true);
  }finally{await browser.close();}

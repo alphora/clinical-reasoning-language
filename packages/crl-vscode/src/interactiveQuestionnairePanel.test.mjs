@@ -128,29 +128,6 @@ test('failed or cancelled Default preserves the old evaluation controls, includi
   await f.receive({type:'outcomeVerdict',token:f.token(),evaluationId:prior.evaluationId,index:0});assert.deepEqual(calls,[true]);
  }
 });
-test('only an adopted fallback Default changes the highlight scope, before describing its form',async()=>{
- let id='a',current,epoch=0;
- const calls=[];
- const f=fixture({
-  caseLoaded:caseId=>{calls.push(['adopt',caseId]);if(current!==caseId){current=caseId;epoch++;}},
-  describe:ctx=>({questions:[],outcomes:[],manualGroups:{epoch,revision:0,keys:[]}}),
-  toggleGroup:(ctx,key,from)=>calls.push(['click',ctx.caseId,key,from]),
- },{defaults:{describe:()=>({}),reviewerCase:()=>undefined,load:()=>({caseId:id,initial:defaultState,current:()=>true})}});
- f.api.open('policy.cel');await f.receive({type:'ready'});f.finishCleanup();
- const load=()=>f.receive({type:'default',token:f.token()});
- await load();const a=f.messages.at(-1);
- assert.equal(a.review.manualGroups.epoch,1);
- id='b';f.failEvaluation(true);await load();f.failEvaluation(false);
- f.deferEvaluation(true);const pending=load();await new Promise(resolve=>setImmediate(resolve));
- await f.receive({type:'cancel',token:f.token()});f.finishEvaluation();await pending;f.deferEvaluation(false);
- assert.deepEqual(calls,[['adopt','a']]);
- const click=evaluationId=>f.receive({type:'toggleLogicGroup',token:f.token(),key:'shared',epoch,evaluationId});
- await click(a.evaluationId);
- await load();const b=f.messages.at(-1);
- assert.equal(b.review.manualGroups.epoch,2);
- await click(a.evaluationId);await click(b.evaluationId);
- assert.deepEqual(calls,[['adopt','a'],['click','a','shared',1],['adopt','b'],['click','b','shared',2]]);
-});
 test('row changes during Default discard candidate; a closed panel cannot adopt late results',async()=>{
  for(const close of [false,true]){
   let current=true;const f=fixture(undefined,{defaults:{describe:()=>({label:'Row'}),load:()=>({initial:defaultState,current:()=>current})}});
@@ -188,38 +165,6 @@ test('review actions bind to the actual evaluation and keep native artifacts hos
  await f.receive({type:'questionReviewAction',token:f.token(),evaluationId:result.evaluationId,linkId:'one',action:'focus'});assert.equal(calls.length,5,'navigation remains available after answer edits');
 });
 
-test('group actions and lightweight updates stay with the current evaluation and panel',async()=>{
- const calls=[],f=fixture({describe:()=>({questions:[],outcomes:[]}),toggleGroup:(ctx,key,epoch)=>calls.push([ctx.current(),key,epoch])});
- f.api.open('policy.cel');await f.receive({type:'ready'});await f.receive({type:'start',token:f.token()});
- const {evaluationId,token}=f.messages.at(-1),click={type:'toggleLogicGroup',key:'operator',epoch:3,token,evaluationId};
- await f.receive({...click,token:token-1});await f.receive({...click,evaluationId:'retired'});await f.receive(click);
- assert.deepEqual(calls,[[true,'operator',3]]);
- const manualGroups={epoch:3,revision:1,keys:['operator']};
- f.api.syncGroups(manualGroups);
- assert.deepEqual({...f.messages.at(-1)},{type:'manualGroups',token,evaluationId,manualGroups});
- f.api.close();const count=f.messages.length;f.api.syncGroups(manualGroups);
- assert.equal(f.messages.length,count);
-});
-for(const cancel of [false,true])test('retained form after '+(cancel?'cancelled':'failed')+' Continue keeps group clicks but loses verdicts',async()=>{
- const calls=[],f=fixture({describe:()=>({questions:[],outcomes:[]}),
-  toggleGroup:(ctx,key)=>calls.push([key,ctx.current(),ctx.outcomeCurrent()]),verdict:()=>calls.push('obsolete verdict')});
- f.api.open('policy.cel');f.finishCleanup();await f.receive({type:'ready'});await f.receive({type:'start',token:f.token()});
- const {evaluationId,token}=f.messages.at(-1);
- f.failEvaluation(true);f.deferEvaluation(cancel);
- const pending=f.receive({type:'continue',token,questionnaire:{resourceType:'Questionnaire'},response:{resourceType:'QuestionnaireResponse'}});
- if(cancel){
-  await new Promise(resolve=>setImmediate(resolve));
-  await f.receive({type:'toggleLogicGroup',token,key:'busy',epoch:3,evaluationId});
-  await f.receive({type:'cancel',token});f.finishEvaluation();
- }
- await pending;
- assert.equal(f.messages.at(-1).type,cancel?'cancelled':'error');
- await f.receive({type:'toggleLogicGroup',token:f.token(),key:'group',epoch:3,evaluationId});
- await f.receive({type:'outcomeVerdict',token:f.token(),index:0,evaluationId});
- assert.deepEqual(calls,[['group',true,false]]);
- f.api.syncGroups({epoch:3,revision:1,keys:['group']});
- assert.equal(f.messages.at(-1).type,'manualGroups');assert.equal(f.messages.at(-1).evaluationId,evaluationId);
-});
 test('answer edits during a verdict menu invalidate its captured write predicate',async()=>{
  let finish,context,writes=0;const pending=new Promise(resolve=>finish=resolve);
  const f=fixture({describe:()=>({questions:[],outcomes:[{label:'To do'}]}),question:()=>{},verdict:async ctx=>{context=ctx;await pending;if(ctx.outcomeCurrent())writes++;}});

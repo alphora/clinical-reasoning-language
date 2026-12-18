@@ -1,14 +1,25 @@
 /// <reference lib="dom" />
 import type { CaseChange } from './caseAnswerChanges';
-export interface QuestionGroupTag { path: {id:string;operator:'ALL OF'|'ANY OF';criterion:string}[]; routeOnly: boolean }
+export interface QuestionGroupTag { path: {id:string;operator:'ALL OF'|'ANY OF';criterion:string}[]; routeOnly: boolean; result?:'true'|'false' }
 export interface InteractiveQuestionControl { linkId: string; reason?: string; groups?: QuestionGroupTag[] }
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
 export function installLformsReviewControls(mount: HTMLElement, questions: InteractiveQuestionControl[],
   action: (kind: 'focus' | 'edit' | 'flag', linkId: string) => void, enabled: () => boolean,
-  changes?: ReadonlyMap<string,CaseChange>, routeCurrent: () => boolean = () => false,
-  selectedGroups:()=>ReadonlySet<string> = ()=>new Set(), toggleGroup?:(key:string)=>void): () => void {
+  changes?: ReadonlyMap<string,CaseChange>, routeCurrent: () => boolean = () => false): () => void {
   const doc = mount.ownerDocument, win = doc.defaultView!;
+  // REFACTOR:grounded: a reading aid local to the mounted form. A button can
+  // appear after each gap, but the operator occurrence is the same.
+  const active=new Set<string>();
+  let wasCurrent=false;
+  function toggleGroup(key:string) {
+    if (!active.delete(key)) active.add(key);
+    else for(const q of questions)for(const {path} of q.groups??[]){
+      const index=path.findIndex(p=>p.id===key);
+      if(index!==-1)for(const child of path.slice(index+1))active.delete(child.id);
+    }
+    refresh();
+  }
   const owned = new Map<HTMLElement, HTMLElement>();
   const badges = new WeakMap<HTMLElement, HTMLElement>();
   function marker(change:CaseChange) {
@@ -23,7 +34,6 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
   }
   function clearGroups(heading: HTMLElement) {
     heading.querySelector(':scope > .crl-criterion-path')?.remove();
-    heading.classList.remove('crl-group-highlight');
     heading.style.removeProperty('--crl-indent');
     heading.style.removeProperty('--crl-head');
   }
@@ -55,7 +65,9 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
     }
     type Row={q:InteractiveQuestionControl;heading:HTMLElement;groups:QuestionGroupTag[];path:QuestionGroupTag['path']};
     const rows = new Map<Element,Row>();
-    const current=routeCurrent(), active=selectedGroups();
+    const current=routeCurrent();
+    if(wasCurrent && !current)active.clear();
+    wasCurrent=current;
     for (const q of questions) {
       const nodes = matches.get(q.linkId)!;
       // Repeated DOM occurrences cannot be addressed by linkId alone.
@@ -157,7 +169,7 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
             tag.setAttribute('aria-label',tag.title);
             tag.addEventListener('click',event=>{
               event.preventDefault();event.stopPropagation();
-              if(!stopped && enabled() && !tag.disabled && mount.contains(tag))toggleGroup?.(g.id);
+              if(!stopped && enabled() && !tag.disabled && mount.contains(tag))toggleGroup(g.id);
             });
             tag.addEventListener('keydown',event=>{
               if(event.key==='Enter'||event.key===' ')event.stopPropagation();
@@ -204,13 +216,17 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
           heading.prepend(rail);
         }
       }
-      heading.classList.toggle('crl-group-highlight',groups.some(g=>g.path.some(p=>active.has(p.id))));
       for(const part of heading.querySelectorAll<HTMLElement>(':scope > .crl-criterion-path [data-group-key]')) {
-        const pressed=active.has(part.dataset.groupKey!);
-        part.classList.toggle('active-group',pressed);
+        const key=part.dataset.groupKey!,pressed=active.has(key);
+        // Previous evidence can still be present after an edit or failed Continue.
+        // Gate every paint, including a second click on an unchanged question.
+        if(pressed) {
+          const result=current ? groups.find(g=>g.path.some(step=>step.id===key))?.result : undefined;
+          part.dataset.groupHighlight=result??'neutral';
+        } else delete part.dataset.groupHighlight;
         if(part instanceof win.HTMLButtonElement) {
           part.setAttribute('aria-pressed',String(pressed));
-          part.disabled=!enabled() || !toggleGroup;
+          part.disabled=!enabled();
         }
       }
       // The same question controls survive answer edits and LForms redraws.
@@ -274,12 +290,13 @@ lhc-item-question:has(>.crl-criterion-path.stepped){--step:min(14px,4vw);padding
 .crl-criterion-path button.crl-criterion-group{cursor:pointer;white-space:nowrap;font:600 11px/16px var(--vscode-font-family,sans-serif);letter-spacing:.03em;color:#324960;background:#eef3f8;border:1px solid #c5d2df;border-radius:3px;padding:0 5px}
 .crl-criterion-path button.crl-criterion-group:hover{border-color:#456582}
 .crl-criterion-group:focus-visible{outline:2px solid #0066b1;outline-offset:1px}
-.crl-criterion-path button.crl-criterion-group.active-group{color:#372600;background:#ffe39a;border-color:#bb8100;box-shadow:0 0 5px #e7ac21}
-.crl-criterion-segment.active-group{color:#986500;filter:drop-shadow(0 0 2px #e7ac21)}
-.crl-criterion-segment.active-group::before,.crl-criterion-segment.active-group::after{border-style:solid;border-width:0}
-.crl-criterion-segment.active-group::before{border-left-width:2px}
-.crl-criterion-segment.active-group::after{border-top-width:2px}
-lhc-item-question.crl-group-highlight{background:#fff5d5;box-shadow:inset 3px 0 #c58a0d}
+.crl-criterion-path [data-group-highlight=true]{--group-ink:#006130;--group-line:#008b48;--group-glow:#00e676}
+.crl-criterion-path [data-group-highlight=false]{--group-ink:#90171b;--group-line:#c53135;--group-glow:#f14c4c}
+.crl-criterion-path [data-group-highlight=neutral]{--group-ink:#1e3244;--group-line:#41566a;--group-glow:#9caebe}
+.crl-criterion-path button.crl-criterion-group[data-group-highlight]{color:var(--group-ink);border-color:var(--group-line);box-shadow:0 0 4px var(--group-glow);text-decoration:underline}
+.crl-criterion-segment[data-group-highlight]::before,.crl-criterion-segment[data-group-highlight]::after{color:var(--group-line);border-style:solid;border-width:0;filter:drop-shadow(0 0 2px var(--group-glow))}
+.crl-criterion-segment[data-group-highlight]::before{border-left-width:2px}
+.crl-criterion-segment[data-group-highlight]::after{border-top-width:2px}
 .crl-case-change{display:block;width:fit-content;max-width:calc(100% - 78px);font:600 12px/18px var(--vscode-font-family,sans-serif);color:#533600;background:#ffe39a;border-radius:3px;padding:0 5px;overflow-wrap:anywhere}
 .crl-case-change:focus-visible{outline:2px solid var(--vscode-focusBorder,#007fd4)}
 .crl-case-change>span{display:none;font-weight:400}

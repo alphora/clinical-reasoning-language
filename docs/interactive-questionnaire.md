@@ -14,9 +14,11 @@ When you switch cases, **Changed** marks a different saved answer. Hover over th
 
 Use the **target** beside a question to show its component in the tree. The tree opens any collapsed groups that contain the component and focuses the component itself. If a question occurs in several places, choose the occurrence you want to inspect.
 
-Select **ALL OF** or **ANY OF** in the questionnaire or the Decision Tree to highlight the group in both views. Select it again to clear the highlight. Clearing a parent also clears the groups inside it. The result, answers and verdict stay the same.
+Select **ALL OF** or **ANY OF** in the questionnaire to highlight its labels and connecting lines. Select it again to clear the highlight. Clearing a parent also clears the groups inside it. The Decision Tree has its own independent highlights.
 
-Dashed branches lead to the questions in each group. When unrelated questions intervene, the label appears again beside the next member. Selecting either label highlights every member. A question can belong to several groups. Hover over a label to see which criterion it belongs to. After an edit, labels that depend on the previous result disappear until the new route is known.
+Dashed branches lead to the questions in each group. When unrelated questions intervene, the label appears again beside the next member. Selecting either label highlights both occurrences. A question can belong to several groups. Hover over a label to see which criterion it belongs to.
+
+Green means the condition that owns the group evaluated true. Red means it evaluated false. Either type of group can have either color. When the result is unknown, the highlight stays neutral. After you edit an answer, labels that depended on the previous route disappear until the new route is known.
 
 Editing an answer, starting a manual assessment or submitting an incomplete example puts the questionnaire in **Ad hoc** mode. The heading and selected case row turn gold. The form stays in Ad hoc mode until you reset it, select **Default**, or select another case.
 

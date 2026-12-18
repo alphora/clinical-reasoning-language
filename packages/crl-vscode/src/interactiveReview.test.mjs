@@ -57,7 +57,7 @@ describe('interactive review source joins',()=>{
   const {conceptLayer,defExpr}=assembleConceptProjections(graph),structure=buildCrlStructure(graph);
   const guardOutlines=buildGuardOutlines(graph,defExpr);
   const opts={concepts:conceptLayer,defExpr:(lib,name)=>defExpr.get(nodeKey(conceptDeclRef(lib,name))),guardOutlines};
-  const operators=new Map(),index=criterionQuestionGroups(structure,opts,operators);
+  const index=criterionQuestionGroups(structure,opts);
   const key=name=>[...guardOutlines].find(([,outline])=>outline.expr.name===name)[0];
   const first=key('Functional Necessity Documented'),upper=key('Upper Blepharoplasty Evidence');
   const other=key('Blepharoptosis Repair Evidence'),guard=key('Upper Branch Has Uncertainty');
@@ -72,9 +72,7 @@ describe('interactive review source joins',()=>{
   const keyAt=(i,j=0)=>controls[i].groups[j].path[0].id;
   expect(keyAt(1)).toBe(keyAt(2)); expect(keyAt(4)).toBe(keyAt(5));
   expect(keyAt(1)).not.toBe(keyAt(4)); expect(keyAt(1,1)).toBe(keyAt(4,1));
-  const check=operators.get(keyAt(1,1));
-  expect(check.ownerKey).toBe(guard); expect(check.disclosures).toContain(guard);
-  const treeOptions={...opts,expandedGuardWhens:new Set(check.disclosures)};
+  const treeOptions={...opts,expandedGuardWhens:new Set([guard])};
   expect(renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{expanded:new Set()}}).focusNodes[keyAt(1,1)]).toBeUndefined();
   const open=renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{expanded:new Set([guard])}});
   expect(open.focusNodes[keyAt(1,1)]?.logic).toBe(true);
@@ -84,13 +82,12 @@ describe('interactive review source joins',()=>{
   // Five nested operators, with a fresh occurrence identity for each level.
   const {expr}=guardOutlines.get(first),[a,b]=expr.operand.operands;
   for (const kind of ['or','and','or','and']) expr.operand={kind,operands:[a,expr.operand]};
-  const nested=criterionQuestionGroups(structure,opts,operators);
+  const nested=criterionQuestionGroups(structure,opts);
   const [control]=questionReviewPresentation({item:[ptosis.item[2]]},definitionOrigins,undefined,{index:nested,route:new Set([first])});
   expect(control.groups).toHaveLength(1);
   expect(control.groups[0].path.map(caption)).toEqual(['ALL OF','ANY OF','ALL OF','ANY OF','ALL OF']);
   const ids=control.groups[0].path.map(p=>p.id);
   expect(new Set(ids).size).toBe(5);
-  for(let i=1;i<ids.length;i++)expect(operators.get(ids[i]).parent).toBe(ids[i-1]);
   const expanded=expandQuestionInputs(new Set(),[],structure,opts,{library:b.lib,concept:b.name});
   expect(expanded.has(first)).toBe(true);
   const tree=renderFlowPane(structure,{...opts,expandedGuardWhens:expanded});
@@ -134,6 +131,7 @@ describe('native condition evidence to existing structural routes',()=>{
   for(const [file,hash,tail]of [['meets.json','1c48098030976742780bdfeea19fb54a9511abd7d3434ac03857b42d989957a9','when[0]/action[0]'],['unmet.json','154bd480e5f426513b41326c4feaa12c77fa4d24ba12f88a380c64f171670bed','otherwise/action[0]']]){
    const bytes=readFileSync(new URL(file,directory));expect(createHash('sha256').update(bytes).digest('hex')).toBe(hash);
    const native=JSON.parse(bytes),routes=nativeReviewRoutes(native,'question-unit-native',emitted.definitionOrigins,structure);
+   expect(routes[0].conditions).toEqual([{key:when.nodeKey,result:file==='meets.json'?'true':'false'}]);
    expect(routes).toHaveLength(1);expect(routes[0].keys).toEqual(file==='meets.json'?[decision.nodeKey,when.nodeKey,when.children[0].nodeKey]:[decision.nodeKey,when.nodeKey,otherwise.nodeKey,otherwise.children[0].nodeKey]);
    expect(readInteractiveResult(native).activities).toEqual(enumerateInteractiveNative(native).outcomes.map(o=>o.label));
   }
@@ -141,6 +139,12 @@ describe('native condition evidence to existing structural routes',()=>{
  it('positive and negative routes preserve first-block prerequisites',()=>{
   const f=fixture();expect(nativeReviewRoutes(f.native([f.condition()]),'root',f.origins,f.structure)[0].keys).toEqual(['L/D','L/D/when[0]','L/D/when[0]/action[0]']);
   expect(nativeReviewRoutes(f.native([f.condition(true)],'Unmet'),'root',f.origins,f.structure)[0].keys).toEqual(['L/D','L/D/when[0]','L/D/otherwise','L/D/otherwise/action[0]']);
+ });
+ it('uses reconstructed condition truth for a skipped first branch and a reached second branch',()=>{
+  const f=fixture('first:\n- when "A" then recommend activity "Unmet".\n- when "B" then recommend activity "Met".\n- otherwise then recommend activity "Unmet".');
+  const [route]=nativeReviewRoutes(f.native([f.condition(true),f.condition(false,1)]),'root',f.origins,f.structure);
+  expect(route.conditions).toEqual([{key:'L/D/when[0]',result:'false'},{key:'L/D/when[1]',result:'true'}]);
+  expect(nativeReviewRoutes(f.native([]),'root',f.origins,f.structure)[0].conditions).toBeUndefined();
  });
  it('uses whole compound and criterion inventory carriers without assuming Ref names',()=>{
   for(const [guard,extra] of [['"A" and "B"',''],['"C"','criterion "C": - when ("A" and "B").']]){

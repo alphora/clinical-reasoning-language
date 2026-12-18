@@ -65,17 +65,11 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     }
   }
   let reviewDispose: (() => void) | undefined, review: any, evaluationId = '', outcomeValid = false;
-  let groupEpoch=-1, groupRevision=-1, selectedGroups=new Set<string>();
-  function acceptGroups(groups?:{epoch:number;revision:number;keys:string[]}) {
-    if(!groups || groups.epoch<groupEpoch || (groups.epoch===groupEpoch && groups.revision<=groupRevision))return;
-    groupEpoch=groups.epoch;groupRevision=groups.revision;selectedGroups=new Set(groups.keys);
-  }
   function attachReviewControls(){
     reviewDispose?.();
     reviewDispose=reviewControls?.(mount,review?.questions??[],
       (action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy&&!stale&&ready,changes,
-      ()=>outcomeValid&&!invalidReference&&!stale&&!editError,
-      ()=>selectedGroups,key=>send('toggleLogicGroup',{evaluationId,key,epoch:groupEpoch}));
+      ()=>outcomeValid&&!invalidReference&&!stale&&!editError);
   }
   function clearChanges(){
     changes.clear();
@@ -294,15 +288,11 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       status.textContent = m.emptyAssessment ? "Ready for an empty assessment. Select Start to begin or Default to load the selected row." : "Select Start to begin."; controls();
       if(doc.activeElement===reset || doc.activeElement===doc.body)start.focus({preventScroll:true});
     } else if(m.token===token && m.type==='reviewError'){status.textContent=m.message;
-    } else if(m.token===token && m.type==='manualGroups' && m.evaluationId===evaluationId){
-      acceptGroups(m.manualGroups);
-      mount.dispatchEvent(new w.Event('crl-review-state'));
     } else if(m.token===token && m.type==='review' && m.evaluationId===evaluationId){
       // A disclosure render ACK refreshes verdicts too. Keep the focused group
       // button mounted while the same questions remain on screen.
       const changed=JSON.stringify(review?.questions)!==JSON.stringify(m.review?.questions);
       review=m.review;
-      acceptGroups(review?.manualGroups);
       if(outcomeValid && typeof review?.terminal==='boolean')terminal=review.terminal;
       if(outcomeValid)showOutcomes(activityLabels);
       if(ready && changed)attachReviewControls();
@@ -311,7 +301,6 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       if(m.states){select.replaceChildren();for(const state of m.states){const option=doc.createElement('option');option.value=state.id;option.textContent=state.label;select.append(option);}select.value=m.selectedId;select.hidden=m.states.length<2;doc.getElementById('codeset-label').hidden=m.states.length<2;}
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
       review=m.review;evaluationId=m.evaluationId;
-      acceptGroups(review?.manualGroups);
       savedCaseResult=!!m.savedForm;
       terminal=m.terminal===true;
       adHoc=m.adHoc ?? (!m.savedForm && !m.defaulted);

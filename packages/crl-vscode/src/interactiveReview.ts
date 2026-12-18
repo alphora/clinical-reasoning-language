@@ -4,13 +4,18 @@ import { executionRoutes, type ExecutionRoute } from './executionRoutes';
 import { enumerateInteractiveNative, type Fhir } from './interactiveQuestionnaire';
 import type {WordingTarget} from './presentationProposal';
 import type {QuestionGroupIndex} from './flowPaneHtml';
+import type {TreeTraversal} from './unpinnedTreeFocus';
 import type {InteractiveQuestionControl,QuestionGroupTag} from './lformsReviewControls';
 
 export type QuestionOwner = { library: string; concept: string };
-export type NativeReviewRoute = { keys?: string[]; reason?: string };
+export type NativeReviewRoute = { keys?: string[]; reason?: string; conditions?:TreeTraversal['conditions'] };
 export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:DefinitionOrigin[],disabledReason?:string,
-  context?: {index:QuestionGroupIndex; route?:ReadonlySet<string>}): InteractiveQuestionControl[] {
+  context?: {index:QuestionGroupIndex; route?:ReadonlySet<string>;conditions?:TreeTraversal['conditions']}): InteractiveQuestionControl[] {
   const owners=questionReviewOwners(questionnaire,origins),questions:InteractiveQuestionControl[]=[];
+  const results=new Map<string,'true'|'false'|'unknown'>();
+  for(const {key,result} of context?.conditions??[]) if(context?.route?.has(key)){
+    results.set(key,results.has(key) && results.get(key)!==result ? 'unknown' : result);
+  }
   // REFACTOR:grounded: the same operator occurrence may span several runs of
   // questions. Its tree key survives changes in questionnaire order and layout.
   const groupsFor = (owner:QuestionOwner) => {
@@ -26,7 +31,8 @@ export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:
       if (!nearest || tags.has(nearest.key)) continue;
       // Keep each complete path. Parallel memberships are independent of nesting.
       const path=use.groups.map(group=>({operator:group.operator,id:group.key,criterion:group.criterion}));
-      tags.set(nearest.key,{path,routeOnly});
+      const result=results.get(use.ownerKey);
+      tags.set(nearest.key,{path,routeOnly,...result && result!=='unknown'?{result}:{}});
     }
     return [...tags.values()];
   };
@@ -182,6 +188,7 @@ function nativeActivityReviewRoutes(native: Fhir | undefined, planId: string, or
       return undefined;
     };
     let incomplete = false, steps = 0;const reachCache=new Map<string,boolean>();
+    const conditions=new Map<string,TreeTraversal['conditions'][number]>();
     const couldReach = (lib: string, name: string, stack = new Set<string>()): boolean => {
       const id = identity(lib, name), source = sourceDecisions.get(id);
       if(++steps>10000){incomplete=true;return true;}
@@ -222,6 +229,9 @@ function nativeActivityReviewRoutes(native: Fhir | undefined, planId: string, or
               continue;
             }
             vm.condition={satisfied:value};
+            // The positive carrier for an earlier skipped branch may prove
+            // its condition false. Use reconstructed truth, scoped to this call.
+            conditions.set(vm.nodeId,{key:node.nodeKey,result:value?'true':'false'});
             if (value) vm.children=walk(node.children,node.childrenQualifier);
             result.push(vm); if (value && qualifier === 'first') return result;
           } else if (node.kind === 'otherwise') { vm.children=walk(node.children,node.childrenQualifier);result.push(vm); }
@@ -249,7 +259,9 @@ function nativeActivityReviewRoutes(native: Fhir | undefined, planId: string, or
     const candidates=executionRoutes({tree,decision:{libraryName:path.root.library,name:path.root.name}} as ScenarioViewModel,structure)
       .filter(r=>r.terminalKind==='produced'&&!r.gaps.length);
     const unique=[...new Map(candidates.map(r=>[JSON.stringify(r.nodeKeys),r.nodeKeys])).values()];
-    return !incomplete && unique.length===1?{keys:unique[0]}:{reason:steps>10000?'The route proof exceeded its inspection limit.':incomplete?'The recorded conditions do not identify one complete source route.':unique.length>1?'The native evidence matches multiple source routes.':'The native evidence does not identify a source route.'};
+    if (!incomplete && unique.length===1) return {keys:unique[0],conditions:candidates.length===1
+      ? candidates[0].nodeIds.flatMap(id=>conditions.get(id)??[]) : undefined};
+    return {reason:steps>10000?'The route proof exceeded its inspection limit.':incomplete?'The recorded conditions do not identify one complete source route.':unique.length>1?'The native evidence matches multiple source routes.':'The native evidence does not identify a source route.'};
   });
 }
 
