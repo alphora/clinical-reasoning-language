@@ -101,6 +101,13 @@ mechanisms remain revisable. Neither local nor external origin alone authorizes 
 
 ### Answer vocabulary and question presentation
 
+<!-- REFACTOR:grounded — preserve the opportunity for early guard evaluation. -->
+**Required answers are a server-time decision.** The server sets the flag when generating
+each form. The client enforces the returned flags. Policy evaluation on the server can
+advance with a partial answer set or still need more information. Preserve the option to
+submit early. Do not infer requiredness from `ALL OF` or `ANY OF`. See [ADR 0002](decisions/0002-server-time-required-answers.md)
+for the decision and the partial-submission examples.
+
 Operator-approved authoring separates concept identity from wording. Named terminology supplies answer ValueSets; `value from is` binds a concept and optional `not qualifying is` lines classify exceptions. Old inline answer lists are removed. Missing negatives warn but remain legal. Qualification interprets known domain codings; absent input stays unknown and invalid or conflicting interpretations raise errors.
 
 A question presentation targets a concept with `code is`. Each declaration containing question fields requires question text and may include question description; no separate label/short field is needed. Missing presentation warns. A base presentation plus one applicable scoped presentation is allowed. Multiple applicable scoped presentations are errors regardless of declaration order, and conflicting wording for one profile must not coexist in the generated form. Imported owner defaults are inherited; overriding an imported presentation remains #321. See [the language contract](named-answer-valuesets-and-presentation.md) for syntax, emitted fields, and current engine display limitations.

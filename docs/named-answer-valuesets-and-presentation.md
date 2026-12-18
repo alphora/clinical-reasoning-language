@@ -129,6 +129,11 @@ Use logical library name plus concept name plus `Answer Options` for a concept-s
 
 ## Presentation
 
+<!-- REFACTOR:grounded — authoring text and form validation have different responsibilities. -->
+The server sets `Questionnaire.item.required` when it generates the form. The client
+validates the form it receives. We declined group-based flags so users can submit a partial
+answer set for early guard evaluation. See [Server-time required answers](decisions/0002-server-time-required-answers.md).
+
 A question presentation is optional for a question-enabled concept. Missing presentation warns. With no presentation, no question-text extension is invented; the tested CQFramework4.7 generator uses the concept/profile metadata as its fallback label and still creates an answerable item. A concept with `code is` declares its local Case Feature answer identity; question wording cannot target uncoded computational concepts. Tree-only uncertainty guard presentation is described below. Resource/type validity and supported answer emission are checked separately. Eligibility is not limited to boolean: coded options and quantities can also be answers.
 
 Each declaration containing question fields requires nonempty `question text is`; `question description is` is optional. Both accept double-quoted text or backtick-delimited free text. Use backticks for text containing double quotes or multiple lines; these fields are text, never declaration references. Duplicate fields are errors. There is no separate short or label field: the concept name remains the short metadata.

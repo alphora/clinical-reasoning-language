@@ -1,5 +1,9 @@
 # Typed intake answers
 
+See [Server-time required answers](decisions/0002-server-time-required-answers.md)
+for the form validation rule. A required question can still have a missing or cleared
+value in a partial submission. Keep the intake’s completion check independent.
+
 <!-- REFACTOR:grounded (#328): owning parser, native, client and package evidence. -->
 
 ## Declared Quantity units (#328, CRL6.4.46 or later)
