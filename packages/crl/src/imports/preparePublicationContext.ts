@@ -25,6 +25,8 @@ import { bindExternalPublications, type ExternalBindingsV1, type ResolvedExterna
 export interface PreparePublicationContextOptions {
   readonly externalBindings?: ExternalBindingsV1;
   readonly canonicalBase?: string;
+  /** REFACTOR:grounded — independent of the policy and split-library IDs. */
+  readonly systemMaxLength?: number;
   readonly policyId?: string;
   /** Caller-supplied owning package metadata, keyed by the graph's canonical source identity. */
   readonly packageIdentityByPath?: ReadonlyMap<string, PublicationPackageIdentity>;
@@ -37,6 +39,8 @@ export interface PreparedPublicationContext {
   readonly rawCqlClosure: readonly RegistryEntry[];
   readonly rawFhirClosure: readonly RegistryEntry[];
   readonly canonicalBase?: string;
+  /** REFACTOR:grounded — independent of the policy and split-library IDs. */
+  readonly systemMaxLength?: number;
   readonly policyId?: string;
   readonly primarySeedPaths: readonly string[];
   readonly localCodePaths: readonly string[];
@@ -51,7 +55,7 @@ export function preparePublicationContext(
   graph: ResolvedGraph,
   options: PreparePublicationContextOptions = {},
 ): PreparedPublicationContext {
-  const { canonicalBase, policyId } = options;
+  const { canonicalBase, policyId, systemMaxLength } = options;
   const rawCqlClosure = Object.freeze(computeCqlEmitClosure(graph));
   const rawFhirClosure = Object.freeze(computeFhirEmitClosure(graph));
   // FHIR dependency collection includes every CQL edge. Both lanes share this raw-path snapshot.
@@ -131,6 +135,7 @@ export function preparePublicationContext(
           ...(canonicalBase === undefined ? {} : { canonicalBase }),
           ...(policyId === undefined ? {} : { policyId }),
           ...(localDomainId === undefined ? {} : { localDomainId }),
+          ...(systemMaxLength === undefined ? {} : { systemMaxLength }),
         },
       };
     }),
@@ -181,6 +186,7 @@ export function preparePublicationContext(
     rawFhirClosure: external ? Object.freeze(computeFhirEmitClosure(graph, external.excludedSources)) : rawFhirClosure,
     ...(canonicalBase === undefined ? {} : { canonicalBase }),
     ...(policyId === undefined ? {} : { policyId }),
+    ...(systemMaxLength === undefined ? {} : { systemMaxLength }),
     primarySeedPaths: Object.freeze([...primarySeedPaths]),
     localCodePaths: Object.freeze([...localCodePaths]),
     localDomainResolver,

@@ -563,7 +563,8 @@ export function emitCaseFeatureStructureDefinition(
  * byte-equals the emitted CodeSystem `url`.
  */
 function localCodeSystemSystemUrl(metadata: CpgMetadata, localDomainId: string = metadata.name): string {
-  return localCodeSystemUrl(metadata.canonicalBase, localDomainId);
+  // REFACTOR:grounded — the profile pattern must match the emitted CodeSystem.
+  return localCodeSystemUrl(metadata.canonicalBase, localDomainId, metadata.systemMaxLength);
 }
 
 function defaultClock(): Date {

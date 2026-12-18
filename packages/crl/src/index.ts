@@ -10,6 +10,9 @@ import { CRLError } from "./types/errors";
 import { Validator, type ValidationError } from "./validator/validator";
 
 export { emitCQL, emitCQLFromAST } from "./cql-emitter";
+// REFACTOR:grounded — callers use the same formatter as emission.
+export { answerCodeSystemIdentity } from "./fhir-emitter/systemIdentity";
+export { localCodeSystemIdentity } from "./fhir-emitter/slug";
 export type { EmitOptions as CqlEmitOptions, EmitResult as CqlEmitResult } from "./cql-emitter";
 
 export { emitCQLImports } from "./imports/emit";

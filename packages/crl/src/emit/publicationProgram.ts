@@ -1,6 +1,7 @@
 import { isValidFhirTemporal } from "../cel/temporal";
 import type { Concept, CRL, Location, ReferenceName } from "../ast/types";
 import { bmiRetirementReason } from "../template-match/bmiPublication";
+import { systemIdentityErrors } from "../fhir-emitter/systemIdentity";
 import type { CRLError } from "../types/errors";
 import { localCodeSystemUrl, caseFeatureUrlFromPolicyId } from "../fhir-emitter/slug";
 import { resolveAnswerDomain } from "./answerDomain";
@@ -248,9 +249,11 @@ function diagnostic(message: string, location?: Location, kind = "publication-un
 }
 
 export function preparePublicationProgram(declarations: PublicationContext): PublicationProgram {
+  // REFACTOR:grounded — validate the whole closure before lowering discards source identities.
+  const systemErrors = systemIdentityErrors(declarations.getLibraries());
   const byIdentity = new Map<string, PublicationDescriptor>();
   const rejected = new Map<string, CRLError>();
-  const diagnostics: CRLError[] = [];
+  const diagnostics: CRLError[] = [...systemErrors];
   const warnings: PublicationWarning[] = [];
   const visiting = new Set<string>();
   const finiteTerms = new Map<string, readonly PublicationCode[]>();
@@ -323,7 +326,7 @@ export function preparePublicationProgram(declarations: PublicationContext): Pub
       const base = library.artifact.canonicalBase;
       if (base === undefined || base.trim() === "") fail(`Concept "${concept.name}" requires the owning canonical URL base for its identity.`, concept.location, "missing-canonical-url-base");
       const localCode = concept.code === undefined ? undefined : Object.freeze({
-        system: localCodeSystemUrl(base!, library.artifact.localDomainId ?? library.libraryName), code: concept.code.trim(),
+        system: localCodeSystemUrl(base!, library.artifact.localDomainId ?? library.libraryName, library.artifact.systemMaxLength), code: concept.code.trim(),
       });
       const portableTuple = [base, library.artifact.policyId ?? null, library.libraryName,
         library.packageIdentity?.name ?? null, library.packageIdentity?.version ?? null, concept.name];
@@ -537,7 +540,7 @@ export function preparePublicationProgram(declarations: PublicationContext): Pub
     }
   }
   // Establish every retirement before recursive preparation, independent of declaration order.
-  for (const library of declarations.getLibraries()) for (const concept of library.ast.statements) {
+  for (const library of systemErrors.length ? [] : declarations.getLibraries()) for (const concept of library.ast.statements) {
     if (concept.type !== "Concept") continue;
     if (concept.shapeReduction !== undefined && concept.__publication === undefined) prepare(library, concept);
   }

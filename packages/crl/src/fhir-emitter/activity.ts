@@ -277,6 +277,7 @@ export function emitActivityDefinition(
   // dynamicValue (path per profile, via buildDynamicValue) OR a free-text narrative routed below. All
   // dynamicValue expressions the emitter authors are static CQL (`text/cql-expression`).
   const dynamicValues: Record<string, unknown>[] = [];
+  const reasonSystemLengths: number[] = [];
   // Task/CommunicationRequest dispositions use their label/narrative mapping.
   // Configured service and medication activities still bind their authored terminology.
   if (withClause && !dispositionMetadata) {
@@ -297,6 +298,16 @@ export function emitActivityDefinition(
     if (withNarrative !== undefined) {
       dynamicValues.push(cqlDynamicValue("note.text", cqlStringLiteral(withNarrative)));
     }
+    // REFACTOR:grounded — these systems are embedded in an expression, invisible
+    // to a resource scan until the engine evaluates the disposition.
+    for (const system of [REVIEW_ACTION_SYSTEM, determination.code?.system]) {
+      if (system === undefined) continue;
+      reasonSystemLengths.push(system.length);
+      if (metadata.systemMaxLength !== undefined && system.length > metadata.systemMaxLength)
+        errors.push({ type: "Validation", kind: "system-length-exceeded", message:
+          `Activity "${activity.name}" reasonCode system has ${system.length} characters. The configured limit is ${metadata.systemMaxLength}.` });
+    }
+    if (errors.some(e => e.kind === "system-length-exceeded")) return { resource: null, errors, unmatched };
     dynamicValues.push(cqlDynamicValue("reasonCode", reviewActionCql(determination)));
   } else if ((isTaskRequest || isCommunication) && withNarrative !== undefined) {
     dynamicValues.push(cqlDynamicValue(isTaskRequest ? "description" : "payload.contentString", cqlStringLiteral(withNarrative)));
@@ -304,18 +315,19 @@ export function emitActivityDefinition(
 
   if (dynamicValues.length > 0) resource.dynamicValue = dynamicValues;
 
-  return {
-    resource: {
-      resourceType: "ActivityDefinition",
-      relativePath: `ActivityDefinition/${id}.json`,
-      resource,
-      sourceKind: "Activity",
-      sourceName: activity.name,
-      ...(activity.location ? { location: activity.location } : {}),
-    },
-    errors,
-    unmatched,
+  const emitted: EmittedResource = {
+    resourceType: "ActivityDefinition",
+    relativePath: `ActivityDefinition/${id}.json`,
+    resource,
+    sourceKind: "Activity",
+    sourceName: activity.name,
+    ...(activity.location ? { location: activity.location } : {}),
   };
+  // Keep the actual used lengths with host provenance, outside serialized FHIR.
+  if (reasonSystemLengths.length) Object.defineProperty(emitted, "reasonSystemLengths", {
+    value: Object.freeze(reasonSystemLengths),
+  });
+  return { resource: emitted, errors, unmatched };
 }
 
 function defaultClock(): Date {

@@ -63,6 +63,7 @@ export function deriveLocalConceptCoding(args: {
   conceptCode: string | undefined;
   base: string | undefined;
   domainId: string;
+  systemMaxLength?: number;
 }): { coding: LocalConceptCoding } | { error: string } {
   const { conceptName, conceptCode, base, domainId } = args;
   if (typeof conceptCode !== "string" || conceptCode.trim() === "") {
@@ -73,7 +74,8 @@ export function deriveLocalConceptCoding(args: {
   }
   let system: string;
   try {
-    system = localCodeSystemUrl(base, domainId);
+    // REFACTOR:grounded — preserve the logical domain, constrain the emitted system only.
+    system = localCodeSystemUrl(base, domainId, args.systemMaxLength);
   } catch (e) {
     return { error: `local CodeSystem url composition failed for "${conceptName}": ${(e as Error).message}` };
   }

@@ -1,3 +1,20 @@
+## Opt-in complete System URI limit, schema 2.55
+
+REFACTOR:grounded. Baseline 6d2502f064e4ad026486907b99885c60e6ddcfb1, schema 2.54,
+content 650e59e6d0dfc4c5963293bbc46ff8c7584539e3eaeaa2a08c47fd42d037b3b9.
+The audit metadata and ledger after that baseline record the prior review. Through
+c0e301c0a the other changes are dependency manifests, build exclusions for the FSH
+transformer, release notes, example result manifest and ADR 0002 about server-time
+required flags. None changes the supported authored forms. The intake flags remain
+unchanged. No owning test changed in that interval.
+
+| Changes and evidence | Disposition |
+|---|---|
+| fhir-emitter/{slug,systemIdentity,metadata,types,localDomain,codeSystem,namedAnswerSet,structureDefinition,activity,closureOrchestrator}.ts and tests/{systemIdentity,activity}.test.ts | Update named-answer-options. An optional full URI limit budgets a generated id including hash and suffix. Explicit identifiers keep their authored spelling. The tests cover the inclusive boundary, collision handling, invalid targets, authored and external values, final resource fields and a System embedded in a disposition expression. |
+| imports/{emit,validate,preparePublicationContext}, emit/{publicationContext,publicationProgram,effectiveRepresentation,externalBindings}, cql-emitter/{emitCQL,lowerLocalCodes}, cel/{localMembership,emitter/emitFhir,emitter/types}, cre/run, validator/{validator,answerOptionsValidator}, mcp/server and SDK index | Keep the pre-existing language. Use the same effective base and limit across publication, validation, membership, facts and output. Document migration of persisted answers if their System changes. Synthetic source, prepared and direct CQL, CRE and emitted definitions are checked separately from native evidence. imports/tests/externalBindings.test.ts checks component identity and an imported disposition. Case publication checks generated and explicit Systems and preserves source diagnostics. |
+| authoring-kit/{index,navigation}, authoring-kit/tests/{authoring-kit,query}.test.ts and standalone and bundled MCP checks | Only named-answer-options and its navigation entry change in the payload. Search by systemMaxLength, System URI length or answerCodeSystemIdentity. The existing terminology prerequisites and reference artifacts still apply. |
+| docs/named-answer-valuesets-and-presentation.md and SDK identity functions | Show the package option, how to call both formatters from logical inputs and when to coordinate migration. Pipeline owns the final check after assembly. No target activation, runtime rollout, hosted-client verification or proof of external acceptance. |
+
 ## Protect case selection during Medical Validation, schema 2.54
 
 REFACTOR:grounded. Baseline c32a8a81db7adad0c9bb3f6b6304efb564126e09, schema 2.53, content 7b8e0a1ec645980b1403d8fd1435e5499933d7905ca789c889e6354565dca647. The subsequent 89a185d00 stamp recorded that review and changed no teaching. This interval includes the Case Reviewer through 5eff0fb4addaab0975a9d4ed6dec257ae8a3ea5f and the 6.4.61 release preparation. Compare those revisions with the reviewed content commit below for the full file inventory.

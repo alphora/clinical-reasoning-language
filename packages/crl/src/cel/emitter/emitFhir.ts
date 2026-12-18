@@ -26,7 +26,8 @@ import {
   deriveEffectiveRepresentations,
   type OwningLibraryMetadata,
 } from "../../emit/effectiveRepresentation";
-import { readCanonicalBase, readPolicyId } from "../../fhir-emitter/metadata";
+import { emittedSystemErrors, isSystemError } from "../../fhir-emitter/systemIdentity";
+import { readCanonicalBase, readEmissionMetadata } from "../../fhir-emitter/metadata";
 import { createLocalDomainResolver, deriveLocalConceptCoding } from "../../fhir-emitter/localDomain";
 import { namedAnswerSet } from "../../fhir-emitter/namedAnswerSet";
 
@@ -77,28 +78,40 @@ const CONCEPT_TYPE_SET: Set<string> = new Set<string>(conceptTypes as readonly C
 /** Prepare once from the CEL resolver's existing covers graph. New-form consumers share this
  * owning declaration/domain snapshot; legacy facts retain their existing metadata path. */
 export function prepareCelPublications(graph: ResolvedCelGraph): PublicationProgram | undefined {
+  return prepareWithTarget(graph, graph.projectRoot ? readEmissionMetadata(graph.projectRoot) : undefined);
+}
+
+function prepareWithTarget(graph: ResolvedCelGraph, metadata?: ReturnType<typeof readEmissionMetadata>): PublicationProgram | undefined {
   const registry = graph.crlRegistry;
   if (!registry || !graph.coversTarget || !graph.resolvedLibraryPaths) return undefined;
   const entries = [...new Map([...registry.byNamePackage.values(), ...registry.byNameLocal.values()].map((entry) => [entry.filePath, entry])).values()];
-  if (!entries.some((entry) => entry.ast.statements.some((node) => node.type === "Concept" && node.shapeReduction !== undefined))) return undefined;
+  if (metadata?.systemMaxLength === undefined && !entries.some((entry) =>
+    entry.ast.statements.some((node) => node.type === "Concept" && node.shapeReduction !== undefined))) return undefined;
   const prepared = preparePublicationContext({
     rootPath: graph.coversTarget.filePath, projectRoot: graph.projectRoot,
     resolvedLibraries: entries.filter((entry) => graph.resolvedLibraryPaths!.has(entry.filePath)),
     localLibraries: [...registry.byNameLocal.values()].filter((entry) => !graph.resolvedLibraryPaths!.has(entry.filePath)),
     registry, namespace: emptyNamespace(), diagnostics: [],
-  }, {
-    canonicalBase: graph.projectRoot ? readCanonicalBase(graph.projectRoot) : graph.canonicalBase,
-    policyId: graph.projectRoot ? readPolicyId(graph.projectRoot) : undefined,
-  });
+  }, metadata ?? { canonicalBase: graph.canonicalBase });
   return prepared.publications;
 }
 
 /** Public CEL operations diagnose malformed caller-owned graphs instead of throwing or
  * falling through to legacy emission after publication preparation failed. */
 export function prepareCelPublicationOutcome(graph: ResolvedCelGraph):
-  | { kind: "prepared"; program: PublicationProgram | undefined }
+  | { kind: "prepared"; program: PublicationProgram | undefined; systemMaxLength?: number }
   | { kind: "failed"; diagnostic: EmitDiagnostic } {
-  try { return { kind: "prepared", program: prepareCelPublications(graph) }; }
+  try {
+    // REFACTOR:grounded — fail before emitting a case, including one with only a Patient.
+    const metadata = graph.projectRoot ? readEmissionMetadata(graph.projectRoot) : undefined;
+    const program = prepareWithTarget(graph, metadata);
+    const problem = program?.diagnostics.find(isSystemError);
+    if (problem) return { kind: "failed", diagnostic: {
+      kind: "publication-preparation-failed", severity: "error",
+      message: problem.message, filePath: problem.filePath, location: problem.location,
+    } };
+    return { kind: "prepared", program, systemMaxLength: metadata?.systemMaxLength };
+  }
   catch (error) {
     return { kind: "failed", diagnostic: {
       kind: "publication-preparation-failed", severity: "error", filePath: graph.filePath,
@@ -433,7 +446,9 @@ function localOwningMeta(
   // canonicalBase — ONE consuming-project value (disc 490 D1). Missing base → hard failure (charter forbids a
   // urn/manufactured fallback). NOTE: a file-level precondition gated on ≥1 local fact (disc 490 D3 REFINE) is
   // a T3c ergonomic follow-up; the write-site guard here is the loud floor that satisfies "never silent partial."
-  const base = graph.projectRoot ? readCanonicalBase(graph.projectRoot) : undefined;
+  // REFACTOR:grounded — the fact writer uses the definition's full system target.
+  const metadata = graph.projectRoot ? readEmissionMetadata(graph.projectRoot) : undefined;
+  const base = metadata?.canonicalBase;
   if (!base) {
     return mkErr(`project has no \`crl.canonicalBase\`; cannot compose the local CodeSystem url for "${concept.name}"`);
   }
@@ -445,7 +460,7 @@ function localOwningMeta(
   const registry = graph.crlRegistry;
   if (!registry) return mkErr(`no CRL registry; cannot resolve the local domain for "${concept.name}"`);
 
-  const policyId = graph.projectRoot ? readPolicyId(graph.projectRoot) : undefined;
+  const policyId = metadata?.policyId;
   const resolver = createLocalDomainResolver({
     primarySeedPaths: seed,
     localCodePaths: localCodePathsOf(registry),
@@ -460,6 +475,7 @@ function localOwningMeta(
       libraryName: derived.owningLibrary ?? owningEntry.ast.library.name,
       canonicalBase: base,
       localDomainId: domainId,
+      systemMaxLength: metadata?.systemMaxLength,
     },
   };
 }
@@ -510,6 +526,7 @@ function deriveLocalCoding(
     conceptCode: concept.code,
     base: meta.meta.canonicalBase,
     domainId: meta.meta.localDomainId,
+    systemMaxLength: meta.meta.systemMaxLength,
   });
   if ("error" in derivedCoding) return mkErr(derivedCoding.error);
   return { parts: { system: derivedCoding.coding.system, code: derivedCoding.coding.code } };
@@ -1473,6 +1490,17 @@ function emitCase(ctx: EmitContext): EmittedCase | undefined {
  * emits its code-determined resource — its representation arm is decided by the fact's code, not a channel.
  */
 export function emitCelToFhir(graph: ResolvedCelGraph, opts?: EmitCelOptions): EmitResult {
+  return materializeCases(graph, "publish", opts);
+}
+
+/** REFACTOR:grounded — internal, in-memory CRE projection. Historical answers
+ * retain their original coding, so an old System cannot match a new one.
+ * The emitted package and case writers always use emitCelToFhir. */
+export function projectCasesForEvaluation(graph: ResolvedCelGraph, opts?: EmitCelOptions): EmitResult {
+  return materializeCases(graph, "evaluate", opts);
+}
+
+function materializeCases(graph: ResolvedCelGraph, purpose: "publish" | "evaluate", opts?: EmitCelOptions): EmitResult {
   // REFACTOR:grounded (#320): only authored now anchors use this single invocation clock.
   const now = opts?.now ?? new Date();
   const diagnostics: EmitDiagnostic[] = [];
@@ -1565,6 +1593,21 @@ export function emitCelToFhir(graph: ResolvedCelGraph, opts?: EmitCelOptions): E
     diagnostics.push(...ctx.diagnostics);
     if (!emitted || ctx.publicationFailed) continue;
 
+    // REFACTOR:grounded — generated identifiers and explicit codes also carry systems.
+    // Refuse the whole affected case. Historical inputs remain readable by CRE.
+    if (purpose === "publish" && preparation.systemMaxLength !== undefined) {
+      const problems = emittedSystemErrors(emitted.resources.map(r => ({
+        resource: r.body, relativePath: `${r.outputPath}/${r.id}.json`,
+      })), preparation.systemMaxLength);
+      if (problems.length) {
+        for (const problem of problems) diagnostics.push({
+          kind: "system-length-exceeded", severity: "error", message: problem.message,
+          caseSlug: ctx.caseSlug, filePath: graph.filePath, location: c.location,
+        });
+        continue;
+      }
+    }
+
     // Check the case's resource paths for collisions before keeping it (source-atomic: reject the whole case).
     const keys = emitted.resources.map((r) => `${r.outputPath}/${r.id}.json`);
     const collision =
@@ -1620,6 +1663,6 @@ export function celIdentityDiagnostics(
     }
   }
   return needsCollisionPreflight
-    ? emitCelToFhir(graph, opts).diagnostics.filter((d) => d.kind === "id-collision")
+    ? projectCasesForEvaluation(graph, opts).diagnostics.filter((d) => d.kind === "id-collision")
     : [];
 }

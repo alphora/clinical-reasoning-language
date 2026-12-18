@@ -411,7 +411,8 @@ export type {
 // schemaVersion → "2.52": explicit canonical decision terminals, local MV evidence and runnable examples.
 // schemaVersion → "2.53" covers case lists, saved questionnaires and regression evidence limits.
 // schemaVersion → "2.54" covers flag-linked case protection and default list checks.
-const SCHEMA_VERSION = "2.54";
+// REFACTOR:grounded — schemaVersion → "2.55" documents the opt-in full System URI budget and authoring diagnostics.
+const SCHEMA_VERSION = "2.55";
 /** Where KE agents file gap-issues — the repo where the kit + tools are maintained. */
 const FEEDBACK_URL = "https://github.com/alphora/clinical-reasoning-language/issues/new";
 
@@ -659,7 +660,7 @@ const RULES: KitRule[] = [
     "id": "named-answer-options",
     "applicability": "All CRL authoring",
     "category": "concept-model",
-    "rule": "Declare offered answers once in a named terminology and reference it with value from is \"<terminology>\". Inline value from: lists and per-option qualifying markers are removed. Each finite answer member needs an authored display. The concept lists only not qualifying is `<code>` exceptions beneath its value from is declaration. Recognized members other than these exceptions qualify. Classify the selected record, not every historical answer: a missing answer remains unknown; a selected answer with no interpretable domain coding or conflicting domain codings is an error, never a clinical negative. A foreign translation alongside a recognized domain coding does not change its classification; code identity uses system and code, not display or version.",
+    "rule": "Declare offered answers once in a named terminology and reference it with value from is \"<terminology>\". Inline value from: lists and per-option qualifying markers are removed. Each finite answer member needs an authored display. The concept lists only not qualifying is `<code>` exceptions beneath its value from is declaration. For a target with a complete System URI limit, set crl.systemMaxLength in package.json alongside crl.canonicalBase. A limit of 100 includes the entire prefix, /CodeSystem/, the id and any suffix or hash. A 42-character prefix leaves 58 for the id. Omit the setting for the usual 64-character FHIR id limit alone. For a new local answer vocabulary call answerCodeSystemIdentity(libraryName, conceptName, canonicalBase, systemMaxLength) and author its url consistently. CRL budgets implicit local systems automatically. Keep codes stable. If an existing System changes, migrate persisted answers with the owner and regenerate definitions, case data and results together. Fix an overlong authored identifier at its source with its owner. Never silently rename an external system. Recognized members other than these exceptions qualify. Classify the selected record, not every historical answer: a missing answer remains unknown; a selected answer with no interpretable domain coding or conflicting domain codings is an error, never a clinical negative. A foreign translation alongside a recognized domain coding does not change its classification; code identity uses system and code, not display or version.",
     "why": "The terminology owns answer identity and wording; the concept owns the classification. A KE should not duplicate a positive list or confuse an unrecognized code with a negative answer.",
     "ref": "docs/named-answer-valuesets-and-presentation.md; src/emit/answerDomain.ts; src/validator/answerOptionsValidator.ts",
     "clauses": [

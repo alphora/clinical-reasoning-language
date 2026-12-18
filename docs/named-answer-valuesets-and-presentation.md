@@ -127,6 +127,60 @@ Publication `in qualifying` requires the offered and interpreted finite domains 
 
 Use logical library name plus concept name plus `Answer Options` for a concept-specific ValueSet, and `Answer Codes` for its locally owned CodeSystem. FHIR IDs use the shared capped/hash formatter. Do not derive terminology identity from the physical split CQL Library resource or questionnaire wording. Library names used for new concept-specific terminology must be unique within the publishing namespace; reuse an authored canonical deliberately when sharing a vocabulary across policies. The naming convention is for new declarations; authored system URLs remain stable identities when a concept is renamed. Systems under the project's canonical base followed by `/CodeSystem/` are owned by this artifact: their enumerated members are emitted once, including the union from multiple emitted ValueSets, and conflicting displays are errors. Shared CodeSystem metadata comes from the authored system identity, not a consuming concept or traversal order. If a terminology deliberately references an already generated local system, its current members join that system; the existing system metadata and code order are preserved. This combines current emission contributions only, never prior output files. Other explicit `system is` URLs identify external authorities and are not re-published as local CodeSystems. A locally owned system ID must be FHIR-valid and at most 64 characters. Use the shared formatter when creating long IDs; ownership does not depend on reproducing its hash. An external answer ValueSet can instead use an explicit `valueset is` canonical for a stable published binding. Inline `value from:` answer lists and the old `value from "Name"` spelling are removed. Use `value from is "Name".` when there are no exception lines.
 
+## Target limits on System URIs
+
+<!-- REFACTOR:grounded — the SDK and both emitters share one target-specific identity. -->
+If a consumer limits the length of a complete System URI, configure the package that
+emits the definitions. For example, this target accepts up to 100 characters.
+
+```json
+{
+  "crl": {
+    "canonicalBase": "https://example.org/aaaaaaaaaa",
+    "systemMaxLength": 100
+  }
+}
+```
+
+The normalized base plus `/CodeSystem/` takes 42 characters. That leaves 58 for the
+entire ID, including `-local` or `-answer-codes` and any hash. The FHIR ID limit
+of 64 still applies. Omit `systemMaxLength` to keep the existing ID rules alone.
+
+Use the public SDK before authoring a new local answer vocabulary.
+
+```ts
+import { answerCodeSystemIdentity, localCodeSystemIdentity } from "@smile-digital-health/crl";
+
+const base = "https://example.org/aaaaaaaaaa";
+const answers = answerCodeSystemIdentity("Eligibility", "Requested treatment", base, 100);
+const local = localCodeSystemIdentity(base, "example-policy", 100);
+```
+
+Each helper returns `{ id, url }`. Use `answers.url` in the terminology’s `system is` line.
+CRL generates the implicit observation system automatically. The second call shows how
+to reproduce its identity for a primary library whose local domain is `example-policy`.
+For a component and a routing package, use the original logical inputs, the same effective
+base and the same limit on each call. Never feed an already shortened ID back to the helper.
+
+Fitting IDs stay unchanged. Shortening retains the suffix and a 12-character hash of the
+full normalized stem. Codes, profile IDs, library names and policy IDs keep their existing
+rules. A limit must be a positive integer. A prefix that leaves too little room for the
+hash and suffix on an overflowing name produces an error.
+
+**Treat first use on an existing package as a coding migration.** When an implicit
+System changes, a saved answer with the old System and the same code no longer matches.
+Identify affected persisted answers and coordinate migration with their owner before
+switching. The evaluator can still read historical case data. Publication refuses
+a case whose explicit System exceeds its target. Regenerate definitions, case data
+and saved results together. Verify both
+existing and newly captured answers against the new package.
+
+CRL reports overlong authored systems at the declaration. Coordinate a change to an
+existing identifier with its owner, including every reference. An external URI is never
+rewritten. CRL also checks Systems on the emitted case resources, including Patient
+identifiers, and those embedded in disposition expressions on imported decisions.
+The packaging step must still check the complete System values after assembly.
+
 ## Presentation
 
 <!-- REFACTOR:grounded — authoring text and form validation have different responsibilities. -->

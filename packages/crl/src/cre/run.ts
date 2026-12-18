@@ -116,7 +116,7 @@ import type {
 } from "../cel/ast/types";
 import { classifyCanonicalToken, parseCodedValueToken } from "../cel/canonicalToken";
 // REFACTOR:grounded (#320, discussion 555): preserve authored per-reference temporal context.
-import { celIdentityDiagnostics, celResourceId, emitCelToFhir, prepareCelPublications } from "../cel/emitter/emitFhir";
+import { celIdentityDiagnostics, celResourceId, projectCasesForEvaluation, prepareCelPublications } from "../cel/emitter/emitFhir";
 import type { EmittedResource } from "../cel/emitter/types";
 import {
   adaptPublicationCandidate, hasLocalPublicationContribution, prepareSingleLibraryPublication,
@@ -2961,7 +2961,7 @@ function runCelInternal(graph: ResolvedCelGraph, opts?: { now?: Date }): Omit<Ce
   const hasPublication = publicationPaths.size > 0;
   let publicationProgram: PublicationProgram | undefined;
   let publicationError: string | undefined;
-  let publicationEmission: ReturnType<typeof emitCelToFhir> | undefined;
+  let publicationEmission: ReturnType<typeof projectCasesForEvaluation> | undefined;
   if (hasPublication) {
     try {
       const domain = makeLocalDomainContext(graph);
@@ -2971,6 +2971,7 @@ function runCelInternal(graph: ResolvedCelGraph, opts?: { now?: Date }): Omit<Ce
         ? prepareCelPublications(graph)
         : prepareSingleLibraryPublication(graph.coversTarget.ast, {
           canonicalBase: domain.base,
+          systemMaxLength: domain.systemMaxLength, // REFACTOR:grounded — same target as CEL.
           localDomainId: domain.resolver?.domainIdFor(graph.coversTarget) ?? coveredLib,
           policyId: graph.projectRoot ? readPolicyId(graph.projectRoot) : undefined,
         }, filePath, graph.coversTarget.packageIdentity);
@@ -3024,7 +3025,7 @@ function runCelInternal(graph: ResolvedCelGraph, opts?: { now?: Date }): Omit<Ce
         // Commit prepared owners only after admission succeeds; failed contexts keep
         // their original indexes instead of an arbitrary last publication owner.
         for (const [id, entry] of preparedConcepts) concepts.set(id, entry);
-        publicationEmission = emitCelToFhir(graph, { now });
+        publicationEmission = projectCasesForEvaluation(graph, { now });
       }
     } catch (error) {
       publicationError = `publication-preparation-failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -3035,7 +3036,7 @@ function runCelInternal(graph: ResolvedCelGraph, opts?: { now?: Date }): Omit<Ce
   // Record filters consume emitted patient data even when no selected publication
   // exists. Keep emission diagnostics localized to the individual case below.
   if (hasRecordCollections && publicationEmission === undefined && publicationError === undefined) {
-    publicationEmission = emitCelToFhir(graph, { now });
+    publicationEmission = projectCasesForEvaluation(graph, { now });
   }
   const localIndex = buildLocalMembershipIndex(concepts, graph);
   if (localIndex.answerErrors.length) return { success: false, runs: [], errors: localIndex.answerErrors };
@@ -3055,7 +3056,7 @@ function runCelInternal(graph: ResolvedCelGraph, opts?: { now?: Date }): Omit<Ce
     // localize diagnostics by re-emitting this exact case AST; never join errors on lossy case slugs
     // or allow one malformed case to poison another. Original cross-case identity errors remain above.
     const scopedEmission = publicationEmission?.diagnostics.some((d) => d.severity === "error" || d.kind === "unsupported-yet")
-      ? emitCelToFhir({ ...graph, cel: { ...graph.cel, statements: graph.cel.statements.filter((statement) => statement.type !== "CELCase" || statement === s) } }, { now })
+      ? projectCasesForEvaluation({ ...graph, cel: { ...graph.cel, statements: graph.cel.statements.filter((statement) => statement.type !== "CELCase" || statement === s) } }, { now })
       : undefined;
     const omittedInputs = scopedEmission?.diagnostics.filter((d) => d.severity === "error" || d.kind === "unsupported-yet") ?? [];
     const casePublicationError = publicationError ?? (omittedInputs.length > 0

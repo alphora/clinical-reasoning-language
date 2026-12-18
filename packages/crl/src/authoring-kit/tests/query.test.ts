@@ -10,6 +10,15 @@ const kit = getAuthoringKit();
 const query = (input?: unknown): any => queryAuthoringKit(input);
 
 describe("one authoring kit: discovery and complete guidance", () => {
+  // @kit named-answer-options:system-limit
+  it("finds the complete System limit and the public answer formatter", () => {
+    for (const term of ["systemMaxLength", "System URI length", "answerCodeSystemIdentity"]) {
+      expect(query({ view: "search", query: term }).results[0].id).toBe("rule:named-answer-options");
+    }
+    const entry = query({ view: "entry", id: "rule:named-answer-options" });
+    expect(entry.entries.some((e: any) => e.id === "rule:terminology-forms")).toBe(true);
+  });
+
   // @kit mv-case-authoring:list-discovery
   it("finds both review lists, the upgrade command and the native qualification path",()=>{
     for(const [term,id] of [["selected.json","mv-case-authoring"],["default.json","mv-case-authoring"],

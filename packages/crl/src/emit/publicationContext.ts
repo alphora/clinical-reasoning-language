@@ -13,6 +13,8 @@ export interface PublicationArtifactIdentity {
   readonly canonicalBase?: string;
   readonly policyId?: string;
   readonly localDomainId?: string;
+  /** REFACTOR:grounded — keep the target separate from profile identity. */
+  readonly systemMaxLength?: number;
 }
 
 export interface PublicationLibraryInput {

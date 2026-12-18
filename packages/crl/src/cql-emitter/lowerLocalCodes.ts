@@ -136,6 +136,7 @@ import {
 import {
   resolveAgeConcept,
 } from "../template-match/agePublication";
+import { systemIdentityErrors } from "../fhir-emitter/systemIdentity";
 import type { CRLError } from "../types/errors";
 import { prepareSingleLibraryPublication, type PublicationEmitScope } from "../emit/publicationProgram";
 import { isPureQuestionConcept } from "../template-match/recencyValueConcept";
@@ -176,6 +177,8 @@ export interface LowerLocalCodesOptions {
    * so those callers (which have no FHIR lane to diverge from) are unaffected.
    */
   localDomainId?: string;
+  /** REFACTOR:grounded — shorten only the emitted system URI. */
+  systemMaxLength?: number;
   /**
    * ⭐ #189 — the POLICY ID (`metadata.name`), used to compose a PRODUCER stage's constructed candidate
    * `meta.profile` — the case-feature StructureDefinition url — through the shared `slug.ts` authority the
@@ -284,11 +287,17 @@ export function lowerLocalCodes(
     s.type === "Concept" && s.shapeReduction !== undefined && s.__publication === undefined);
   const publicationProgram = opts.publication?.program ?? (hasRawPublication
     ? prepareSingleLibraryPublication(ast, {
-      canonicalBase: opts.canonicalBase, localDomainId: opts.localDomainId, policyId: opts.policyId,
+      canonicalBase: opts.canonicalBase, localDomainId: opts.localDomainId, policyId: opts.policyId, systemMaxLength: opts.systemMaxLength,
     }) : undefined);
   const publicationSource = opts.publication?.fromSourceIdentity ?? ast.library.name;
   if (hasRawPublication && publicationProgram !== undefined && publicationProgram.diagnostics.length > 0)
     return { ast, errors: [...publicationProgram.diagnostics], localCodes: [] };
+
+  // REFACTOR:grounded — legacy AST callers can bypass publication preparation.
+  if (!publicationProgram && opts.systemMaxLength !== undefined) {
+    const systemErrors = systemIdentityErrors([{ ast, artifact: opts }]);
+    if (systemErrors.length) return { ast, errors: systemErrors, localCodes: [] };
+  }
 
   // Fast path: nothing to lower → return the input untouched (no clone churn).
   const ageErrors = preLowerAge(ast).errors;
@@ -427,7 +436,7 @@ export function lowerLocalCodes(
   // It NEVER follows the emitted-layer library name (`emitCQLFromAST`'s
   // `options.libraryName` may be the layered "<Lib> Concepts"); the local domain
   // belongs to the source policy, not the layer.
-  const urn = localCodeSystemUrl(canonicalBase, opts.localDomainId ?? ast.library.name);
+  const urn = localCodeSystemUrl(canonicalBase, opts.localDomainId ?? ast.library.name, opts.systemMaxLength);
 
   // ⭐ #189 — the AUTHORED concepts by name, for producer-operand resolution. Built from the INPUT ast, so it
   // is the author's library view, not a half-lowered one: an operand is resolved against what the author
@@ -677,7 +686,7 @@ export function lowerLocalCodes(
       const owningMeta: OwningLibraryMetadata = {
         libraryName: ast.library.name,
         canonicalBase,
-        localDomainId: opts.localDomainId ?? ast.library.name,
+        localDomainId: opts.localDomainId ?? ast.library.name, systemMaxLength: opts.systemMaxLength,
       };
       const outcome = deriveEffectiveRepresentations(c, owningMeta);
       const localDesc =
@@ -1191,7 +1200,7 @@ export function lowerLocalCodes(
         const owningMeta: OwningLibraryMetadata = {
           libraryName: ast.library.name,
           canonicalBase,
-          localDomainId: opts.localDomainId ?? ast.library.name,
+          localDomainId: opts.localDomainId ?? ast.library.name, systemMaxLength: opts.systemMaxLength,
         };
         const outcome = deriveEffectiveRepresentations(c, owningMeta);
         if (outcome.status === "error") {

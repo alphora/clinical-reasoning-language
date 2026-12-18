@@ -58,8 +58,14 @@ export function readEmissionMetadata(projectRoot: string): ReturnType<typeof nor
   return normalizeEmissionMetadata(readPackageSnapshot(projectRoot));
 }
 
+// REFACTOR:grounded — readers that tolerate unrelated metadata errors must
+// distinguish an invalid target from no target. Zero fails the shared check.
+function systemLimit(value: unknown): number | undefined {
+  return value === undefined || typeof value === "number" ? value : 0;
+}
+
 export function normalizeEmissionMetadata(snapshot: PackageSnapshot): {
-  fhir: MetadataResult; canonicalBase?: string; policyId?: string; dispositions?: unknown;
+  fhir: MetadataResult; canonicalBase?: string; policyId?: string; dispositions?: unknown; systemMaxLength?: number;
 } {
   const raw = snapshot.raw;
   const obj = raw !== null && typeof raw === 'object' ? raw as Record<string, unknown> : undefined;
@@ -68,7 +74,7 @@ export function normalizeEmissionMetadata(snapshot: PackageSnapshot): {
   const policyId = typeof obj?.name === 'string' ? obj.name.trim() || undefined : undefined;
   const fhir: MetadataResult = snapshot.errors.length ? { metadata: null, errors: snapshot.errors } : normalizePackageMetadata(raw);
   const dispositions = obj && !Array.isArray(obj) && crl && !Array.isArray(crl) ? crl.dispositions : undefined;
-  return { fhir, canonicalBase, policyId, dispositions };
+  return { fhir, canonicalBase, policyId, dispositions, systemMaxLength: systemLimit(crl?.systemMaxLength) };
 }
 
 /**
@@ -258,6 +264,10 @@ export function normalizePackageMetadata(raw: unknown): MetadataResult {
   // Targeted FHIR IG dependency versions (`crl.fhirDependencies`) — provenance /
   // assembly-manifest deps; NEVER stamped onto a resource.
   const fhirDependencies = normalizeFhirDependencies(crl.fhirDependencies, errors);
+  const systemMaxLength = systemLimit(crl.systemMaxLength);
+  if (systemMaxLength !== undefined && (!Number.isSafeInteger(systemMaxLength) || systemMaxLength <= 0)) {
+    errors.push({ type: "Validation", kind: "malformed-crl-metadata", message: "crl.systemMaxLength must be a positive safe integer." });
+  }
 
   const rawDescription = typeof obj.description === "string" ? obj.description.trim() : "";
   const title = rawDescription ? rawDescription.split(/\r?\n/)[0]!.trim() : "";
@@ -296,6 +306,7 @@ export function normalizePackageMetadata(raw: unknown): MetadataResult {
     publisher,
     contact,
     canonicalBase,
+    ...(systemMaxLength === undefined ? {} : { systemMaxLength }),
     status,
     experimental,
     jurisdiction,

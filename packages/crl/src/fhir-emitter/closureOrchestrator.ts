@@ -4,6 +4,7 @@ import { decisionSpine } from '../ast/decisionSpine';
 import { publicationRetentionPlan } from "../emit/retentionPredicates";
 import { applyPlanExpressionInvariant } from "./planExpressionInvariant";
 import { answerTerminologyResolver } from "../emit/answerDomain";
+import { emittedSystemErrors, isSystemError } from "./systemIdentity";
 import { checkPresentationReachability } from "./presentationReachability";
 import { createPresentationCatalog } from "../emit/presentation";
 import { supportsPublicationGuard } from "../emit/publicationProgram";
@@ -1108,7 +1109,7 @@ export function emitFhirDefClosure(
   // recomputed here (the FHIR closure is a strict superset and could disagree).
   suppressedActivityBindings: ReadonlyArray<SuppressedActivityBinding> = [],
   prepared: PreparedPublicationContext = preparePublicationContext(graph, {
-    canonicalBase: metadata.canonicalBase, policyId: metadata.name,
+    canonicalBase: metadata.canonicalBase, policyId: metadata.name, systemMaxLength: metadata.systemMaxLength,
   }),
   publicationTargets: ReadonlyMap<string, { libraryName: string; define: string }> = new Map(),
   requiredPublications: readonly PublicationDescriptor[] = [],
@@ -1117,6 +1118,9 @@ export function emitFhirDefClosure(
   const errors: CRLError[] = [...prepared.publications.diagnostics, ...prepared.publications.warnings];
   const unmatched: UnmatchedReference[] = [];
   const resources: EmittedResource[] = [];
+  // REFACTOR:grounded — an invalid identity cannot be used for lowering.
+  if (errors.some(isSystemError))
+    return { success: false, resources, errors, unmatched };
   // REFACTOR:grounded: derive occurrence-ID mode once from this actual source closure.
   const canonicalTerminalClosure = prepared.rawFhirClosure.some(entry => entry.ast.statements.some(statement => statement.type === 'Decision' && decisionSpine(statement).some(node => node.kind === 'action' && (node.node as import('../ast/types').ActionStatement).action.type === 'UseDecisionCanonical')));
   const gatheredPublications = new Map<string, PublicationDescriptor>(requiredPublications.map(d => [d.identity.key, d]));
@@ -1328,6 +1332,7 @@ export function emitFhirDefClosure(
     const lowered = lowerLocalCodes(preAge.ast, {
       canonicalBase: metadata.canonicalBase,
       localDomainId: entryLocalDomainId,
+      systemMaxLength: metadata.systemMaxLength,
       // ⭐ #189 — the policy id a PRODUCER stage needs for its candidate's `meta.profile`. Threaded on BOTH
       // lanes: a lane that omitted it would refuse concepts the other lane emits, which is precisely the
       // divergence this refactor removes.
@@ -1868,6 +1873,7 @@ export function emitFhirDefClosure(
       libraryName: lib.libraryName,
       canonicalBase: metadata.canonicalBase,
       localDomainId: entryLocalDomainId,
+      systemMaxLength: metadata.systemMaxLength,
     };
     const rawConceptByName = new Map<string, Concept>();
     for (const s of lib.ast.statements) {
@@ -2333,6 +2339,7 @@ export function emitFhirDefClosure(
   // success). Hard errors (non-warning CRLErrors) + any unmatched still flip
   // success to false; warning-kind errors do not.
   errors.push(...checkPresentationReachability(inv1.surviving, inv1.droppedPaths));
+  errors.push(...emittedSystemErrors(inv1.surviving, metadata.systemMaxLength));
   const success = errors.filter(isFhirDefError).length === 0 && unmatched.length === 0;
   const activeInventory = success && checkedInventory
     ? activeDecisionSupport(checkedInventory, `${metadata.canonicalBase}/PlanDefinition/${metadata.name}`)
@@ -2341,7 +2348,7 @@ export function emitFhirDefClosure(
 
   return {
     success,
-    resources: errors.some((e) => e.kind === "presentation-overlap" && isFhirDefError(e)) ? [] : success && activeInventory ? activeInventory.resources.map(r => r.value) : inv1.surviving,
+    resources: errors.some((e) => (e.kind === "presentation-overlap" || e.kind === "system-length-exceeded") && isFhirDefError(e)) ? [] : success && activeInventory ? activeInventory.resources.map(r => r.value) : inv1.surviving,
     errors,
     unmatched,
     ...(external && activeInventory ? { externalAssembly: { inventory: activeInventory,
@@ -2380,7 +2387,7 @@ export function emitDefinitionLanesFromPath(
       cql = graph.resolvedLibraries.length === 0 || graph.diagnostics.some(d => d.severity === 'error')
         ? { success: false, graph, importDiagnostics: graph.diagnostics, cqlByLibrary: [] }
         : emitCQLImportsFromPrepared(preparePublicationContext(graph, {
-          canonicalBase: captured?.canonicalBase, policyId: captured?.policyId,
+          canonicalBase: captured?.canonicalBase, policyId: captured?.policyId, systemMaxLength: captured?.systemMaxLength,
         }));
     }
     return { fhir: { success: false, resources: [], errors: [], unmatched: [],
@@ -2390,6 +2397,7 @@ export function emitDefinitionLanesFromPath(
   const prepared = preparePublicationContext(graph, {
     canonicalBase: metadata.canonicalBase,
     policyId: metadata.name,
+    systemMaxLength: metadata.systemMaxLength,
     ...(externalBindings ? { externalBindings } : {}),
   });
   return emitDefinitionLanesFromPrepared(prepared, opts);

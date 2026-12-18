@@ -2,15 +2,13 @@ import { fhirContactDetails } from "./metadata";
 import type { CRL, Concept, ReferenceName, Terminology } from "../ast/types";
 import { localAnswerTerminology, resolveAnswerDomain, type AnswerDomainError, type AnswerMember } from "../emit/answerDomain";
 import { emittedValueSetUrl } from "./valueSet";
-import { pascalCaseName, rawSlug, uniqueCapSlugForSuffix } from "./slug";
+import { pascalCaseName } from "./slug";
+import { answerCodeSystemIdentity } from "./systemIdentity";
 import { crmiCapabilityProfiles, isPublishablePlus, knowledgeExtensions } from "./types";
 import type { CpgMetadata, EmitOptions, EmittedResource } from "./types";
 
 // REFACTOR:grounded (#320, 615): logical CRL ownership is independent of physical CQL splitting.
-export function answerCodeSystemIdentity(libraryName: string, conceptName: string, canonicalBase: string): { id: string; url: string } {
-  const id = uniqueCapSlugForSuffix(rawSlug(`${libraryName}-${conceptName}`), "-answer-codes");
-  return { id, url: `${canonicalBase}/CodeSystem/${id}` };
-}
+export { answerCodeSystemIdentity };
 
 export interface NamedAnswerSet {
   allOptions: { url: string };

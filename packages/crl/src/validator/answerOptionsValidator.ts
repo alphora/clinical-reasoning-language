@@ -1,4 +1,5 @@
 import type { CRL, Concept, ReferenceName } from "../ast/types";
+import { authoredSystemProblem } from "../fhir-emitter/systemIdentity";
 import { resolveAnswerDomain } from "../emit/answerDomain";
 import { findPatternCalls } from "../template-match/referenceRoles";
 import { publicationAdmissionReason, readPublicationMembership, type PublicationCode, type PublicationMembershipSyntax } from "../emit/publicationProgram";
@@ -11,7 +12,7 @@ import type { AnswerOptionsFinding, ValidationError } from "./validator";
 // REFACTOR:grounded (#320, 615): named domains own membership and displays.
 // Omitted exclusions are legal, warn, and classify every recognized offered answer positively.
 export class AnswerOptionsValidator {
-  public validate(ast: CRL, sources?: SourceContext[], canonicalBase?: string): ValidationError[] {
+  public validate(ast: CRL, sources?: SourceContext[], canonicalBase?: string, systemMaxLength?: number): ValidationError[] {
     const out: ValidationError[] = [];
     const declarations: { concept: Concept; sourceKey: string }[] = sources
       ? sources.flatMap(({ stmt, scope }) => stmt.type === "Concept"
@@ -36,8 +37,14 @@ export class AnswerOptionsValidator {
       owner.ast.statements.push(source.stmt);
     }
     // Same authored system/code is one local definition even when enumerated by several ValueSets.
-    if (canonicalBase) {
-      const prefix = `${canonicalBase.replace(/\/$/, "")}/CodeSystem/`;
+    // REFACTOR:grounded — external systems are subject to the same target limit.
+    if (systemMaxLength !== undefined && (!Number.isSafeInteger(systemMaxLength) || systemMaxLength <= 0)) {
+      out.push({ kind: "system-limit-invalid", severity: "error", conceptName: ast.library.name,
+        message: "crl.systemMaxLength must be a positive safe integer.", location: ast.library.location });
+      systemMaxLength = undefined;
+    }
+    if (canonicalBase || systemMaxLength !== undefined) {
+      const prefix = canonicalBase && `${canonicalBase.replace(/\/+$/, "")}/CodeSystem/`;
       const displays = new Map<string, string>();
       for (const owner of owners.values()) for (const statement of owner.ast.statements) {
         if (statement.type !== "Terminology") continue;
@@ -47,10 +54,14 @@ export class AnswerOptionsValidator {
             location: line.location, libraryName: owner.ast.library.name, filePath: owner.scope?.filePath } as AnswerOptionsFinding);
           if (line.type === "TerminologySystem") {
             system = line.system;
-            if (system.startsWith(prefix) && !/^[A-Za-z0-9.-]{1,64}$/.test(system.slice(prefix.length)))
+            if (systemMaxLength !== undefined) {
+              const problem = authoredSystemProblem(system, canonicalBase, systemMaxLength, owner.ast.library.name, statement.name);
+              if (problem) add("system-length-exceeded", problem);
+            }
+            if (prefix && system.startsWith(prefix) && !/^[A-Za-z0-9.-]{1,64}$/.test(system.slice(prefix.length)))
               add("answer-options-invalid-local-system", `Locally owned CodeSystem ${system} must have a valid FHIR id of at most 64 characters.`);
           }
-          if (line.type !== "TerminologyCode" || !system?.startsWith(prefix) || line.display === undefined) continue;
+          if (line.type !== "TerminologyCode" || !prefix || !system?.startsWith(prefix) || line.display === undefined) continue;
           const key = JSON.stringify([system, line.code]);
           const previous = displays.get(key);
           if (previous !== undefined && previous !== line.display) add("answer-options-conflicting-display", `Locally owned ${system} declares conflicting displays for code ${line.code}.`);

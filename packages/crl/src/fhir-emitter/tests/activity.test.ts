@@ -207,6 +207,25 @@ describe("activity — emitActivityDefinition", () => {
     expect(r.title).toBe("Title Only Activity");
   });
 
+  // REFACTOR:grounded — these systems are embedded in a CQL expression.
+  it.each([100, 101])("checks a %i-character determination System before building reasonCode", length => {
+    const system = "https://outside.example/".padEnd(length, "r");
+    const config = normalizeDispositionConfig({ options: { certify: {
+      Approve: { label: "Approve", code: { system, code: "R1" } },
+    } } }).config;
+    const result = emitActivityDefinition(activity("certify.Approve", "CPGTaskRequest" as ActivityType), "Lib",
+      { ...METADATA, systemMaxLength: 100 }, RESOLVE_NONE, { clock: FIXED_CLOCK, dispositionConfig: config });
+    if (length === 100) {
+      expect(result.errors).toEqual([]);
+      expect(JSON.stringify(result.resource)).toContain(system);
+    } else {
+      expect(result.errors).toContainEqual(expect.objectContaining({
+        kind: "system-length-exceeded", message: expect.stringMatching(/101.*100/),
+      }));
+      expect(result.resource).toBeNull();
+    }
+  });
+
   it("a CONFIGURED determination `certify.Approve` emits description(label) + reasonCode(PAS review action + option reason)", () => {
     const a = activity("certify.Approve", "CPGTaskRequest" as ActivityType);
     const config = normalizeDispositionConfig({

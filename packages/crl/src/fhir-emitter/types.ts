@@ -110,6 +110,8 @@ export interface CpgMetadata {
   contact: ContactPoint[];
   // CRL-specific (package.json `crl` block):
   canonicalBase: string;
+  /** REFACTOR:grounded — opt-in limit on the complete system URI. */
+  systemMaxLength?: number;
   status: "draft" | "active" | "retired" | "unknown";
   experimental: boolean;
   jurisdiction: CodeableConcept[];
@@ -340,6 +342,9 @@ export interface EmittedResource {
   /** Host-side source provenance; never copied into the emitted FHIR resource. */
   /** Host-only, non-enumerable provenance; do not copy wrappers with object spread to retain it. */
   readonly sourceLibraryName?: string;
+  /** REFACTOR:grounded — host-only lengths of Systems embedded in disposition CQL.
+   * A later consumer may have a stricter target than the original provider. */
+  readonly reasonSystemLengths?: readonly number[];
   readonly sourceDecision?: import('../ast/types').Decision;
   readonly sourceConditions?: readonly import('../ast/guardDefines').SyntheticGuardDefine[];
   readonly sourceActions?: readonly SourceActionBinding[];

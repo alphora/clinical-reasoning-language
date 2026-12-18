@@ -17,7 +17,7 @@ const ALIASES: Record<string, string[]> = {
   "concept-form": ["concept", "case feature", "Scalar", "remove scalar", "Observation", "code is", "absence", "completeness", "evidence completeness"],
   "value-type": ["value type is", "boolean", "Quantity", "CodeableConcept"],
   "publication-selection": ["shape reduction is", "most recent", "override", "local external inferred", "recency"],
-  "named-answer-options": ["dropdown with a none answer", "coded answers", "answer options", "value from", "ValueSet answers", "not qualifying is", "in qualifying", "none of the above"],
+  "named-answer-options": ["dropdown with a none answer", "coded answers", "answer options", "value from", "ValueSet answers", "not qualifying is", "in qualifying", "none of the above", "systemMaxLength", "System URI length", "answerCodeSystemIdentity", "CodeSystem prefix"],
   "concept-presentation": ["multi-select", "select all that apply", "checkbox", "choice group", "presentation group", "question wording", "presentation", "question text", "question description", "label", "questionnaire"],
   "bmi-publication": ["BMI", "height weight calculation", "body mass index"],
   "patient-age-projection": ["Patient age", "age today", "birth date", "same day override"],

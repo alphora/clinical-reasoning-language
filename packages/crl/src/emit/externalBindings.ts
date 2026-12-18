@@ -87,7 +87,10 @@ export interface ExternalBindingsV1 {
 }
 const snapshots = new WeakMap<object, string>();
 function fingerprint(snapshot: ProviderSupportSnapshot | ProviderDecisionSnapshot): string {
-  return hash(structural({ ...snapshot, prepared: snapshot.kind === "support" ? {
+  // REFACTOR:grounded — the non-enumerable lengths are part of the captured
+  // contract. Losing them when copying an activity invalidates the snapshot.
+  const reasonSystemLengths = snapshot.support.resources.map(r => r.value.reasonSystemLengths);
+  return hash(structural({ ...snapshot, reasonSystemLengths, prepared: snapshot.kind === "support" ? {
     libraries: snapshot.prepared.declarations.getLibraries(), descriptors: snapshot.prepared.publications.descriptors,
   } : undefined }));
 }
@@ -159,7 +162,9 @@ function prepareCapture(entryPath: string, opts: EmitCrlTwoLaneOptions, selected
   const normalized = normalizeEmissionMetadata(graph.packageSnapshot);
   if (!normalized.fhir.metadata) fail("external-binding-provider-metadata", "Provider metadata is invalid.");
   const originalSources = computeFhirEmitClosure(graph);
+  // REFACTOR:grounded — provider support keeps its own target and full source identity.
   const original = preparePublicationContext(graph, { canonicalBase: normalized.fhir.metadata.canonicalBase, policyId: normalized.fhir.metadata.name,
+    systemMaxLength: normalized.fhir.metadata.systemMaxLength,
     ...(opts.externalBindings ? { externalBindings: opts.externalBindings } : {}) });
   const prepared = selected ? closedSupportView(original, selected) : original;
   const selectedDescriptor = selected && prepared.publications.descriptors.find(d => d.identity.libraryName === selected.library && d.identity.conceptName === selected.concept);

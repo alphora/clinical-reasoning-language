@@ -60,6 +60,70 @@ decision "Parent decision":
 afterEach(() => { for (const dir of dirs.splice(0)) { if (!dir.startsWith(join(tmpdir(), "crl-external-"))) throw Error("Unexpected fixture"); rmSync(dir, { recursive: true, force: true }); } });
 
 describe("independent source-informed external bindings", () => {
+  // REFACTOR:grounded — consumer assembly preserves the provider's already budgeted identity.
+  it("keeps the provider System byte-identical across component and routing emission", () => {
+    const f = fixtures();
+    const base = "https://example.org/aaaaaaaaaa";
+    for (const [root, name] of [[f.supplement, "component-" + "a".repeat(43)], [f.parent, "parent-001"]]) {
+      writeFileSync(join(root, "package.json"), JSON.stringify({
+        name, version: "1.0.0", crl: { canonicalBase: base, systemMaxLength: 100 },
+      }));
+    }
+    const component = emitCrlTwoLane(f.s, { date });
+    expect(component.success, JSON.stringify(component.hardErrors)).toBe(true);
+    const systemForRequest = (result: typeof component) => result.fhir.resources
+      .filter(r => r.resourceType === "CodeSystem").map(r => r.resource as any)
+      .find(r => r.concept?.some((c: any) => c.code === "request"))?.url;
+    const system = systemForRequest(component);
+    expect(system).toHaveLength(100);
+    const selected = { library: "Supplemental Inputs", concept: "Calculate Supplemental Uncertainty" };
+    const provider = captureExternalSupport(f.s, selected, { date });
+    const parent = captureExternalDecision(f.p, { library: "Parent", decision: "Parent decision" }, {
+      date, externalBindings: createExternalBindings({ publications: [{ consumerSource: f.p, reference: selected, provider }] }),
+    });
+    const routed = emitCrlTwoLane(f.s, { date, externalBindings: createExternalBindings({
+      decisions: [{ consumerSource: f.s, reference: { library: "Parent", decision: "Parent decision" }, provider: parent }],
+    }) });
+    expect(routed.success, JSON.stringify(routed.hardErrors)).toBe(true);
+    expect(systemForRequest(routed)).toBe(system);
+    expect(routed.cqlLibraries.map(l => l.cql).join("\n")).toContain(system);
+  });
+
+  it.each([100, 101])("checks a routed provider's %i-character disposition System against the consumer limit", length => {
+    const f = fixtures();
+    const base = "https://example.org/bindings";
+    const system = "https://external.example/".padEnd(length, "e");
+    writeFileSync(join(f.supplement, "package.json"), JSON.stringify({
+      name: "supplement-001", version: "1.0.0", crl: { canonicalBase: base, systemMaxLength: 100 },
+    }));
+    writeFileSync(join(f.parent, "package.json"), JSON.stringify({
+      name: "parent-001", version: "1.0.0", crl: { canonicalBase: base, dispositions: {
+        options: { certify: { Met: { label: "Met", code: { system, code: "R1" } } } },
+      } },
+    }));
+    writeFileSync(f.p, readFileSync(f.p, "utf8").replaceAll('"Met"', '"certify.Met"'));
+    const parent = captureExternalDecision(f.p, { library: "Parent", decision: "Parent decision" }, { date });
+    const routed = emitCrlTwoLane(f.s, { date, externalBindings: createExternalBindings({
+      decisions: [{ consumerSource: f.s, reference: { library: "Parent", decision: "Parent decision" }, provider: parent }],
+    }) });
+    if (length === 100) {
+      expect(routed.success, JSON.stringify(routed.hardErrors)).toBe(true);
+      expect(JSON.stringify(routed.fhir.resources)).toContain(system);
+      expect(JSON.stringify(routed.fhir.resources)).not.toContain("reasonSystemLengths");
+    } else {
+      expect(routed.success).toBe(false);
+      expect(routed.fhir.resources).toEqual([]);
+      expect(JSON.stringify(routed.hardErrors)).toMatch(/reasonCode system has 101/);
+      const captured = parent.support.resources.find(r => r.value.reasonSystemLengths?.includes(101))!;
+      Object.assign(captured, { value: { ...captured.value } });
+      const altered = emitCrlTwoLane(f.s, { date, externalBindings: createExternalBindings({
+        decisions: [{ consumerSource: f.s, reference: { library: "Parent", decision: "Parent decision" }, provider: parent }],
+      }) });
+      expect(altered.success).toBe(false);
+      expect(JSON.stringify(altered.hardErrors)).toContain("external-binding-stale-snapshot");
+    }
+  });
+
   it("retains component inventory without demanding a policy entry", () => {
     const support: SupportSubset = { resources: [], cql: [] };
     expect(activeDecisionSupport(support, "https://example.org/absent")).toBe(support);

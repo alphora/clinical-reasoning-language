@@ -70,6 +70,7 @@ export type EmitDiagnosticKind =
   /** A `result is` line was parsed but not emitted (deferred to #70/metric). */
   | "result-deferred"
   /** Pre-condition for emit failed (parse error, unresolved covers, etc.) — case skipped. */
+  | "system-length-exceeded"
   | "precondition-failed"
   /** #189 T3b — a local `code is` fact could not derive its `{system, code}` (no canonicalBase, no covers
    *  closure, empty concept code, or url composition threw). The fact is SKIPPED, never emitted coding-less

@@ -324,7 +324,7 @@ describe("authoring-kit — getAuthoringKit", () => {
     expect(kit).not.toHaveProperty("useCase");
     expect(kit).not.toHaveProperty("stage");
     expect(kit).not.toHaveProperty("chain");
-    expect(kit.schemaVersion).toBe("2.54");
+    expect(kit.schemaVersion).toBe("2.55");
     expect(kit.summary).toMatch(/Local decision support/);
   });
 
@@ -679,8 +679,17 @@ describe("authoring-kit — getAuthoringKit", () => {
   // There is no longer a way to re-pin that looks like routine test maintenance.
   it("the full content hash stays pinned for its kit version", () => {
     const kit = getAuthoringKit();
-    expect(kit.schemaVersion).toBe("2.54");
-    expect(kit.contentHash).toBe("650e59e6d0dfc4c5963293bbc46ff8c7584539e3eaeaa2a08c47fd42d037b3b9");
+    expect(kit.schemaVersion).toBe("2.55");
+    expect(kit.contentHash).toBe("c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e");
+  });
+
+  // @kit named-answer-options:system-limit
+  it("explains the whole URI target and ownership of authored systems", () => {
+    const rule = getAuthoringKit().rules.find(r => r.id === "named-answer-options")!.rule;
+    expect(rule).toContain("crl.systemMaxLength");
+    expect(rule).toContain("42-character prefix leaves 58");
+    expect(rule).toContain("answerCodeSystemIdentity(libraryName, conceptName, canonicalBase, systemMaxLength)");
+    expect(rule).toContain("Never silently rename an external system");
   });
 
   // @kit criterion:description-navigation

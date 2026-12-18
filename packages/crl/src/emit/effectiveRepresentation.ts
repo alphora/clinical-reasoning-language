@@ -53,6 +53,8 @@ export type OwningLibraryMetadata = {
   libraryName: string;
   canonicalBase: string;
   localDomainId: string;
+  /** REFACTOR:grounded — the complete local system must match CEL. */
+  systemMaxLength?: number;
 };
 
 /** A concept's effective representation for the LOCAL emit path. `valueElement` is a RELATIVE read path
@@ -556,7 +558,7 @@ function notAgeLocalExact(
       arm: "local-exact",
       resourceType,
       coding: row.coding,
-      system: localCodeSystemUrl(owningLibrary.canonicalBase, owningLibrary.localDomainId),
+      system: localCodeSystemUrl(owningLibrary.canonicalBase, owningLibrary.localDomainId, owningLibrary.systemMaxLength),
       code: concept.code!, // this arm is only built when a `code is` is present
       resultType,
       recency: row.recency,

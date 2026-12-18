@@ -31,7 +31,7 @@ import { RESULT_USE_CASES, isResultUseCase } from "../results/useCases";
 import { writeTwoLane, EmitWriteError } from "../emit-writers";
 import { resolveEmitOutput, LANE_PRODUCES, type EmitLane } from "../emit-layout";
 import { emitFhirDefFromPath, scanFhirIds } from "../fhir-emitter";
-import { readCanonicalBase, readPolicyId } from "../fhir-emitter/metadata";
+import { readEmissionMetadata } from "../fhir-emitter/metadata";
 // Import from the registry module directly (not the `../imports` barrel, which pulls
 // in `../index`) to keep the mcp-server bundle's dep graph tight.
 import { findProjectRoot } from "../imports/registry";
@@ -179,17 +179,19 @@ function runEmit(args: EmitArgs) {
   // library carrying local `code is` reports `missing-canonical-url-base` — pass a `path`.
   let canonicalBase: string | undefined;
   let localDomainId: string | undefined;
+  let systemMaxLength: number | undefined;
   if (typeof args.path === "string" && args.path.trim()) {
     const projectRoot = findProjectRoot(args.path.trim());
     if (projectRoot) {
-      canonicalBase = readCanonicalBase(projectRoot);
-      localDomainId = readPolicyId(projectRoot);
+      // REFACTOR:grounded — use the same captured project target as the file emitter.
+      ({ canonicalBase, policyId: localDomainId, systemMaxLength } = readEmissionMetadata(projectRoot));
     }
   }
   const result = emitCQL(source, {
     libraryName: args.libraryName,
     canonicalBase,
     localDomainId,
+    systemMaxLength,
     // ⭐ #189 — THE POLICY ID, which this handler already read two lines up. `policyId` and
     // `localDomainId` are SEPARATE options, and passing only the latter left `policyId` undefined here.
     //

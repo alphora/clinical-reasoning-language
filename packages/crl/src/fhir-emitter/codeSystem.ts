@@ -42,7 +42,7 @@ import { fhirContactDetails } from "./metadata";
 
 import type { CRLError } from "../types/errors";
 
-import { localCodeSystemSlug, localCodeSystemUrl, pascalCaseName, slugify } from "./slug";
+import { localCodeSystemIdentity, pascalCaseName, slugify } from "./slug";
 import { crmiCapabilityProfiles, isPublishablePlus, knowledgeExtensions } from "./types";
 import type {
   CpgMetadata,
@@ -109,7 +109,8 @@ export function emitLocalCodeSystem(
   // the CQL `codesystem '<url>'`, and every `coding.system` are BYTE-EQUAL at all
   // lengths (`-local` preserved on the overflow branch). The computable `name` still
   // derives from the human library name (per-library identity, not the resource id).
-  const id = localCodeSystemSlug(localDomainId);
+  // REFACTOR:grounded — derive both fields together from the effective URI budget.
+  const { id, url } = localCodeSystemIdentity(metadata.canonicalBase, localDomainId, metadata.systemMaxLength);
   const computableName = pascalCaseName(`${librarySlug}${LOCAL_SUFFIX}`);
 
   // Title falls back to the CRL library name when package.json has none,
@@ -152,7 +153,6 @@ export function emitLocalCodeSystem(
   // disambiguated sibling), so the CodeSystem `url` and the policy-id FHIR resource
   // ids share one base. The CQL lane threads the same base (see emitCQLImports /
   // lowerLocalCodes), keeping `codesystem '<url>'` == `CodeSystem.url`.
-  const url = localCodeSystemUrl(metadata.canonicalBase, localDomainId);
 
   const resource: Record<string, unknown> = {
     resourceType: "CodeSystem",

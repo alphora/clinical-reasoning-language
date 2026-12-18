@@ -246,6 +246,8 @@ export interface EmitOptions {
    * (pre-R1 behavior).
    */
   localDomainId?: string;
+  /** REFACTOR:grounded — optional maximum for a fully qualified System. */
+  systemMaxLength?: number;
   /**
    * #189 functional-VS slice — the POLICY ID (`metadata.name`), used to compose a HAND-AUTHORED functional
    * terminology's emitted `ValueSet` url (`<canonicalBase>/ValueSet/<valueSetId(policyId, name)>`) so the CQL
@@ -692,7 +694,7 @@ export function emitCQLFromAST(ast: CRL, options: EmitOptions = {}): EmitResult 
     if (options.publication === undefined && ast.statements.some((s) =>
       s.type === "Concept" && s.shapeReduction !== undefined && s.__publication === undefined)) {
       const program = prepareSingleLibraryPublication(ast, {
-        canonicalBase: options.canonicalBase, localDomainId: options.localDomainId, policyId: options.policyId,
+        canonicalBase: options.canonicalBase, localDomainId: options.localDomainId, policyId: options.policyId, systemMaxLength: options.systemMaxLength,
       });
       options = { ...options, publication: {
         program, fromSourceIdentity: ast.library.name, renderedSourceByLibrary: new Map(),
@@ -736,6 +738,7 @@ export function emitCQLFromAST(ast: CRL, options: EmitOptions = {}): EmitResult 
       publication: options.publication,
       canonicalBase: options.canonicalBase,
       localDomainId: options.localDomainId,
+      systemMaxLength: options.systemMaxLength,
       // ⭐ #189 — the policy id a PRODUCER stage needs to compose its constructed candidate's
       // `meta.profile` through the shared `slug.ts` authority. Absent for direct callers; a concept that
       // needs it refuses loudly rather than stamping an `unnamed` canonical.
@@ -1032,6 +1035,7 @@ class Emitter {
       // `localDomainId` (R1) is likewise consumed by `lowerLocalCodes` before
       // construction; kept here only for the Required<EmitOptions> shape.
       localDomainId: options.localDomainId ?? "",
+      systemMaxLength: options.systemMaxLength ?? Number.MAX_SAFE_INTEGER,
       // #189 functional-VS slice — the policy id for a hand-authored functional terminology's emitted ValueSet url.
       policyId: options.policyId ?? "",
       // `caseFeature` is normalized into `this.caseFeature` below; the

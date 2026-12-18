@@ -34,7 +34,7 @@ import {
   lowerLocalCodes,
   preLowerAge,
 } from "../cql-emitter/lowerLocalCodes";
-import { readCanonicalBase, readPolicyId } from "../fhir-emitter/metadata";
+import { normalizeEmissionMetadata, readEmissionMetadata } from "../fhir-emitter/metadata";
 import { pascalCaseNameForId, localCodeSystemUrl, localDomainIdFor } from "../fhir-emitter/slug";
 import type { PublicationEmitScope } from "../emit/publicationProgram";
 import type { CRLError } from "../types/errors";
@@ -464,14 +464,14 @@ export function emitCQLImports(rootPath: string): EmitImportsResult {
 
   // REFACTOR:grounded (#320, review 560) — metadata is read once at the path boundary.
   // Keep the CQL-only reader's existing tolerance of unrelated FHIR metadata failures.
-  const canonicalBase = graph.projectRoot ? readCanonicalBase(graph.projectRoot) : undefined;
-  const policyId = graph.projectRoot ? readPolicyId(graph.projectRoot) : undefined;
-  return emitCQLImportsFromPrepared(preparePublicationContext(graph, { canonicalBase, policyId }));
+  const metadata = graph.packageSnapshot ? normalizeEmissionMetadata(graph.packageSnapshot)
+    : graph.projectRoot ? readEmissionMetadata(graph.projectRoot) : undefined;
+  return emitCQLImportsFromPrepared(preparePublicationContext(graph, metadata));
 }
 
 /** Emit without reading source or metadata again; combined FHIR/CQL emission shares this preparation. */
 export function emitCQLImportsFromPrepared(prepared: PreparedPublicationContext): EmitImportsResult {
-  const { graph, canonicalBase, policyId: localDomainId, localDomainResolver } = prepared;
+  const { graph, canonicalBase, policyId: localDomainId, localDomainResolver, systemMaxLength } = prepared;
   if (graph.resolvedLibraries.length === 0 || graph.diagnostics.some((d) => d.severity === "error")) {
     return { success: false, graph, importDiagnostics: graph.diagnostics, cqlByLibrary: [] };
   }
@@ -584,7 +584,7 @@ export function emitCQLImportsFromPrepared(prepared: PreparedPublicationContext)
     // composition, same value the FHIR lane passes).
     const lowered = lowerLocalCodes(preAge.ast, {
       canonicalBase,
-      localDomainId: entryLocalDomainId,
+      localDomainId: entryLocalDomainId, systemMaxLength,
       // ⚠ `localDomainId` at THIS scope is the package.json policy id (`readPolicyId`), the same value the
       // FHIR lane passes as `metadata.name`; the PER-ENTRY `entryLocalDomainId` is the disambiguated
       // sibling base and is a different thing.
@@ -603,7 +603,7 @@ export function emitCQLImportsFromPrepared(prepared: PreparedPublicationContext)
       // primary + sibling map to DISTINCT urls (no collision → allowed); the guard
       // now fires ONLY when two libraries share one base (two seed/primary `code is`
       // libraries), which Option B genuinely cannot disambiguate.
-      const urn = localCodeSystemUrl(canonicalBase, entryLocalDomainId ?? entry.ast.library.name);
+      const urn = localCodeSystemUrl(canonicalBase, entryLocalDomainId ?? entry.ast.library.name, systemMaxLength);
       const set = localUrnToLibraries.get(urn) ?? new Set<string>();
       set.add(entry.name);
       localUrnToLibraries.set(urn, set);
@@ -1005,7 +1005,7 @@ export function emitCQLImportsFromPrepared(prepared: PreparedPublicationContext)
       const partitioned = emitPartitioned(entry.ast, entry.name, plan.policyId!, plan.partition!, {
         crossLibraryParameters,
         canonicalBase,
-        localDomainId: entryLocalDomainId,
+        localDomainId: entryLocalDomainId, systemMaxLength,
         // #189 functional-VS slice — the RAW policy id (`metadata.name`, NOT `plan.policyId`/`entryLocalDomainId`
         // which diverge for siblings) threaded through `emitPartitioned`'s `baseOptions` spread into each layer's
         // `emitCQLFromAST`, so a hand-authored functional terminology's `valueset '<url>'` byte-matches the FHIR
@@ -1129,7 +1129,7 @@ export function emitCQLImportsFromPrepared(prepared: PreparedPublicationContext)
       canonicalBase,
       // #198 — per-entry local domain: a `none`/per-CRL sibling `code is` library
       // still gets its disambiguated `codesystem '<url>'` decl (primary unchanged).
-      localDomainId: entryLocalDomainId,
+      localDomainId: entryLocalDomainId, systemMaxLength,
       // #189 functional-VS slice — the RAW policy id (`metadata.name`, NOT the per-entry `entryLocalDomainId`
       // which diverges for siblings) so a hand-authored functional terminology's `valueset '<url>'` byte-matches
       // the FHIR `ValueSet.url` (both compose it from `valueSetId(policyId, name)`).

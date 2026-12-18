@@ -165,7 +165,7 @@ export function uniqueCapSlug(raw: string, maxLen: number = SLUG_MAX_LEN): strin
  * and falls back to `<hash><suffix>` when the stem trims empty, so it can never emit
  * a leading-`-` or a `--` run.
  */
-export function uniqueCapSlugForSuffix(baseRaw: string, suffix: string): string {
+export function uniqueCapSlugForSuffix(baseRaw: string, suffix: string, maxLen = SLUG_MAX_LEN): string {
   const maxSuffix = SLUG_MAX_LEN - UNIQUE_HASH_LEN;
   if (suffix.length > maxSuffix || !/^[a-z0-9.-]*$/.test(suffix)) {
     throw new Error(
@@ -174,9 +174,15 @@ export function uniqueCapSlugForSuffix(baseRaw: string, suffix: string): string 
     );
   }
   const full = `${baseRaw}${suffix}`;
-  if (full.length <= SLUG_MAX_LEN) return full;
+  // REFACTOR:grounded — a target may constrain the entire URI. Keep the
+  // published suffix and the full hash even when the prefix leaves less room.
+  if (!Number.isSafeInteger(maxLen) || maxLen < 1 || maxLen > SLUG_MAX_LEN)
+    throw new Error(`Invalid FHIR id budget of ${maxLen} characters.`);
+  if (full.length <= maxLen) return full;
+  if (maxLen < UNIQUE_HASH_LEN + suffix.length)
+    throw new Error(`Only ${maxLen} characters remain for the id. Shortening with ${suffix} needs at least ${UNIQUE_HASH_LEN + suffix.length}.`);
   const hash = createHash("sha256").update(baseRaw, "utf8").digest("hex").slice(0, UNIQUE_HASH_LEN);
-  const stemBudget = SLUG_MAX_LEN - UNIQUE_HASH_LEN - 1 - suffix.length;
+  const stemBudget = maxLen - UNIQUE_HASH_LEN - 1 - suffix.length;
   if (stemBudget <= 0) return `${hash}${suffix}`;
   const stem = baseRaw.slice(0, stemBudget).replace(/^-+|-+$/g, "");
   return stem ? `${stem}-${hash}${suffix}` : `${hash}${suffix}`;
@@ -195,6 +201,30 @@ export const LOCAL_CODESYSTEM_SUFFIX = "-local";
  */
 export function localCodeSystemSlug(localDomainId: string): string {
   return uniqueCapSlugForSuffix(rawSlug(localDomainId), LOCAL_CODESYSTEM_SUFFIX);
+}
+
+/** REFACTOR:grounded — use the complete logical name once. The target limit
+ * applies only to the generated CodeSystem, never a profile or library name. */
+export function generatedSystemIdentity(
+  canonicalBase: string | undefined, raw: string, suffix: string, systemMaxLength?: number,
+): { id: string; url: string } {
+  const base = canonicalBase?.trim().replace(/\/+$/, "");
+  if (!base) throw new Error("localCodeSystemUrl requires a non-empty canonicalBase (#271: no urn fallback). Validate crl.canonicalBase before lowering local codes.");
+  const prefix = `${base}/CodeSystem/`;
+  const current = uniqueCapSlugForSuffix(raw, suffix);
+  if (systemMaxLength === undefined) return { id: current, url: prefix + current };
+  if (!Number.isSafeInteger(systemMaxLength) || systemMaxLength <= 0)
+    throw new Error("crl.systemMaxLength must be a positive safe integer.");
+  const available = Math.min(SLUG_MAX_LEN, systemMaxLength - prefix.length);
+  if (current.length <= available) return { id: current, url: prefix + current };
+  if (available < suffix.length + UNIQUE_HASH_LEN)
+    throw new Error(`crl.systemMaxLength ${systemMaxLength} leaves ${available} characters after the ${prefix.length}-character CodeSystem prefix. A shortened ${suffix} id needs at least ${suffix.length + UNIQUE_HASH_LEN}. Shorten the canonical base or the logical name.`);
+  const id = uniqueCapSlugForSuffix(raw, suffix, available);
+  return { id, url: prefix + id };
+}
+
+export function localCodeSystemIdentity(canonicalBase: string | undefined, localDomainId: string, systemMaxLength?: number) {
+  return generatedSystemIdentity(canonicalBase, rawSlug(localDomainId), LOCAL_CODESYSTEM_SUFFIX, systemMaxLength);
 }
 
 /**
@@ -227,24 +257,9 @@ export function localCodeSystemSlug(localDomainId: string): string {
 export function localCodeSystemUrl(
   canonicalBase: string | undefined,
   localDomainId: string,
+  systemMaxLength?: number,
 ): string {
-  // #237/T1 (scope B) — the url-tail is the SAME collision-safe identity the FHIR
-  // `CodeSystem.id` uses (`localCodeSystemSlug`, which returns the full `<…>-local`
-  // tail), so id, url-tail, `codesystem '<url>'`, and every `coding.system` are
-  // byte-equal at ALL lengths — including the >64 case the old uncapped `localSlug`
-  // left divergent, and dotted domains where `rawSlug` (dot→hyphen) now matches the
-  // id instead of the old `localSlug` (dot-stripping) mismatch.
-  const tail = localCodeSystemSlug(localDomainId);
-  // #271 — REQUIRED, no urn fallback. Normalize a trailing slash so the url is
-  // stable regardless of whether the caller's canonicalBase ends in `/`.
-  const base = canonicalBase?.trim().replace(/\/+$/, "") ?? "";
-  if (!base) {
-    throw new Error(
-      "localCodeSystemUrl requires a non-empty canonicalBase (#271: no urn fallback). " +
-        "Validate crl.canonicalBase before lowering local codes.",
-    );
-  }
-  return `${base}/CodeSystem/${tail}`;
+  return localCodeSystemIdentity(canonicalBase, localDomainId, systemMaxLength).url;
 }
 
 /**

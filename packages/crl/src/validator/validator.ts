@@ -124,6 +124,8 @@ export type ValidationErrorKind =
   // lands at the concept boundary, and for a RecordSet the boundary is the entire set.
   | "recordset-unbounded"
   | "concept-no-substance"
+  | "system-limit-invalid"
+  | "system-length-exceeded"
   | "answer-options-missing"
   // REFACTOR:grounded (#320, 615): named answer ValueSets and exclusions.
   | "answer-options-missing-display"
@@ -645,6 +647,8 @@ export interface ConceptSubstanceFinding extends ValidationErrorBase {
 
 export interface AnswerOptionsFinding extends ValidationErrorBase {
   kind:
+    | "system-length-exceeded"
+    | "system-limit-invalid"
     | "answer-options-missing"
     | "answer-options-unanswerable"
     | "answer-options-not-coded"
@@ -706,6 +710,8 @@ export interface ValidatorOptions {
   soft?: boolean;
   /** Project-aware checks for authored, locally owned terminology systems. */
   canonicalBase?: string;
+  /** REFACTOR:grounded — target-specific complete System length. */
+  systemMaxLength?: number;
   /**
    * The resolved PA disposition config (feature: configurable PA leaves). Threaded in by the project-aware caller
    * (`validateCRLImports`) — the Validator is filesystem-free, so the caller resolves it. Absent in single-file /
@@ -857,7 +863,7 @@ export class Validator {
     // emits BOTH severities by intrinsic kind: `value from` on an unanswerable or non-coded concept is an
     // ERROR (the line can never do anything), while a coded question MISSING one is a WARNING today and
     // becomes an error at the flip — 9 in-tree concepts must migrate first (operator ruling, 2026-09-01).
-    pushSplit(this.answerOptionsValidator.validate(ast, sources, options.canonicalBase));
+    pushSplit(this.answerOptionsValidator.validate(ast, sources, options.canonicalBase, options.systemMaxLength));
     // ⭐ #189 gap 3 — scope-equals-comparand. Intrinsically a WARNING (see the validator header): the
     // collapse is a tautology for the SOURCE arm only, so erroring would reject a concept whose local
     // answer arm still reaches a determinate `false`.
