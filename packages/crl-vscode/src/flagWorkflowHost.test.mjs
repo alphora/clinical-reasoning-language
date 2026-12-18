@@ -253,11 +253,11 @@ test('retained issue-close warning allows explicit sign-in after an earlier decl
 
 test('node flag controls open disjoint categories and only MV can create',async()=>{
  const ke={id:'ke',category:'extraction'},mv={id:'mv',category:'validation'},opened=[],created=[],notes=[];
- const tree={gen:1,reveals:{node:{nodeKey:'q'}},flaggableGids:['gid']};
+ const tree={gen:1,acked:true,reveals:{node:{nodeKey:'q'}},flaggableGids:['gid']};
  const c=vm.createContext({treeFlagCase:()=> 'first',CASE_FIELD:'mv-case-id',reviewer:{id:'first'},views:new Map([['tree',tree]]),indexVersion:1,currentCel:'policy',mode:'medical-validation',
    flagsByGid:new Map([['gid',[ke,mv]]]),flagsList:[ke,mv],flagStoreWarning:false,flagStateNote:undefined,
    guardDrawerDiscard:async()=>true,flagTargetChoices:()=>[{label:'Q'}],openFlagDrawer:v=>created.push(v),flagNote:v=>notes.push(v),
-   toggleFlagActionView:f=>opened.push(f.id),vscode:{window:{showQuickPick:()=>{throw Error('Categories must not be combined in the chooser');}}},
+   flagNavigationGuard:()=>()=>true,navigateToFlag:f=>opened.push(f.id),vscode:{window:{showQuickPick:()=>{throw Error('Categories must not be combined in the chooser');}}},
  });
  for(const name of ['nodeFlagAction','openNodeFlags'])vm.runInContext(transformSync(bodies.get(name),{loader:'ts'}).code,c);
  await c.nodeFlagAction('node','gid',1,'extraction');await c.nodeFlagAction('node','gid',1,'validation');assert.deepEqual(opened,['ke','mv']);

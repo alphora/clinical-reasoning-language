@@ -32,6 +32,16 @@ const result={type:'result',token:1,evaluationId:'evaluation-1',questionnaire:q,
  const before=await evaluate(`JSON.stringify(LForms.Util.getFormFHIRData('QuestionnaireResponse','R4',document.getElementById('form')).item)`);
  const geometry=await evaluate(`[...document.querySelectorAll('.crl-question-review-tools')].map(n=>{const a=n.getBoundingClientRect(),b=n.parentElement.getBoundingClientRect();return{right:a.right,parentRight:b.right,left:a.left,parentLeft:b.left,icons:n.querySelectorAll('svg').length}})`);
  assert(geometry.every(g=>g.icons===3&&g.right<=g.parentRight+1&&g.left>g.parentLeft+50),JSON.stringify(geometry));
+ // REFACTOR:grounded: use the mounted LForms item and normal review refresh.
+ // The operator can inspect a flag without replacing the answer controls.
+ const update=questions=>post({type:'review',token:1,evaluationId:'evaluation-1',review:{...review,questions}});
+ await update([{linkId:'a',flags:{open:1,resolved:0,elsewhere:0,target:'click'}},review.questions[1]]);
+ assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-question-review="flag"]')].map(b=>[
+   b.dataset.flagState||'',getComputedStyle(b.querySelector('path')).fill!=='none',
+   getComputedStyle(b.closest('lhc-item-question')).backgroundColor==='rgb(255, 237, 145)'])`),
+   [['open',true,true],['',false,false]]);
+ await update(review.questions);
+ assert.equal(await evaluate(`document.querySelectorAll('[data-flag-target],[data-flag-state]').length`),0);
  for(const kind of ['focus','edit','flag'])await evaluate(`document.querySelector('[data-question-review="${kind}"]').click()`);
  assert.deepEqual(await evaluate(`sent.filter(m=>m.type==='questionReviewAction').map(m=>[m.action,m.linkId,m.evaluationId])`),[['focus','a','evaluation-1'],['edit','a','evaluation-1'],['flag','a','evaluation-1']]);
  await evaluate(`document.querySelector('[data-question-review="flag"]').focus()`);await rpc('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await rpc('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});

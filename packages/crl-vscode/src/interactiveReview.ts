@@ -1,4 +1,5 @@
-import { decisionSpine,buildCRL,createPresentationCatalog,localCanonicalHandoffs, type LocalCanonicalReviewProjection,
+import { isOpen, MV_CASE_ID_FIELD, resolveAnchor, type MvFlag, type AnchorContext,
+  decisionSpine,buildCRL,createPresentationCatalog,localCanonicalHandoffs, type LocalCanonicalReviewProjection,
   type DefinitionOrigin, type CrlDecisionStructure, type CrlStructureNode, type ScenarioViewModel } from '@smile-digital-health/crl';
 import { executionRoutes, type ExecutionRoute } from './executionRoutes';
 import { enumerateInteractiveNative, type Fhir } from './interactiveQuestionnaire';
@@ -9,10 +10,59 @@ import type {InteractiveQuestionControl,QuestionGroupTag} from './lformsReviewCo
 
 export type QuestionOwner = { library: string; concept: string };
 export type NativeReviewRoute = { keys?: string[]; reason?: string; conditions?:TreeTraversal['conditions'] };
+type QuestionFlags = {
+  records: readonly MvFlag[];
+  anchors?: AnchorContext;
+  tree?: {anchors:Record<string,{scrollTo?:string}>;conceptOccurrences:readonly {gid:string;lib:string;name:string}[]};
+  caseId?: string;
+  selectedCaseId?: string;
+  target?: {id:string;token:string};
+};
+
+// REFACTOR:grounded: a rolled-up tree badge can represent several inputs. Resolve
+// the flag itself, never assign a compound guard's flag to every question below it.
+export function questionFlagsByOwner(source:QuestionFlags,route?:ReadonlySet<string>) {
+  const result=new Map<string,MvFlag[]>();
+  for(const flag of source.records){
+    if(flag.category!=='validation')continue;
+    const hit=resolveAnchor(flag.anchor,source.anchors);
+    if(hit.state!=='live')continue;
+    let owner=hit.concept;
+    if(hit.nodeKey && hit.ref && !hit.ref.isLeaf && (!route || route.has(hit.nodeKey))){
+      const gid=source.tree?.anchors[hit.nodeKey]?.scrollTo;
+      const direct=source.tree?.conceptOccurrences.filter(o=>o.gid===gid);
+      if(direct?.length===1)owner=direct[0];
+    }
+    if(!owner)continue;
+    const key=identity(owner.lib,owner.name);
+    const records=result.get(key)??[];
+    records.push(flag);
+    result.set(key,records);
+  }
+  return (owner:QuestionOwner)=>result.get(identity(owner.library,owner.concept))??[];
+}
+
+function questionFlagSummary(source:QuestionFlags,records:MvFlag[]):InteractiveQuestionControl['flags'] {
+  if(!records.length)return;
+  const summary:NonNullable<InteractiveQuestionControl['flags']>={open:0,resolved:0,elsewhere:0};
+  for(const flag of records){
+    const linked=flag.fields[MV_CASE_ID_FIELD];
+    if(linked && linked!==source.caseId)summary.elsewhere++;
+    else if(isOpen(flag))summary.open++;
+    else summary.resolved++;
+    // A manual form may display the selected case's flag without inheriting
+    // that case's answers or assigning new flags to the case.
+    if(flag.id===source.target?.id && (!linked || linked===(source.caseId??source.selectedCaseId)))
+      summary.target=source.target.token;
+  }
+  return summary;
+}
+
 export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:DefinitionOrigin[],disabledReason?:string,
   context?: {index:QuestionGroupIndex; route?:ReadonlySet<string>;conditions?:TreeTraversal['conditions'];
-    foldedGuards?:ReadonlySet<string>}): InteractiveQuestionControl[] {
+    foldedGuards?:ReadonlySet<string>;flags?:QuestionFlags}): InteractiveQuestionControl[] {
   const owners=questionReviewOwners(questionnaire,origins),questions:InteractiveQuestionControl[]=[];
+  const flagsByOwner=context?.flags && questionFlagsByOwner(context.flags,context.route);
   const results=new Map<string,'true'|'false'|'unknown'>();
   for(const {key,result} of context?.conditions??[]) if(context?.route?.has(key)){
     results.set(key,results.has(key) && results.get(key)!==result ? 'unknown' : result);
@@ -43,7 +93,8 @@ export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:
     const mismatch=url&&origins.some(o=>o.kind==='CaseFeature'&&o.canonical===url);
     const reason=disabledReason??(!owners.has(q.linkId)?mismatch?'This question profile version or occurrence does not match one current source owner.':'This question has no unique source-node identity.':undefined);
     const owner=owners.get(q.linkId),groups=owner && !reason ? groupsFor(owner) : [];
-    questions.push({linkId:q.linkId,...reason?{reason}:{},...groups.length?{groups}:{}});
+    const flags=owner && !reason && context?.flags && flagsByOwner && questionFlagSummary(context.flags,flagsByOwner(owner));
+    questions.push({linkId:q.linkId,...reason?{reason}:{},...groups.length?{groups}:{},...flags?{flags}:{}});
   }walk(q.item);}};walk(questionnaire?.item);return questions;
 }
 /** A grouped input can retain the ordinary CPG prefix or use the capable engine's member text. */

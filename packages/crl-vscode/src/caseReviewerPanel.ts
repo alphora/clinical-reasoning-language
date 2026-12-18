@@ -9,7 +9,7 @@ import { isReviewState, type ReviewState } from './medicalValidationStore';
 
 export const reviewerType='crlCockpit.caseReviewer';
 export interface ReviewerHost {
-  focus(id:string|undefined,terminalKey?:string):void;
+  focus(id:string|undefined,terminalKey?:string,fromFlag?:boolean):void;
   verdict(id:string,value:ReviewState):boolean;
   flag(id:string,flag:MvFlag['id']):Promise<void>;
   edit(id:string,add:boolean):void;
@@ -25,6 +25,7 @@ export function createCaseReviewer(host:ReviewerHost) {
   let filters:CaseFilters={outcome:'Met',review:'Open'};
   let token=randomUUID(), version=-1, ready=false, last='', message='', unavailable=false;
   let adHocId:string|undefined;
+  let openFlag:string|undefined;
   let offers=new Set<string>();
   let confirming=false;
   let reset:ListReset|undefined;
@@ -42,7 +43,7 @@ export function createCaseReviewer(host:ReviewerHost) {
   function render(force=false, focusOnly=false, reveal=false) {
     const matches=all.filter(row=>matchesFilters(row,{...filters,review:'All'}));
     const reviewed=matches.filter(row=>matchesFilters(row,{...filters,review:'Reviewed'})).length;
-    const view:ReviewerView={...filters,focus,total:all.length,rows:visible,message,
+    const view:ReviewerView={...filters,focus,openFlag,total:all.length,rows:visible,message,
       resetList:reset && ('disabled' in reset ? {enabled:false,title:reset.disabled}
         : {enabled:true,title:'Restore the default case list and keep cases with flags'}),
       counts:{Open:matches.length-reviewed,Reviewed:reviewed,All:matches.length}};
@@ -56,7 +57,7 @@ export function createCaseReviewer(host:ReviewerHost) {
     offers.clear();
     post({type:'view',token,view,adHoc:!!adHocId,reveal});
   }
-  function select(id?:string, explicit=false, terminalKey?:string) {
+  function select(id?:string, explicit=false, terminalKey?:string, fromFlag=false) {
     const before=focus;
     const row=all.find(entry=>entry.id===id);
     if(row)filters=revealFilters(row,filters);
@@ -64,8 +65,12 @@ export function createCaseReviewer(host:ReviewerHost) {
     visible=all.filter(item=>matchesFilters(item,filters));
     focus=row?.id??chooseFocus(previous,visible,advanceFrom??focus);
     advanceFrom=undefined;
-    render(!!terminalKey,false,!!terminalKey);
-    if(terminalKey)host.focus(focus,terminalKey);
+    const reveal=!!terminalKey||fromFlag;
+    render(reveal,false,reveal);
+    if(fromFlag){
+      // Re-show the row without reloading answers or moving to its terminal.
+      if(focus!==before)host.focus(focus,undefined,true);
+    }else if(terminalKey)host.focus(focus,terminalKey);
     else if(explicit||focus!==before)host.focus(focus);
   }
   function search(query:string,seq:number) {
@@ -144,6 +149,14 @@ export function createCaseReviewer(host:ReviewerHost) {
     get panel(){return panel;},
     get id(){return focus;},
     get cases():readonly ReviewerRow[]{return all;},
+    // REFACTOR:grounded: only an explicit flag click may change case or filters.
+    showFlag(id?:string,reveal=false) {
+      if(openFlag===id&&!reveal)return;
+      openFlag=id;
+      const row=reveal && id && all.find(item=>item.flags.some(flag=>flag.id===id));
+      if(row)select(row.id,false,undefined,true);
+      else render();
+    },
     focusTerminal(id:string,key:string) {
       if(!unavailable && all.some(row=>row.id===id))select(id,true,key);
     },
@@ -166,6 +179,7 @@ export function createCaseReviewer(host:ReviewerHost) {
     },
     reset() {
       unavailable=false;
+      openFlag=undefined;
       reset=undefined;
       all=[];visible=[];focus=undefined;advanceFrom=undefined;message='';version=-1;
       filters={outcome:'Met',review:'Open'};

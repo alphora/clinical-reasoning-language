@@ -24,6 +24,7 @@ export interface ReviewerRow extends CaseExample {
 }
 export interface ReviewerView extends CaseFilters {
   focus?: string;
+  openFlag?: string;
   total: number;
   counts: Record<ReviewFilter, number>;
   rows: ReviewerRow[];

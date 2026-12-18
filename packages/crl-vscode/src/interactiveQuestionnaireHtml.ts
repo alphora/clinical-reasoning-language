@@ -65,11 +65,13 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     }
   }
   let reviewDispose: (() => void) | undefined, review: any, evaluationId = '', outcomeValid = false;
+  // Keep the last explicit reveal across LForms remounts on Continue or edit.
+  const flagScroll:{consumed?:string}={};
   function attachReviewControls(){
     reviewDispose?.();
     reviewDispose=reviewControls?.(mount,()=>review?.questions??[],
       (action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy&&!stale&&ready,changes,
-      ()=>outcomeValid&&!invalidReference&&!stale&&!editError);
+      ()=>outcomeValid&&!invalidReference&&!stale&&!editError,flagScroll);
   }
   function clearChanges(){
     changes.clear();

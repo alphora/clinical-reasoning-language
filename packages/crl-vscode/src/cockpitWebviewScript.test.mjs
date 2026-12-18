@@ -1467,7 +1467,7 @@ check("flag-action drawer: openFlagList doesn't open a GHOST — clean deletion 
   assert.ok(m, "openFlagList body");
   assert.match(m[1], /const live = flagsList\.find\(\(f\) => f\.id === pick\.flag\.id\);/);
   assert.match(m[1], /if \(!live && !flagStoreWarning\) return flagNote\("the flag changed on disk/);
-  assert.match(m[1], /toggleFlagActionView\(flag, ver, cel, true,origin\);/); // disc 359: reclick-same closes, different switches
+  assert.match(m[1], /await navigateToFlag\(flag,current,origin\);/);
 });
 
 check("flag-action drawer: the flag list opens the drawer (ends the loop) with a post-pick stale guard; no re-entrant action QuickPick", () => {
@@ -1475,7 +1475,7 @@ check("flag-action drawer: the flag list opens the drawer (ends the loop) with a
   assert.ok(m, "openFlagList body");
   assert.ok(!/for \(;;\)/.test(m[1]), "no re-entrant loop");
   assert.match(m[1], /if \(indexVersion !== ver \|\| currentCel !== cel \|\| mode !== "medical-validation"\) return flagNote\("policy changed/, "post-pick stale guard");
-  assert.match(m[1], /toggleFlagActionView\(flag, ver, cel, true,origin\);/); // disc 359: reclick-same closes, different switches
+  assert.match(m[1], /await navigateToFlag\(flag,current,origin\);/);
 });
 
 check("flag-action drawer: 'Reveal in source' is GONE (revealFlag + flagActionMenu removed)", () => {
@@ -1526,7 +1526,7 @@ check("node-filter: openNodeFlags — single-skip on length===1, >1 filtered pic
   // openOne re-finds by id (ghost guard + store-warning keep — disc 355), used by BOTH the skip and the picker paths
   assert.match(m[1], /const live = flagsList\.find\(\(f\) => f\.id === snap\.id\);/);
   assert.match(m[1], /if \(!live && !flagStoreWarning\) return flagNote\("the flag changed on disk/);
-  assert.match(m[1], /toggleFlagActionView\(live \?\? snap, ver, cel, false,session\);/); // disc 359: reclick-same closes, different switches
+  assert.match(m[1], /await navigateToFlag\(snap,current,session,gid\);/);
   // >1 → a filtered QuickPick with a post-pick stale guard + a shared flagPickItem
   assert.match(m[1], /const items = flags\.map\(flagPickItem\);/);
   assert.match(m[1], /showQuickPick\(items, \{ placeHolder: "Flags on this node/);
@@ -1543,7 +1543,7 @@ check("node-filter: the per-node message routes to openNodeFlags(gid); the start
 
 // ── Todo 2.5 (disc 359) — drawer UX revision: gold node-link, toggle, picker glyph color ──────────────────────────────
 check("gold-link: driveFlagNodeHighlight posts the OPEN DRAWER's target gids (create OR action), mirroring the postFlagDrawer precedence, driven from the choke-point + driveFlagBadges re-drive", () => {
-  const m = COCKPIT_SRC.match(/function driveFlagNodeHighlight\(reveal = false\): void \{([\s\S]*?)\n  \}/);
+  const m = COCKPIT_SRC.match(/function driveFlagNodeHighlight\(\): void \{([\s\S]*?)\n  \}/);
   assert.ok(m, "driveFlagNodeHighlight body");
   // disc 361: create draft wins (its target), else the action drawer's flag, else clear — MIRRORS the postFlagDrawer dispatcher.
   assert.match(m[1], /const gids = flagDraft[\s\S]*?\?\s*gidsForTargetChoice\(flagDraft\.target\)[\s\S]*?:\s*flagActionView[\s\S]*?\?\s*gidsForFlag\(flagActionView\.flag\)[\s\S]*?:\s*\[\];/);
@@ -1557,19 +1557,14 @@ check("gold-link: driveFlagNodeHighlight posts the OPEN DRAWER's target gids (cr
   assert.match(COCKPIT_SRC, /function gidsForTargetChoice\(target: FlagTargetChoice, tree: PaneView \| undefined = views\.get\("tree"\)\): string\[\] \{[\s\S]*?scope: target\.kind,[\s\S]*?flagPlacementFor\(tree, \[synthetic\]\)\.gids/);
 });
 
-check("gold-link: only explicit policy-wide list selection reveals a flag target", () => {
+check("gold-link: explicit opens reveal once and prefer the clicked occurrence", () => {
   assert.match(SCRIPT, /else if\(m\.type==='flagHl'\)\{if\(m\.gen!==gen\)return;/);
   assert.match(SCRIPT, /for\(const fe of root\.querySelectorAll\('\.flag-current'\)\)fe\.classList\.remove\('flag-current'\);/);
   const body = SCRIPT.slice(SCRIPT.indexOf("else if(m.type==='flagHl')"), SCRIPT.indexOf("else if(m.type==='criterionVerdicts')"));
   assert.match(body, /el\.classList\.add\('flag-current'\)/);
   assert.match(body, /if\(m\.reveal===true&&flagTarget\)/);
   assert.doesNotMatch(body, /m\.scroll\b|focus\(/);
-  assert.match(COCKPIT_SRC, /if \(reveal\) driveFlagNodeHighlight\(true\);/);
-  assert.equal((COCKPIT_SRC.match(/driveFlagNodeHighlight\(true\)/g) ?? []).length, 1);
-  assert.match(COCKPIT_SRC, /openFlagActionView\(flag, ver, cel\);\s*if \(reveal\) driveFlagNodeHighlight\(true\);/);
-  const nodes = COCKPIT_SRC.slice(COCKPIT_SRC.indexOf('async function openNodeFlags'), COCKPIT_SRC.indexOf('function resolveIssueBase'));
-  assert.doesNotMatch(nodes, /toggleFlagActionView\([^;]*true/);
-  assert.doesNotMatch(COCKPIT_SRC, /flagHlScrollPending/);
+  assert.match(body,/flagVisible\.find\(el=>el\.id===m\.preferred\)/);
   // the channel is NEVER touched by highlight/clearHighlight (survives selection) — clearHighlight only strips `.current`
   const ch = SCRIPT.match(/m\.type==='clearHighlight'\)\{([\s\S]*?)\}/);
   assert.ok(ch && !/flag-current/.test(ch[1]), "clearHighlight must not touch .flag-current");
@@ -1599,13 +1594,6 @@ check("drawer gold accent (disc 361): the GOLD header accent is on `.flag-drawer
   assert.match(COCKPIT_SRC, /\.flag-drawer \.flag-head\{border-bottom:2px solid var\(--vscode-charts-yellow,#cca700\)\}/);
   assert.match(COCKPIT_SRC, /\.flag-drawer \.flag-title\{color:var\(--vscode-charts-yellow,#cca700\)\}/);
   assert.ok(!/\.flag-action-drawer \.flag-head\{/.test(COCKPIT_SRC), "the accent is no longer action-drawer-only (create drawer needs it too)");
-});
-
-check("toggle: reclicking the same flag closes; a different flag switches (entry paths only, NOT openFlagActionView)", () => {
-  const m = COCKPIT_SRC.match(/function toggleFlagActionView\([^)]*\): void \{([\s\S]*?)\n  \}/);
-  assert.ok(m, "toggleFlagActionView body");
-  assert.match(m[1], /if \(!reveal && flagActionView && flagActionView\.flag\.id === flag\.id\) return closeFlagActionView\(\);/); // reclick same → close
-  assert.match(m[1], /openFlagActionView\(flag, ver, cel\);/); // else open/switch
 });
 
 check("picker: flagPickItem colors the glyph by status via a ThemeIcon+ThemeColor (open=charts.orange, resolved=charts.green); no emoji in the label", () => {
@@ -1667,8 +1655,7 @@ check("edit/grid: guardDrawerDiscard prompts on a dirty EDIT or a dirty GRID; ga
   assert.match(m[1], /if \(reviewGridSnapshot && reviewGridDirty\) \{[\s\S]*?showWarningMessage\("Discard your unsaved verdict picks\?", \{ modal: true \}, "Discard"\)/); // Todo 5 grid clause
   assert.match(m[1], /return true;/); // no unsaved work → proceed silently
   // wired into every implicit-switch entry (list / node / create) — one guard now covers both drawer modes
-  assert.match(COCKPIT_SRC, /async function openFlagList\(\): Promise<void> \{\s*\n\s*if \(mode[^\n]*\n\s*if \(!\(await guardDrawerDiscard\(\)\)\) return;/);
-  assert.match(COCKPIT_SRC, /async function openNodeFlags\([^)]*\): Promise<void> \{[\s\S]*?if \(!current\(\) \|\| mode[^\n]*\n\s*if \(!\(await guardDrawerDiscard\(\)\)\) return;/);
+  assert.match(COCKPIT_SRC, /async function navigateToFlag\([\s\S]*?await guardDrawerDiscard\(\)[\s\S]*?openFlagActionView\(flag,indexVersion,currentCel\)/);
   assert.match(COCKPIT_SRC, /if \(pick\.choice\) \{\s*\n\s*if \(!\(await guardDrawerDiscard\(\)\)\) return;[\s\S]*?openFlagDrawer/);
   assert.doesNotMatch(COCKPIT_SRC, /guardEditDiscard/, "the edit-only guard is fully superseded by guardDrawerDiscard");
 });

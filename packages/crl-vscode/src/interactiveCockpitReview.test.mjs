@@ -6,7 +6,7 @@ import {isDeepStrictEqual} from 'node:util';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {transformSync} from 'esbuild';
-import {reviewCasesForRoute,interactiveQuestionWordingMatches,questionReviewOwners,questionReviewPresentation} from './interactiveReview.ts';
+import {reviewCasesForRoute,interactiveQuestionWordingMatches,questionReviewOwners,questionReviewPresentation,questionFlagsByOwner} from './interactiveReview.ts';
 import {resolveSourceWordingTarget} from './presentationProposal.ts';
 import {setAllReviewState} from './medicalValidationStore.ts';
 import {overlayQaRequests,questionFlagTarget} from './qaFlagEditing.ts';
@@ -16,7 +16,7 @@ import {fileURLToPath} from 'node:url';
 const file=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ast=ts.createSourceFile('host.ts',file,ts.ScriptTarget.Latest,true);
 const root=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='registerCorrespondenceCockpit');
 const names=['describeInteractiveReview','interactiveContextCurrent','interactiveRoutes','interactiveVerdict','interactiveWordingTarget','interactiveQuestionAction','refreshInteractiveQuestionRequest','saveInteractiveQuestion','invalidateInteractiveEdit','flushQuestionFocus','acceptQuestionFocusResult','handleDecisionTableMessage'];
-const code=names.map(name=>root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
+const code=[...names,'interactiveQuestionScope','visibleFlagSession','chooseOtherCaseFlag'].map(name=>root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
 function fixture(){
  const writes=[],paints=[],actions=[],payloads=[];let pick={state:'pass'},failPersist=false,allow=true;
  const route={nodeKeys:['root','terminal'],terminalKind:'produced'};
@@ -25,6 +25,7 @@ function fixture(){
  const wording={filePath:'E:/fixture/src/crl/policy.crl',library:'L',concept:'A',baseline:'source',questionText:'Question',questionDescription:'Description',owners:{questionText:{contexts:[]}},scopeLabel:'Default'};
  const c=vm.createContext({basename,dirname,relative,isAbsolute,sep,isDeepStrictEqual,randomUUID:()=>String(payloads.length+1),
   cockpitDisposed:false,indexVersion:1,mvRevision:1,mvSidecarPath:'sidecar',mode:'medical-validation',currentCel:context.cel,
+  anchorCtx:undefined,flagFocus:undefined,reviewer:{id:'one'},CASE_FIELD:'mv-case-id',questionFlagsByOwner,
   routesForCase:id=>c.entries.filter(entry=>entry.caseId===id).map(entry=>entry.route),
   reviewByCaseId:{},notesByCaseId:{},crlStructure:[{nodeKey:'root',lib:'L',decision:'D',children:[{nodeKey:'owner',children:[]}]}],
   interactiveGroupCache:undefined,criterionQuestionGroups:()=>new Map(),conceptLayer:[],buildDefExprResolver:()=>undefined,guardOutlines:new Map(),
@@ -130,7 +131,7 @@ it('actual question handler routes focus to the chosen table row and flags to it
  await f.c.interactiveQuestionAction(f.context,'focus','q');expect(f.actions[0]).toEqual(['row',f.target.session]);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='armQuestionFocus'&&a[1].key==='key')).toBe(true);
  f.c.acceptQuestionFocusResult(f.target.view,{...f.target.view.questionFocus,status:'armed'},f.target.session);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='focusQuestionNode')).toBe(true);
  // REFACTOR:grounded: a standalone assessment has no case, even over a focused table.
- await f.c.interactiveQuestionAction(f.context,'flag','q');expect(f.actions.at(-1)).toEqual(['flag','reveal','gid',2,'validation',f.target.session,null]);
+ await f.c.interactiveQuestionAction(f.context,'flag','q');expect(f.actions.at(-1)).toEqual(['flag','reveal','gid',2,'validation',f.target.session,null,false]);
 });
 it('question Focus selects the component and waits for that same question render ACK',async()=>{
  const f=fixture();f.target.view.acked=false;
@@ -201,6 +202,38 @@ it('request status controls are bound to the captured request',async()=>{
  const f=fixture();await f.c.interactiveQuestionAction(f.context,'edit','q');const edit=f.c.interactiveEdit;edit.card.questionRequest={id:'request'};
  await f.c.saveInteractiveQuestion({type:'qaRequestAction',token:edit.token,key:edit.card.id,requestId:'wrong',value:'fixed'});expect(f.actions.some(a=>a[0]==='status')).toBe(false);
  edit.card.draftText='Keep unsaved intent';await f.c.saveInteractiveQuestion({type:'qaRequestAction',token:edit.token,key:edit.card.id,requestId:'request',value:'fixed'});expect(f.actions).toContainEqual(['status','flags','request','fixed']);expect(f.payloads.at(-1).note).toMatch(/unsaved wording draft is retained/);expect(edit.card.draftText).toBe('Keep unsaved intent');
+});
+it('opens a filled flag for a question outside the visible table page, including after Reset',async()=>{
+ const {c,context,actions}=fixture();
+ const flag={id:'one-flag',category:'validation',status:'open',anchor:{scope:'concept',library:'L',name:'A'},fields:{'mv-case-id':'one'}};
+ context.prepared.definitionOrigins=[{kind:'CaseFeature',library:'L',name:'A',canonical:'urn:a'}];
+ context.result.questionnaire.item[0].definition='urn:a';
+ context.caseId='one';
+ Object.assign(c,{decisionTable:{suspended:false,visible:['other'],sessions:new Map([['other',{caseId:'other'}]])},
+  flagsList:[flag],anchorCtx:{concepts:[{lib:'L',name:'A'}],libraries:['L'],decisions:[]},
+  flagNavigationGuard:()=>()=>true,navigateToFlag:(flag,current,session)=>actions.push([flag.id,session]),
+  interactiveQuestionTarget(){throw Error('An existing flag does not require a visible occurrence');}});
+ expect(c.describeInteractiveReview(context).questions[0].flags.open).toBe(1);
+ await c.interactiveQuestionAction(context,'flag','q');
+ expect(actions).toEqual([['one-flag',undefined]]);
+ c.flagFocus={id:flag.id,token:'click'};
+ delete context.caseId;
+ expect(c.describeInteractiveReview(context).questions[0].flags).toEqual({open:0,resolved:0,elsewhere:1,target:'click'});
+ expect(context.caseId).toBeUndefined();
+});
+it('reveals a shared flag in the active form’s row without assigning it to that case',async()=>{
+ const {c,context,actions}=fixture();
+ const flag={id:'shared',category:'validation',status:'open',anchor:{scope:'concept',library:'L',name:'A'},fields:{}};
+ context.caseId='one';
+ const session=caseId=>({caseId,view:{anchors:{shared:{scrollTo:'shared-gid'}}},row:{pathKeys:['shared']}});
+ const a=session('other'),b=session('one');
+ Object.assign(c,{decisionTable:{suspended:false,visible:['A','B'],sessions:new Map([['A',a],['B',b]])},
+  flagsList:[flag],anchorCtx:{concepts:[{lib:'L',name:'A'}],libraries:['L'],decisions:[]},
+  flagPlacementFor:()=>({gids:['shared-gid']}),flagNavigationGuard:()=>()=>true,
+  navigateToFlag:(flag,current,session)=>actions.push([flag.id,session])});
+ await c.interactiveQuestionAction(context,'flag','q');
+ expect(actions.at(-1)[1]).toBe(b);
+ expect(flag.fields).toEqual({});
 });
 it('actual occurrence chooser excludes off-row metadata and retains the shared prefix',async()=>{
  const f=fixture(),owner={library:'L',concept:'A'};

@@ -1,12 +1,18 @@
 /// <reference lib="dom" />
 import type { CaseChange } from './caseAnswerChanges';
 export interface QuestionGroupTag { path: {id:string;operator:'ALL OF'|'ANY OF';criterion:string}[]; routeOnly: boolean; result?:'true'|'false' }
-export interface InteractiveQuestionControl { linkId: string; reason?: string; groups?: QuestionGroupTag[] }
+export interface InteractiveQuestionControl {
+  linkId: string;
+  reason?: string;
+  groups?: QuestionGroupTag[];
+  flags?: {open:number;resolved:number;elsewhere:number;target?:string};
+}
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
 export function installLformsReviewControls(mount: HTMLElement, source: InteractiveQuestionControl[] | (()=>InteractiveQuestionControl[]),
   action: (kind: 'focus' | 'edit' | 'flag', linkId: string) => void, enabled: () => boolean,
-  changes?: ReadonlyMap<string,CaseChange>, routeCurrent: () => boolean = () => false): () => void {
+  changes?: ReadonlyMap<string,CaseChange>, routeCurrent: () => boolean = () => false,
+  flagScroll:{consumed?:string}={}): () => void {
   const doc = mount.ownerDocument, win = doc.defaultView!;
   // REFACTOR:grounded: a reading aid local to the mounted form. A button can
   // appear after each gap, but the operator occurrence is the same.
@@ -263,11 +269,30 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
         badges.set(toolbar,badge);
       }
       identities.set(toolbar, q.linkId);
+      // REFACTOR:grounded: LForms keeps the control through edits and can replace
+      // the row while the flag drawer remains open. Scroll once per explicit open.
+      const target=q.flags?.target;
+      toolbar.toggleAttribute('data-flag-target',!!target);
+      if(target && target!==flagScroll.consumed && enabled() && heading.getClientRects().length){
+        heading.scrollIntoView({block:'nearest',inline:'nearest'});
+        flagScroll.consumed=target;
+      }
       for (const button of Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button'))) {
         const disabled = !enabled() || !!q.reason;
         if (button.disabled !== disabled) button.disabled = disabled;
         const kind=button.dataset.questionReview as keyof typeof labels;
         button.title = q.reason ?? labels[kind]+(kind==='focus' && help?'\n'+help:'');
+        if(kind==='flag'){
+          const counts=q.flags;
+          if(counts){
+            const {open,resolved,elsewhere}=counts;
+            button.dataset.flagState=open?'open':resolved?'resolved':'elsewhere';
+            const details=[open&&open+' open',resolved&&resolved+' resolved',elsewhere&&elsewhere+' on other cases'].filter(Boolean);
+            button.title=labels.flag+' — '+details.join(', ');
+          }else delete button.dataset.flagState;
+          button.setAttribute('aria-label',button.title);
+          button.setAttribute('aria-pressed',String(!!target));
+        }
         if (kind==='focus') {
           if (help) button.setAttribute('aria-description',help);
           else button.removeAttribute('aria-description');
@@ -313,6 +338,12 @@ lhc-item-question:has(>.crl-criterion-path.stepped){--step:min(14px,4vw);padding
 .crl-question-review-tools{position:absolute;right:0;top:0;display:inline-flex;gap:2px;align-items:center;width:auto!important}
 .crl-question-review-tools button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:3px;border:1px solid transparent;background:transparent;color:inherit;cursor:pointer}
 .crl-question-review-tools button:hover{border-color:currentColor}
+.crl-question-review-tools button[data-flag-state=open]{color:#985600}
+.crl-question-review-tools button[data-flag-state=resolved]{color:#146938}
+.crl-question-review-tools button[data-flag-state=elsewhere]{color:#5c6481}
+.crl-question-review-tools button[data-flag-state] path{fill:currentColor}
+lhc-item-question:has(>.crl-question-review-tools[data-flag-target]){background:#ffed91!important;color:#362600;box-shadow:inset 3px 0 #b87800;scroll-margin-block:12px}
+lhc-item-question:has(>.crl-question-review-tools[data-flag-target])>.lhc-de-label-button{background:transparent!important}
 .crl-question-review-tools button:focus-visible{outline:2px solid var(--vscode-focusBorder,#007fd4);outline-offset:1px}
 .crl-question-review-tools button:disabled{opacity:.45;cursor:default}
 .interactive-outcome{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

@@ -4,6 +4,9 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import vm from 'node:vm';
+import {isDeepStrictEqual} from 'node:util';
+import {resolveAnchor} from '@smile-digital-health/crl';
+import {computeFlagPlacement} from './flagPlacement.ts';
 import ts from 'typescript';
 import {transformSync} from 'esbuild';
 import {COCKPIT_WEBVIEW_SCRIPT} from './correspondenceCockpit.ts';
@@ -12,7 +15,7 @@ import {PaneRevealCoordinator} from './paneRevealCoordinator.ts';
 import {initialState,reduce} from './correspondenceEngine.ts';
 import {uncertaintyGuardCandidates,uncertaintyGuardExpanded} from './uncertaintyGuardDisplay.ts';
 import {projectFlowStructure} from './flowProjection.ts';
-import {installLformsReviewControls} from './lformsReviewControls.ts';
+import {installLformsReviewControls,LFORMS_REVIEW_STYLE} from './lformsReviewControls.ts';
 import {browserExecutable,browserFixture} from '../test/browserHarness.mjs';
 
 const raw=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ast=ts.createSourceFile('host.ts',raw,ts.ScriptTarget.Latest,true);
@@ -84,6 +87,107 @@ function terminalHost(ids){
  return {...h,calls,click:()=>c.onWebviewMessage('tree',{type:'treeFocus',gen:view.gen,key:'terminal'}),
   settled:()=>new Promise(resolve=>setImmediate(resolve))};
 }
+// REFACTOR:grounded: exercise the same host path from a case button and a node
+// (including the FHIR toolbar after it has resolved a question occurrence).
+function flagHost(){
+ const h=reviewNavigationHost(),{c,view}=h;
+ const flag={id:'check',category:'validation',fields:{'mv-case-id':'next'},anchor:{scope:'concept',name:'A',library:'L'}};
+ const shows=[],forms=[];
+ view.panel.reveal=()=>{};
+ view.conceptOccurrences=[{gid:'render-root',lib:'L',name:'A'}];view.criterionOccurrences=[];
+ Object.assign(c,{
+  isDeepStrictEqual,resolveAnchor,computeFlagPlacement,flagsList:[flag],flagsByGid:new Map([['render-root',[flag]]]),
+  anchorCtx:{decisions:[],concepts:[{name:'A',lib:'L'}],libraries:['L']},CASE_FIELD:'mv-case-id',
+  flagFocus:undefined,flagEditDraft:undefined,flagActionView:undefined,flagEditDirty:false,flagDraft:undefined,
+  flagDrawerSession:undefined,flagStoreWarning:false,flagStateNote:undefined,flagNote(){},reviewGridSnapshot:undefined,
+  flagChangeSummaries:{clear(){},clearLinks(){}},settleDrawer(){},clearReviewGridState(){},guardDrawerDiscard:async()=>true,
+  renderFlagActionDrawer:()=>'<aside class="flag-drawer">Check</aside>',flagActionViewModel:()=>({}),flagTags:()=>[],
+  cockpitDisposed:false,currentCel:'case.cel',findPolicySrc(){},treeRenderOptions:()=>({}),expandQuestionInputs:set=>set,
+  driveFlagBadges:()=>c.driveFlagNodeHighlight(),vscode:{window:{showWarningMessage:async()=> 'Switch case'}},
+  interactiveQuestionnaire:{assessment:{adHoc:false},caseChanged(){},refreshReview(){forms.push(c.flagFocus?.id);}},
+  reviewer:{id:'case',cases:[{id:'next',flags:[flag]}],showFlag(id,reveal){
+   shows.push(id);
+   if(reveal&&this.id!=='next'&&id==='check'){this.id='next';c.focusReviewCase('next',undefined,true);}
+  }}
+ });
+ vm.runInContext(transformSync(['flagNavigationGuard','openReviewerFlag','openNodeFlags','navigateToFlag',
+  'openFlagActionView','postFlagDrawer','closeFlagActionView','flagPlacementFor','gidsForFlag','driveFlagNodeHighlight']
+  .map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
+ return {...h,shows,forms,flag,open:()=>c.openReviewerFlag('next','check')};
+}
+it('reveals a case flag after expansion once, with no competing terminal scroll, and clears all three panes',async()=>{
+ const h=flagHost();
+ await h.open();
+ expect(h.shows).toEqual(['check']);
+ expect(h.forms.at(-1)).toBe('check');
+ expect(h.messages.some(m=>m.type==='flagDrawer'&&m.html)).toBe(true);
+ expect(h.messages.filter(m=>m.type==='flagHl'&&m.reveal)).toHaveLength(0);
+ h.ack();h.c.driveFlagNodeHighlight();
+ expect(h.messages.filter(m=>m.type==='flagHl'&&m.reveal)).toMatchObject([{gids:['render-root'],preferred:'render-root'}]);
+ expect(h.messages.some(m=>m.type==='unpinnedTreeFocus'&&m.reveal)).toBe(false);
+ const token=h.c.flagFocus.token;
+ await h.c.openNodeFlags('render-root','validation');
+ expect(h.c.flagFocus.token).not.toBe(token);
+ expect(h.messages.at(-1)).toMatchObject({type:'flagHl',reveal:true});
+ h.c.closeFlagActionView();
+ expect(h.forms.at(-1)).toBeUndefined();expect(h.shows.at(-1)).toBeUndefined();
+ expect(h.messages.at(-1)).toMatchObject({type:'flagHl',gids:[]});
+});
+it('opens a collapsed table criterion and reveals its flagged child only after the row renders',async()=>{
+ const h=flagHost(),{c}=h,posts=[];
+ c.reviewer.id='next';
+ const session={mounted:true,expanded:new Set(),row:{pathKeys:['root']},view:{...h.view,conceptOccurrences:[],
+  criterionOccurrences:[{gid:'render-root',collapsed:true,bodyConcepts:[{lib:'L',name:'A'}]}]}};
+ c.decisionTable={suspended:false,sessions:new Map([['row',session]])};
+ c.branchSessionCurrent=s=>s===session;
+ c.expandQuestionInputs=(expanded,cards,structure,options,target)=>{
+  expect(target).toEqual({library:'L',concept:'A',ownerKeys:['root']});
+  return new Set([...expanded,'criterion']);
+ };
+ c.renderBranchSession=s=>{
+  s.view.gen++;s.view.acked=false;
+  s.view.anchors={root:{scrollTo:'new-root'},leaf:{scrollTo:'child'}};
+  s.view.focusNodes={leaf:{owner:'root'}};
+  s.view.criterionOccurrences=[];s.view.conceptOccurrences=[{lib:'L',name:'A',gid:'child'}];
+ };
+ c.postBranch=(_,m)=>posts.push(m);
+ await c.navigateToFlag(h.flag,c.flagNavigationGuard(session),session,'render-root');
+ expect([...session.expanded]).toEqual(['criterion']);
+ expect(c.expandedGuardWhens.size).toBe(0);
+ expect(posts.some(m=>m.reveal)).toBe(false);
+ session.view.acked=true;c.driveFlagNodeHighlight();c.driveFlagNodeHighlight();
+ expect(posts.filter(m=>m.reveal)).toMatchObject([{gids:['child'],preferred:'child'}]);
+});
+it('a same-case flag supersedes the terminal scroll already queued by a prior case click',async()=>{
+ const h=flagHost();
+ h.select('next');
+ expect(h.c.unpinnedFocus.revealCase).toBe('next');
+ await h.open();h.ack();
+ expect(h.messages.some(m=>m.type==='flagHl'&&m.reveal)).toBe(true);
+ expect(h.messages.some(m=>m.type==='unpinnedTreeFocus'&&m.reveal)).toBe(false);
+});
+it('opens an unplaced flag without guessing another tree node',async()=>{
+ const h=flagHost();h.view.conceptOccurrences=[];
+ await h.open();h.ack();
+ expect(h.c.flagActionView.flag.id).toBe('check');
+ expect(h.messages.filter(m=>m.type==='flagHl').every(m=>!m.gids.length)).toBe(true);
+});
+it('cancelling or changing the form or case link during the prompt cannot replace ad hoc answers',async()=>{
+ for(const change of ['cancel','link','form','dirty']){
+  const h=flagHost(),{c}=h;
+  c.interactiveQuestionnaire.assessment={adHoc:true};
+  c.guardDrawerDiscard=async()=>change!=='dirty';
+  c.vscode.window.showWarningMessage=async()=>{
+   if(change==='link')c.flagsList=[{...h.flag,fields:{'mv-case-id':'case'}}];
+   if(change==='form')c.interactiveQuestionnaire.assessment={adHoc:true};
+   return change==='cancel'?undefined:'Switch case';
+  };
+  await h.open();
+  expect(h.shows).toEqual([]);
+  expect(c.flagActionView).toBeUndefined();
+  expect(c.reviewer.id).toBe('case');
+ }
+});
 it('selects the one listed case reaching the clicked terminal, keeps source in sync and preserves the tree viewport',()=>{
  const h=terminalHost(['next','missing']);
  h.click();
@@ -304,6 +408,59 @@ for(const action of ['terminal expansion','same-policy refresh'])it.skipIf(!brow
   expect(await browser.evaluate('[scrollX,scrollY]')).toEqual(await browser.evaluate('savedPan'));
   await send({type:'highlight',gen:h.view.gen,segmentIds:['render-root'],scrollTo:'render-root'});
   expect(await browser.evaluate('[scrollX,scrollY]')).not.toEqual(await browser.evaluate('savedPan'));
+ }finally{await browser.close();}
+},30000);
+it.skipIf(!browserExecutable)('a flag on a shared question scrolls to the specific target with the drawer open',async()=>{
+ const browser=await browserFixture(html('<style>'+FLOW_STYLE+'.flag-drawer{position:fixed;right:0;top:0;width:230px;height:100vh}</style>'));
+ try{
+  const send=m=>browser.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(m)}}))`);
+  const flow='<svg class="flow-svg" width="4000" height="3000" viewBox="0 0 4000 3000"><g id="first" class="flow-row"><rect x="20" y="20" width="100" height="40"/></g><g id="second" class="flow-row"><rect x="3000" y="2000" width="100" height="40"/></g></svg>';
+  await send({type:'render',gen:1,indexVersion:1,mode:'medical-validation',viewportKey:'policy',html:flow});
+  await send({type:'flagDrawer',html:'<aside class="flag-drawer">Flag details</aside>'});
+  await send({type:'flagHl',gen:1,gids:['first','second'],preferred:'second',reveal:true});
+  expect(await browser.evaluate(`(() => {const r=document.getElementById('second').getBoundingClientRect();
+   return r.left>=0 && r.right<=document.querySelector('.flag-drawer').getBoundingClientRect().left && r.top>=0 && r.bottom<=innerHeight;})()`)).toBe(true);
+  expect(await browser.evaluate("document.querySelectorAll('.flag-current').length")).toBe(2);
+  await browser.evaluate('window.scrollTo(110,210)');
+  await send({type:'flagHl',gen:1,gids:['first','second']});
+  expect(await browser.evaluate('[scrollX,scrollY]')).toEqual([110,210]);
+  await send({type:'flagHl',gen:1,gids:[],reveal:true});
+  expect(await browser.evaluate("document.querySelectorAll('.flag-current').length")).toBe(0);
+  expect(await browser.evaluate("document.querySelector('.flag-drawer').textContent")).toBe('Flag details');
+ }finally{await browser.close();}
+},30000);
+it.skipIf(!browserExecutable)('a late question gets its flag, yellow highlight and a single reveal without disturbing answers',async()=>{
+ const browser=await browserFixture(`<!doctype html><style>${LFORMS_REVIEW_STYLE}</style>
+ <div id="mount" style="padding:1800px 0"></div><script>
+ window.q={linkId:'a',flags:{open:1,resolved:1,elsewhere:0,target:'click1'}};
+ window.update=()=>mount.dispatchEvent(new Event('crl-review-state'));
+ window.actions=[];
+ window.scrollState={};
+ window.install=()=>(${installLformsReviewControls.toString()})(mount,()=>[q],(action,id)=>actions.push([action,id]),()=>true,undefined,undefined,scrollState);
+ window.dispose=install();
+ </script>`);
+ try{
+  const run=s=>browser.evaluate(s);
+  await run(`mount.innerHTML='<lhc-item id="item-a/1"><lhc-item-question><label id="label-a/1">Prompt</label><input value="answer"></lhc-item-question></lhc-item>';`);
+  await browser.until(()=>run("!!mount.querySelector('[data-flag-target]')"),'mounted flag target');
+  await run(`window.flag=mount.querySelector('[data-question-review=flag]');window.heading=mount.querySelector('lhc-item-question');`);
+  expect(await run('scrollY>0 && heading.getBoundingClientRect().bottom<=innerHeight')).toBe(true);
+  expect(await run('getComputedStyle(heading).backgroundColor')).toBe('rgb(255, 237, 145)');
+  expect(await run("getComputedStyle(flag.querySelector('path')).fill")).not.toBe('none');
+  expect(await run("flag.getAttribute('aria-label')")).toContain('1 open, 1 resolved');
+  await run("scrollTo(0,0); update();flag.click();");
+  expect(await run('[scrollY,actions.at(-1)]')).toEqual([0,['flag','a']]);
+  await run("dispose();dispose=install();flag=mount.querySelector('[data-question-review=flag]')");
+  expect(await run("scrollY")).toBe(0);
+  await run("q.flags.target='click2';update()");
+  expect(await run("scrollY>0")).toBe(true);
+  await run("q.flags={open:0,resolved:1,elsewhere:0};update()");
+  expect(await run("[flag.dataset.flagState,!!mount.querySelector('[data-flag-target]')]")).toEqual(['resolved',false]);
+  await run("q.flags={open:0,resolved:0,elsewhere:1};update()");
+  expect(await run("flag.title")).toContain('other cases');
+  await run("delete q.flags;update();flag.click()");
+  expect(await run("[getComputedStyle(flag.querySelector('path')).fill,flag.title,actions.length,mount.querySelector('input').value]"))
+   .toEqual(['none','Manage question flags',2,'answer']);
  }finally{await browser.close();}
 },30000);
 it.skipIf(!browserExecutable)('toolbar removal matches complete slash-containing linkIds',async()=>{

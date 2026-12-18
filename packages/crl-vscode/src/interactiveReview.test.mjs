@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {buildCRL,decisionSpine,emitCrlBundle,resolveCelImports,assembleConceptProjections,buildCrlStructure,buildGuardOutlines,nodeKey,conceptDeclRef} from '@smile-digital-health/crl';
 import {collectGuardDefines} from '../../crl/src/ast/guardDefines.ts';
+import {occurrenceByNodeKey,occurrenceKeyValue} from '@smile-digital-health/crl';
 import {questionReviewOwners,questionReviewPresentation,nativeReviewRoutes,reviewCasesForRoute} from './interactiveReview.ts';
 import {criterionQuestionGroups,expandQuestionInputs,renderFlowPane} from './flowPaneHtml.ts';
 import {readFileSync} from 'node:fs';
@@ -26,6 +27,37 @@ function fixture(body='first:\n- when "A" then recommend activity "Met".\n- othe
  return{origins,structure,condition,native};
 }
 describe('interactive review source joins',()=>{
+ // REFACTOR:grounded: a question marker follows the live source and the actual
+ // form case, even when the tree shows only a rolled-up badge on a criterion.
+ it('distinguishes question flags, other cases, source renames and occurrence scope',()=>{
+  const origins=['A','B'].map(name=>({kind:'CaseFeature',library:'L',name,canonical:'urn:'+name}));
+  const q={item:origins.map(o=>({linkId:o.name,text:'Same prompt',type:'boolean',definition:o.canonical}))};
+  const row={nodeKey:'when',nodeId:'when[0]',kind:'when',sigLabel:'L:A',children:[]};
+  const decision={decision:'D',lib:'L',children:[row]};
+  const anchors={decisions:[decision],libraries:['L'],concepts:[{lib:'L',name:'A',id:'key'},{lib:'Other',name:'A'},{lib:'L',name:'B'}]};
+  const condition={scope:'decision',library:'L',name:'D',occurrenceKey:occurrenceKeyValue(occurrenceByNodeKey(decision,'when'))};
+  const anchor={scope:'concept',library:'L',name:'A'};
+  const flags={caseId:'c',anchors,target:{id:'one',token:'click'},records:[
+   {category:'validation',id:'one',anchor:{...anchor,name:'Old',entityId:'key'},status:'fixed',fields:{'mv-case-id':'c'}},
+   {category:'validation',id:'two',anchor:condition,status:'approved',fields:{}},
+   {category:'validation',id:'three',anchor:{...anchor,name:'B'},status:'open',fields:{'mv-case-id':'other'}},
+   {category:'validation',id:'foreign',anchor:{...anchor,library:'Other'},status:'open',fields:{}},
+   {category:'validation',id:'orphan',anchor:{...anchor,entityId:'gone'},status:'open',fields:{}},
+   {category:'extraction',id:'ke',anchor,status:'open',fields:{}},
+  ]};
+  const render=(route=['when'])=>questionReviewPresentation(q,origins,undefined,{index:new Map(),flags,route:new Set(route)});
+  expect(render().map(q=>q.flags)).toEqual([{open:1,resolved:0,elsewhere:0,target:'click'},{open:0,resolved:0,elsewhere:1}]);
+  flags.tree={anchors:{when:{scrollTo:'g'}},conceptOccurrences:[{lib:'L',name:'A',gid:'g'}]};
+  expect(render()[0].flags.resolved).toBe(1);
+  expect(render(['other'])[0].flags.resolved).toBe(0);
+  flags.tree.conceptOccurrences.push({lib:'L',name:'B',gid:'g'});
+  expect(render()[0].flags.resolved).toBe(0);
+  flags.caseId='other';
+  expect(render()[0].flags).toEqual({open:0,resolved:0,elsewhere:1});
+  expect(render()[1].flags).toEqual({open:1,resolved:0,elsewhere:0});
+  flags.records=[];
+  expect(render().every(control=>!control.flags)).toBe(true);
+ });
  it('uses profile origin even without population expressions and preserves library and version',()=>{
   const origins=[{canonical:'urn:profile',version:'1',kind:'CaseFeature',library:'Foreign',name:'A'}];
   const q={item:[{linkId:'1',type:'boolean',definition:'urn:profile|1#Observation.value[x]'}]};
@@ -66,6 +98,13 @@ describe('interactive review source joins',()=>{
   const caption=g=>g.operator;
   const labels=controls=>controls.map(q=>q.groups?.map(g=>caption(g.path.at(-1)))??[]);
   const ptosis=form('ptosis-mrd-met'),bleph=form('upper-pseudo-mrd-met');
+  const flag=read('src/medical-validation/flags/mv-ptosis-demo.json');
+  const flags={records:[flag],anchors:{decisions:structure,concepts:conceptLayer,libraries:[]},
+   caseId:'ptosis-mrd-met',target:{id:flag.id,token:'click'}};
+  const marked=form=>questionReviewPresentation(form,definitionOrigins,undefined,{index,flags})
+   .filter(control=>control.flags?.target==='click').map(control=>control.linkId);
+  expect(marked(ptosis)).toEqual(['5']);
+  expect(marked(bleph)).toEqual([]);
   expect(labels(describe(ptosis,[first,other]))).toEqual([[],['ALL OF'],['ALL OF'],[],['ALL OF'],['ALL OF']]);
   const controls=describe(bleph,[first,upper,guard]);
   expect(labels(controls)).toEqual([[],['ALL OF','ANY OF'],['ALL OF'],[],['ALL OF','ANY OF'],['ALL OF']]);

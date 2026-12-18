@@ -82,17 +82,21 @@ test('production snapshot rejects pending rows and changed case/page while captu
 test('production off-page flag navigation preserves current and dormant drafts plus RQ owner',async()=>{
  const a=row('a'),b=row('b');a.pin.payload.cards[0].draftText='Unsaved current A';a.row.pathKeys=['A'];b.mounted=false;
  b.drafts.set('old case',{payload:{cards:[{draftText:'Dormant B'}]}});
- const h=host(['openFlagList','suspendDecisionTable'],lifetime+`
+ const h=host(['openFlagList','visibleFlagSession','flagNavigationGuard','navigateToFlag','suspendDecisionTable'],lifetime+`
  decisionTable.visible=['a'];decisionTable.scope={nodeKey:'scope'};decisionTable.offset=20n;
- let currentCel='policy.cel',flagStateError=false,flagStateNote,flagStoreWarning=false;const flag={id:'off-page',anchor:{}};
+ let currentCel='policy.cel',flagStateError=false,flagStateNote,flagStoreWarning=false;const flag={id:'off-page',anchor:{},fields:{}};
  const flagsList=[flag],flagPickItem=flag=>({flag}),guardDrawerDiscard=async()=>true,flagNote=message=>{throw Error(message)},vscode={window:{showQuickPick:async items=>items[0]}};
  const flagPlacementFor=()=>({gids:['other']}),snapshotCapture={settleEmpty(){}},syncQuestionnaireDefaults=()=>{};const opened=[];
- const toggleFlagActionView=(...args)=>opened.push(args);let branchQuestionnaireOwner=deps.rows[0];`,
+ let branchQuestionnaireOwner=deps.rows[0],flagDrawerSession,flagFocus,scrollSuppressPane,unpinnedFocus,routeSelectionRequest=0;
+ const CASE_FIELD='mv-case-id',cockpitDisposed=false,interactiveQuestionnaire={assessment:{},refreshReview(){}},reviewer={cases:[],showFlag(){}};
+ const resolveAnchor=()=>({state:'orphaned'}),anchorCtx={},isDeepStrictEqual=Object.is,randomUUID=()=> 'click',flagChangeSummaries={clear(){}};
+ views.get('tree').panel.reveal=()=>{};
+ const openFlagActionView=()=>opened.push({focus:flagFocus,session:flagDrawerSession});`,
  `return{open:openFlagList,table:decisionTable,posts,opened,owner:()=>branchQuestionnaireOwner};`,{rows:[a,b]});
  a.view.anchors={A:{scrollTo:'a'}};await h.open();
  assert.equal(h.table.suspended,true);assert.equal(h.table.sessions.get('a'),a);assert.equal(h.table.sessions.get('b'),b);
  assert.equal(a.pin.payload.cards[0].draftText,'Unsaved current A');assert.equal(b.drafts.get('old case').payload.cards[0].draftText,'Dormant B');assert.equal(h.owner(),a);
- assert.equal(h.posts[0].preserve,true);assert.equal(h.opened.length,1);assert.equal(h.opened[0][3],true);assert.equal(h.opened[0][4],undefined,'one full-tree reveal, no row broadcast');
+ assert.equal(h.posts[0].preserve,true);assert.equal(h.opened.length,1);assert.equal(h.opened[0].focus.revealTree,true);assert.equal(h.opened[0].session,undefined,'one full-tree reveal, no row broadcast');
 });
 
 // REFACTOR:grounded: focusing a row updates Default availability, without reading native forms.
@@ -296,6 +300,7 @@ test('flag membership follows committed changes and retries a blocked removal wi
  const {isDeepStrictEqual}=await import('node:util');
  const h=host(['reconcileCaseFlags'],`
  const mode='medical-validation',cockpitDisposed=false,flagStoreWarning=false,CASE_FIELD='mv-case-id';
+ const interactiveQuestionnaire={refreshReview(){}};
  const {flagSelection,rememberFlagSelection,isDeepStrictEqual}=deps;
  const reviewLists={selected:['a'],default:['a'],inventory:['a','b']};
  let knownCaseFlags=[],flagsList=[],blocked=false;

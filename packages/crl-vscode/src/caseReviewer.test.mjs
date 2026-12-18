@@ -123,6 +123,28 @@ it('accepts actions for this view only, advances on committed changes, and revea
   reviewer.dispose();
 });
 // REFACTOR:grounded: the host decides membership, including for same-title rows.
+it('reveals only the linked flag case, retaining same-case answers and filters on close',async()=>{
+  const focus=vi.fn(), reviewer=createCaseReviewer({focus,layout(){}});
+  reviewer.open(1);
+  const rows=build({d:'pass'});
+  rows.find(r=>r.id==='d').flags=[{id:'check',description:'Check the dose'}];
+  reviewer.update(rows,1);
+  await controls.receive({type:'ready'});
+  const latest=()=>controls.messages.at(-1);
+  expect(latest().view.rows.some(r=>r.id==='d')).toBe(false);
+  focus.mockClear();
+  reviewer.showFlag('check',true);
+  expect(latest()).toMatchObject({reveal:true,view:{focus:'d',openFlag:'check',review:'All',outcome:'All'}});
+  expect(focus).toHaveBeenCalledWith('d',undefined,true);
+  reviewer.adHocCase('d');
+  reviewer.showFlag('check',true);
+  expect(latest()).toMatchObject({reveal:true,adHoc:true,view:{focus:'d'}});
+  reviewer.showFlag('unlinked',true);
+  reviewer.showFlag();
+  expect(latest().view.openFlag).toBeUndefined();
+  expect(latest()).toMatchObject({reveal:false,adHoc:true,view:{focus:'d',review:'All',outcome:'All'}});
+  expect(focus).toHaveBeenCalledTimes(1);
+});
 it('reveals filtered terminal matches including a repeated choice without editing the review list',async()=>{
   const focus=vi.fn(),edit=vi.fn(),reviewer=createCaseReviewer({focus,edit,layout(){}});
   reviewer.open(1);
@@ -266,6 +288,11 @@ it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe pol
     expect(await run('sent.at(-1)')).toMatchObject({type:'focus',id:'a-one'});
     await run("document.querySelector('.flag').click()");
     expect(await run('sent.at(-1)')).toMatchObject({type:'flag',id:'a-one',flag:'check'});
+    await post({type:'view',token:'a',view:{...view,openFlag:'check'},reveal:true});
+    expect(await run("document.querySelector('tr[data-flag-target] .flag').getAttribute('aria-pressed')")).toBe('true');
+    expect(await run("getComputedStyle(document.querySelector('tr[data-flag-target]')).backgroundColor")).toBe('rgb(255, 235, 121)');
+    await post({type:'view',token:'a',view});
+    expect(await run("document.querySelectorAll('tr[data-flag-target]').length")).toBe(0);
     await run("const v=document.querySelector('select');v.value='pass';v.dispatchEvent(new Event('change'))");
     expect(await run('sent.at(-1)')).toMatchObject({type:'verdict',id:'a-one',value:'pass'});
     await run("const q=document.querySelector('#search');q.value='d';q.dispatchEvent(new Event('input'))");

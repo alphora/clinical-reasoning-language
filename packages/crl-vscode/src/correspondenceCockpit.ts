@@ -18,7 +18,7 @@ import { summarizeFlagBadges } from './flagPlacement';
 import { createBranchQuestionnairePanel, nextQuestionnaireColumn } from "./branchQuestionnairePanel";
 import { createInteractiveQuestionnairePanel } from "./interactiveQuestionnairePanel";
 import type { QuestionReviewContext, InteractiveReviewContext, InteractiveReviewPresentation } from './interactiveQuestionnairePanel';
-import { questionReviewPresentation, questionReviewOwners, nativeReviewRoutes, reviewCasesForRoute, interactiveQuestionWordingMatches, type QuestionOwner } from './interactiveReview';
+import { questionReviewPresentation, questionReviewOwners, questionFlagsByOwner, nativeReviewRoutes, reviewCasesForRoute, interactiveQuestionWordingMatches, type QuestionOwner } from './interactiveReview';
 import { traversalRouteNeighbors, type BranchIdentity } from "./branchNavigation";
 import { allRouteVerdictsApproved, summarizeBranchVerdict } from "./branchVerdict";
 import {installQuestionNodeFocus} from './questionNodeFocus';
@@ -511,6 +511,17 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     edit.card.editBlockedReason=`This draft belongs to ${basename(edit.context.cel)}. The questionnaire context is no longer current. Your draft is retained. Reopen this question from the current form to continue.`;
     interactiveEditPanel.update({token:edit.token,label:edit.target.concept,cards:[edit.card],showQuestions:true,note:edit.card.editBlockedReason});
   }
+  // Use identical source, route and case identities when painting and opening
+  // a flag. The currently visible decision-table page does not own the form.
+  function interactiveQuestionScope(ctx:InteractiveReviewContext) {
+    const reached=ctx.savedResult && ctx.caseId ? routesForCase(ctx.caseId) : undefined;
+    const routes=reached?[]:interactiveRoutes(ctx);
+    const mapped=routes.length>0 && routes.length===ctx.result.activities.length && routes.every(r=>r.keys?.length);
+    const keys=reached?reached.flatMap(r=>r.nodeKeys):mapped?routes.flatMap(r=>r.keys!):[];
+    const flags={records:flagsList,anchors:anchorCtx,tree:views.get('tree'),caseId:ctx.caseId,
+      selectedCaseId:reviewer.id,target:flagFocus};
+    return {reached,routes,mapped,route:keys.length?new Set(keys):undefined,flags};
+  }
   function describeInteractiveReview(ctx:InteractiveReviewContext):InteractiveReviewPresentation {
     // REFACTOR:grounded: cache only authored structure. Membership in the current
     // route belongs to this saved example or to this native result alone.
@@ -520,27 +531,24 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     }
     const {index}=interactiveGroupCache;
     const foldedGuards=views.get('tree')?.foldedUncertaintyGuards;
-    const questionsFor=(keys?:string[],conditions?:TreeTraversal['conditions'])=>
+    const {reached,routes,mapped,route:keys,flags}=interactiveQuestionScope(ctx);
+    const questionsFor=(conditions?:TreeTraversal['conditions'])=>
       questionReviewPresentation(ctx.result.questionnaire,ctx.prepared.definitionOrigins,
-        undefined,{index,route:keys?.length ? new Set(keys) : undefined,conditions,foldedGuards});
-    if (ctx.savedResult && ctx.caseId) {
+        undefined,{index,route:keys,conditions,foldedGuards,flags});
+    if (reached && ctx.caseId) {
       const reason=canReviewCase(ctx.caseId)?undefined:'This case is no longer available for review.';
-      const reached=routesForCase(ctx.caseId);
       // REFACTOR:grounded: use the same condition evidence as the selected
       // terminal in the tree, even if its criterion is currently collapsed.
       const scenario=scenarioByCaseId.get(ctx.caseId);
       const route=reached.length===1 ? reached[0] : undefined;
       const entry=scenario && route?.terminalKind==='produced' && !route.gaps.length
         ? treeTraversal(ctx.caseId,scenario,route,whenKeyResolver(scenario)) : undefined;
-      const questions=questionsFor(reached.flatMap(r=>r.nodeKeys),entry && [...entry.conditions,...entry.guards]);
+      const questions=questionsFor(entry && [...entry.conditions,...entry.guards]);
       const terminal=reached.some(r=>r.terminalKind==='produced') &&
         !reached.some(r=>r.terminalKind==='paused'||r.terminalKind==='error');
       return {questions,terminal,outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
     }
-    const routes=interactiveRoutes(ctx);
-    const mapped=routes.length>0 && routes.length===ctx.result.activities.length && routes.every(r=>r.keys?.length);
-    const questions=questionsFor(mapped ? routes.flatMap(r=>r.keys!) : undefined,
-      mapped && routes.length===1 ? routes[0].conditions : undefined);
+    const questions=questionsFor(mapped && routes.length===1 ? routes[0].conditions : undefined);
     const entries=tableEntries();
     // A returned activity may be accompanied by another branch still asking questions.
     const answered=new Set<string>();
@@ -635,8 +643,29 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(!interactiveContextCurrent(ctx,version,revision)||(picked.session?!branchSessionCurrent(picked.session):views.get('tree')!==picked.view))throw new Error('The question view changed. Choose its occurrence again.');
     return picked;
   }
-  async function interactiveQuestionAction(ctx:QuestionReviewContext,action:'focus'|'edit'|'flag',linkId:string):Promise<void> {
+  async function interactiveQuestionAction(ctx:InteractiveReviewContext,action:'focus'|'edit'|'flag',linkId:string):Promise<void> {
     const owner=questionReviewOwners(ctx.result.questionnaire,ctx.prepared.definitionOrigins).get(linkId);if(!owner)throw new Error('This question has no unique current source owner.');
+    let choseCreate=false;
+    if(action==='flag' && flagsList.length){
+      const {flags,route}=interactiveQuestionScope(ctx);
+      const matched=questionFlagsByOwner(flags,route)(owner);
+      if(matched.length){
+        const current=flagNavigationGuard();
+        let choices=matched.filter(flag=>!flag.fields[CASE_FIELD]||flag.fields[CASE_FIELD]===ctx.caseId);
+        if(!choices.length){
+          const pick=await chooseOtherCaseFlag(ctx.caseId);
+          if(!pick||!current()||!ctx.current())return;
+          choseCreate=pick.create;
+          if(!choseCreate)choices=matched;
+        }
+        if(!choseCreate){
+          const flag=choices.length===1?choices[0]:(await vscode.window.showQuickPick(choices.map(flagPickItem),
+            {placeHolder:'Flags on this question — pick one (Esc to close)'}))?.flag;
+          if(flag && current() && ctx.current())await navigateToFlag(flag,current,visibleFlagSession(flag,ctx.caseId));
+          return;
+        }
+      }
+    }
     const version=indexVersion,revision=mvRevision,target=await interactiveQuestionTarget(ctx,owner);
     if(!target)return;
     if(!interactiveContextCurrent(ctx,version,revision))throw new Error('The form or review changed. Choose the question again.');
@@ -656,7 +685,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(action==='flag'){
       const reveal=Object.entries(view.reveals).find(([,hit])=>('nodeKey'in hit&&hit.nodeKey===key)||(isSubQuestionHit(hit)&&hit.subQuestionLeafKey===key));
       if(!reveal)throw new Error('The tree question is no longer available for flags.');
-      await nodeFlagAction(reveal[0],gid,view.gen,'validation',session,ctx.caseId??null);return;
+      await nodeFlagAction(reveal[0],gid,view.gen,'validation',session,ctx.caseId??null,choseCreate);return;
     }
     const source=wordingSources.get(owner.library);if(!source)throw new Error('The source question is unavailable.');
     const wording=interactiveWordingTarget(view,key,owner);
@@ -802,17 +831,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     edit:changeReviewerMembership,
     resetList:resetReviewerList,
     inventory:reviewerInventory,
-    async flag(id,flagId) {
-      const version=indexVersion;
-      if(!await guardDrawerDiscard() || version!==indexVersion || mode!=='medical-validation')return;
-      const flag=flagsList.find(f=>f.id===flagId && f.fields[CASE_FIELD]===id);
-      if(!flag || flagStoreWarning)throw Error('The flag changed. Reopen it from the current case.');
-      if(decisionTable&&!decisionTable.suspended)suspendDecisionTable();
-      openFlagActionView(flag,version,currentCel);
-      views.get('tree')?.panel.reveal(undefined,true);
-    },
+    flag:openReviewerFlag,
     layout:()=>{if(!cockpitDisposed){mvPaneLayout.request();renderTreeChrome();}},
   });
+  async function openReviewerFlag(id:string,flagId:string) {
+    const flag=flagsList.find(f=>f.id===flagId && f.fields[CASE_FIELD]===id);
+    if(!flag || flagStoreWarning)throw Error('The flag changed. Reopen it from the current case.');
+    await navigateToFlag(flag,flagNavigationGuard());
+  }
   context.subscriptions.push(reviewer);
   let reviewExamples:CaseExample[]=[], searchInventory:ReturnType<typeof reviewerInventory>|undefined;
   let reviewerTarget:string|undefined;
@@ -838,7 +864,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const rows=reviewerRows(reviewExamples,reviewByCaseId,flagsList,reviewLists?.default,flagStoreWarning);
     reviewer.update(rows,indexVersion,requested,policyLoaded,planListReset(reviewLists,flagsList,flagStoreWarning));
   }
-  function focusReviewCase(id?:string,terminalKey?:string) {
+  function focusReviewCase(id?:string,terminalKey?:string,fromFlag=false) {
     if(mode!=='medical-validation')return;
     if(decisionTable&&!decisionTable.suspended)suspendDecisionTable();
     if(pinnedCards){pinnedCards=undefined;closeQuestionPanel();}
@@ -852,7 +878,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const key=route?.terminalKind==='produced' && !route.gaps.length ? route.nodeKeys.at(-1) : undefined;
       if (key && route && views.has('tree')) {
         const entry=treeTraversal(id,scenario,route,whenKeyResolver(scenario));
-        unpinnedFocus={epoch:indexVersion,key,token:randomUUID(),options:[entry],index:0,entries:[entry],revealCase:terminalKey ? undefined : id};
+        unpinnedFocus={epoch:indexVersion,key,token:randomUUID(),options:[entry],index:0,entries:[entry],revealCase:terminalKey || fromFlag ? undefined : id};
         selectTreeTraversal();
       } else {
         // No unique terminal. Keep all of the case's available paths highlighted.
@@ -1014,6 +1040,9 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   // `flagsList` after any status write / external store change (`refreshFlagActionDrawer`) — so the drawer never toggles off a
   // stale status snapshot. Cleared alongside `flagDraft` on every lifecycle drop (`clearFlagDraft`).
   let flagActionView: { flag: MvFlag; ver: number; cel: string | undefined } | undefined;
+  // REFACTOR:grounded: keep one drawer identity across refresh, Edit, and a
+  // newly loaded case. Each explicit click gets its own reveal, once per pane.
+  let flagFocus: {id:string;token:string;revealTree:boolean;nodeKey?:string} | undefined;
   // Todo 3 (disc 358): the EDIT form — the third `#flagDrawer` content mode (create → edit → view → empty). Carries the flag
   // being edited + the policy `cel` captured at open; NO `ver` (the typed form must SURVIVE a same-policy rebuild — the watcher/
   // refresh must not re-render it, so there's no ver to go stale; Save re-reads by id at write time — accept #1/#10). Mutually
@@ -1750,6 +1779,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   function reconcileCaseFlags(dir:string,observed:MvFlag[]) {
     if(cockpitDisposed || mode!=='medical-validation'||observed!==flagsList)return;
     refreshReviewer();
+    interactiveQuestionnaire.refreshReview();
     if(!reviewLists || flagStoreWarning)return;
     const {selected,default:baseline,inventory}=reviewLists;
     try {
@@ -1883,7 +1913,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
    *  flag) — a documented, transitional cost. Esc closes the list. */
   async function openFlagList(): Promise<void> {
     if (mode !== "medical-validation") return;
-    if (!(await guardDrawerDiscard())) return; // Todo 3/5: browsing to another flag would abandon an in-progress edit OR the grid's picks — confirm first
+    const current=flagNavigationGuard();
     const ver = indexVersion; // retarget/rebuild guard: a policy switch while a picker is open must not act on the old policy
     const cel = currentCel;
     if (flagsList.length === 0) return flagNote(flagStateError ? flagStateNote ?? "flag state is unknown (a source could not be read)" : "no review flags");
@@ -1901,18 +1931,21 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     // over the dead snapshot — note + return. A store WARNING (state unknown) → keep the snapshot (matches refreshFlagActionDrawer).
     const live = flagsList.find((f) => f.id === pick.flag.id);
     if (!live && !flagStoreWarning) return flagNote("the flag changed on disk — reopen it");
-    const flag=live??pick.flag;
-    let origin:BranchSession|undefined;
-    if(decisionTable){
-      origin=decisionTable.visible.map(id=>decisionTable!.sessions.get(id)!).find(session=>{
-        const gids=new Set(flagPlacementFor(session.view,[flag]).gids),path=new Set(session.row.pathKeys);
-        return Object.entries(session.view.anchors).some(([key,anchor])=>gids.has(anchor.scrollTo)&&
-          (path.has(key)||path.has(session.view.focusNodes?.[key]?.owner??'')));
-      });
-      // Explicit policy-list navigation may leave the current scope to show an off-row target.
-      if(!origin)suspendDecisionTable();
-    }
-    toggleFlagActionView(flag, ver, cel, true,origin); // whole-policy list explicitly navigates; disc 359: reclicking the same flag closes; a different one switches
+    if(!current())return;
+    const flag=pick.flag,origin=visibleFlagSession(flag);
+    await navigateToFlag(flag,current,origin);
+  }
+
+  function visibleFlagSession(flag:MvFlag,formCaseId?:string) {
+    if(!decisionTable || decisionTable.suspended)return;
+    // The form identifies the row to reveal, without giving a shared flag a case.
+    const caseId=flag.fields[CASE_FIELD] || formCaseId;
+    return decisionTable.visible.map(id=>decisionTable!.sessions.get(id)!).find(session=>{
+      if(caseId && session.caseId!==caseId)return false;
+      const gids=new Set(flagPlacementFor(session.view,[flag]).gids),path=new Set(session.row.pathKeys);
+      return Object.entries(session.view.anchors).some(([key,anchor])=>gids.has(anchor.scrollTo)&&
+        (path.has(key)||path.has(session.view.focusNodes?.[key]?.owner??'')));
+    });
   }
 
   /** Todo 2 (disc 356): the per-node ⚑ badge entry — open the ACTION DRAWER filtered to THIS node's flags. `gid` is a
@@ -1923,22 +1956,20 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
    *  → keep). The START-node count pill is a DIFFERENT channel (`mvFlags` → the full list) — untouched. */
   type FlagFilter = (flag:MvFlag)=>boolean;
   async function openNodeFlags(gid: string, category?: 'validation'|'extraction', session?: BranchSession, eligible?:FlagFilter): Promise<void> {
-    const generation=session?.view.gen;
-    const current=()=>!session||(branchSessionCurrent(session)&&session.view.gen===generation);
+    const current=flagNavigationGuard(session);
     if (!current() || mode !== "medical-validation") return;
-    if (!(await guardDrawerDiscard())) return; // Todo 3/5: switching to this node's flag would abandon an in-progress edit OR the grid's picks — confirm first
     const ver = indexVersion;
     const cel = currentCel;
     const flags = ((session?.flagsByGid??flagsByGid).get(gid) ?? []).filter(f => (!category || f.category === category) && (!eligible || eligible(f)));
     if (flags.length === 0) return flagNote("no flags on this node"); // unknown/stale gid OR a concurrent resolve/delete emptied it
     if (flagStateNote) flagNote(flagStateNote);
     // Re-find by id from the LIVE list so the drawer never opens over a stale map snapshot when a live record exists.
-    const openOne = (snap: MvFlag): void => {
+    const openOne = async (snap: MvFlag) => {
       if(!current())return;
       const live = flagsList.find((f) => f.id === snap.id);
       if (!live && !flagStoreWarning) return flagNote("the flag changed on disk — reopen it");
       if ((category && (live ?? snap).category !== category) || (eligible && !eligible(live ?? snap))) return flagNote('the flag changed on disk — reopen it');
-      toggleFlagActionView(live ?? snap, ver, cel, false,session); // disc 359: reclicking the same flag closes; a different one switches
+      await navigateToFlag(snap,current,session,gid);
     };
     if (flags.length === 1) return openOne(flags[0]); // single-skip (disc 356: skip predicate = length === 1)
     // >1 → a filtered QuickPick, structurally identical to openFlagList (shared flagPickItem), scoped to this node, then the drawer.
@@ -1946,7 +1977,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const pick = await vscode.window.showQuickPick(items, { placeHolder: "Flags on this node — pick one (Esc to close)" });
     if (!pick) return; // Esc
     if (indexVersion !== ver || currentCel !== cel || mode !== "medical-validation") return flagNote("policy changed — reopen the flags");
-    openOne(pick.flag);
+    await openOne(pick.flag);
   }
 
   /** #203 Todo 4b Slice C — resolve the issue-tracker collection base for the link-out. `crl.issueBaseUrl`, USER-scope
@@ -2493,14 +2524,15 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     return flagPlacementFor(tree, [synthetic]).gids;
   }
 
-  /** Paint the GOLD node-link for the OPEN drawer's target (disc 359; disc 361: create drawer too) — a class-toggle channel
-   *  (gen-guarded, survives a re-render via the tree ack) modeled on `driveFlagBadges`. Driven ONLY from `postFlagDrawer` (every
-   *  drawer mutation funnels through it) + the tree ack. The explicit policy-wide list selection also requests reveal. Precedence MIRRORS the postFlagDrawer
-   *  dispatcher (create wins, then action) so the highlighted node is always the drawer that's actually showing. Empty gids when
-   *  no drawer is open → clears. Gold means "this drawer's target", regardless of a filed flag's open/resolved status. */
-  function driveFlagNodeHighlight(reveal = false): void {
+  /** Paint the open drawer's gold node link. Wait for the current render before
+   *  consuming the click, including an expansion triggered by a case change. */
+  function driveFlagNodeHighlight(): void {
     const tree = views.get("tree");
     if (!tree) return; // no tree webview to highlight (the drawer lives in it; a fresh render starts classless + the ack re-drives)
+    const origin=flagDrawerSession?.view??tree;
+    const reveal=flagFocus?.revealTree && origin.acked && origin.indexVersion===indexVersion;
+    if(reveal)flagFocus!.revealTree=false;
+    const preferred=flagFocus?.nodeKey && origin.anchors[flagFocus.nodeKey]?.scrollTo;
     const gids = flagDraft
       ? gidsForTargetChoice(flagDraft.target) // the create draft's target — "which node am I flagging?" while authoring (disc 361)
       : flagEditDraft
@@ -2508,14 +2540,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
         : flagActionView
           ? gidsForFlag(flagActionView.flag)
           : []; // Todo 5 (D6): the bulk grid has no single target node → no gold link (falls through here, grid mode is mutually exclusive with the three above)
-    void tree.panel.webview.postMessage({ type: "flagHl", gen: tree.gen, gids, ...(reveal ? { reveal: true } : {}) });
+    void tree.panel.webview.postMessage({ type: "flagHl", gen: tree.gen, gids, ...(reveal && origin===tree ? { reveal: true,preferred } : {}) });
     for(const session of decisionTable?.sessions.values()??[]){
       const placed=flagDraft
         ? gidsForTargetChoice(flagDraft.target,session.view)
         : flagEditDraft?flagPlacementFor(session.view,[flagEditDraft.flag]).gids
         : flagActionView?flagPlacementFor(session.view,[flagActionView.flag]).gids:[];
       postBranch(session,{type:'flagHl',gen:session.view.gen,gids:placed,
-        ...(reveal&&flagDrawerSession===session?{reveal:true}:{})});
+        ...(reveal&&flagDrawerSession===session?{reveal:true,preferred}:{})});
     }
   }
 
@@ -3494,6 +3526,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       summaries:summarizeFlagBadges(placement.byGid),startNodeGid:view.startNodeGid,
       open:flagsList.filter(isOpen).length,resolved:flagsList.filter(flag=>!isOpen(flag)).length,flagError:flagStateError,unplaced:placement.unplaced});
     driveCriterionVerdicts(projection,session);
+    if(flagDrawerSession===session)driveFlagNodeHighlight();
     if(pin){pin.payload.verdict=pinnedVerdict(pin.verdictCaseIds);postBranch(session,{type:'routeVerdict',gen:view.gen,token:pin.token,verdict:pin.payload.verdict});}
   }
   function reconcileDecisionTable(scope: DecisionTableScope, offset=0n): void {
@@ -5473,22 +5506,32 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(session)return session.row.cases.length===1 || session.caseId===reviewer.id ? session.caseId : undefined;
     return reviewer.id && focusedCaseId(state)===reviewer.id ? reviewer.id : undefined;
   }
+  function chooseOtherCaseFlag(caseId?:string|null) {
+    return vscode.window.showQuickPick([
+      {label:'Open existing flags on this question',create:false},
+      {label:caseId?'New flag for this case':'New flag without a case',create:true}
+    ],{placeHolder:'Other cases have flags here'});
+  }
   async function nodeFlagAction(revealKey: string, gid: string, generation: number, category: 'validation'|'extraction' = 'validation', session?: BranchSession,
-    caseId:string|null|undefined=treeFlagCase(session)): Promise<void> {
+    caseId:string|null|undefined=treeFlagCase(session),choseCreate=false): Promise<void> {
     const tree = session?.view??views.get("tree");
     const hit = tree?.reveals[revealKey];
-    const ver = indexVersion, cel = currentCel;
-    const current = () => mode === "medical-validation" && (session?branchSessionCurrent(session):views.get("tree")===tree) && tree?.gen === generation && indexVersion === ver && currentCel === cel;
+    const valid=flagNavigationGuard(session);
+    const current = () => valid() && tree?.gen === generation;
     if (!current() || !tree || !hit || !tree.flaggableGids.includes(gid)) return;
+    // A FHIR question can expand its enclosing criterion synchronously, before
+    // the tree acknowledges the render and paints this generation's badges.
+    if(!tree.acked){
+      const placement=flagPlacementFor(tree,flagsList);
+      if(session)session.flagsByGid=placement.byGid;
+      else flagsByGid=placement.byGid;
+    }
     const applies = (f:MvFlag) => f.category===category &&
       (category==='extraction' || !f.fields?.[CASE_FIELD] || f.fields[CASE_FIELD]===caseId);
     if ((session?.flagsByGid??flagsByGid).get(gid)?.some(applies)) return openNodeFlags(gid, category, session, applies);
     if (category === 'extraction') return flagNote('no KE flags on this node');
-    if((session?.flagsByGid??flagsByGid).get(gid)?.some(f=>f.category===category)){
-      const pick=await vscode.window.showQuickPick([
-        {label:'Open existing flags on this question',create:false},
-        {label:caseId?'New flag for this case':'New flag without a case',create:true}
-      ],{placeHolder:'Other cases have flags here'});
+    if(!choseCreate && (session?.flagsByGid??flagsByGid).get(gid)?.some(f=>f.category===category)){
+      const pick=await chooseOtherCaseFlag(caseId);
       if(!pick || !current())return;
       if(!pick.create)return openNodeFlags(gid,category,session);
     }
@@ -5509,6 +5552,12 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
    *  region is a sibling of `#root`, so this never re-renders the flowchart (no overlay loss) and the render handler never
    *  wipes the drawer (a same-policy rebuild leaves the user's typed text intact). */
   function postFlagDrawer(): void {
+    const target=flagEditDraft?.flag??flagActionView?.flag;
+    if(target?.id!==flagFocus?.id){
+      flagFocus=target?{id:target.id,token:randomUUID(),revealTree:false}:undefined;
+      reviewer.showFlag(target?.id);
+      interactiveQuestionnaire.refreshReview();
+    }
     if (!flagActionView || flagDraft || flagEditDraft || reviewGridSnapshot) flagChangeSummaries.clear();
     else flagChangeSummaries.clearLinks();
     const tree = views.get("tree");
@@ -5650,16 +5699,77 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     } catch(error) { flagNote(error instanceof Error ? error.message : String(error)); }
   }
 
-  /** The ENTRY toggle (disc 359): reclicking the flag whose drawer is already open CLOSES it; a different flag SWITCHES. Used by
-   *  the node-badge + list entry paths ONLY — NOT `openFlagActionView` itself (Todo 3's Cancel→return-to-view calls that directly
-   *  and must not toggle-close). (Todo 3: a "lose changes" guard will gate the switch/close when an edit has unsaved text.) */
-  function toggleFlagActionView(flag: MvFlag, ver: number, cel: string | undefined, reveal = false, session?: BranchSession): void {
+  // REFACTOR:grounded: a delayed picker must never switch a different form.
+  function flagNavigationGuard(session?:BranchSession) {
+    const request=++routeSelectionRequest,version=indexVersion,cel=currentCel;
+    const view=session?.view??views.get('tree'),generation=view?.gen;
+    const form=interactiveQuestionnaire.assessment,caseId=reviewer.id;
+    return ()=>!cockpitDisposed && mode==='medical-validation' && currentCel===cel && indexVersion===version &&
+      request===routeSelectionRequest && reviewer.id===caseId && interactiveQuestionnaire.assessment===form &&
+      view?.gen===generation && (session?branchSessionCurrent(session):views.get('tree')===view);
+  }
+
+  /** Open the same drawer from the case, tree, flag list or FHIR question.
+   *  A missing case or node leaves that pane alone. Never guess a case. */
+  async function navigateToFlag(snapshot:MvFlag,current:()=>boolean,session?:BranchSession,gid?:string) {
+    const caseId=snapshot.fields[CASE_FIELD];
+    const read=()=>{
+      if(!current() || (session&&!branchSessionCurrent(session)))return;
+      const live=flagsList.find(f=>f.id===snapshot.id)??(flagStoreWarning?snapshot:undefined);
+      if(!live || live.fields[CASE_FIELD]!==caseId || !isDeepStrictEqual(live.anchor,snapshot.anchor)){
+        flagNote('the flag changed on disk — reopen it');
+        return;
+      }
+      return live;
+    };
+    if(!read() || !(await guardDrawerDiscard()))return;
+    let flag=read();if(!flag)return;
+    const linked=reviewer.cases.find(row=>row.id===caseId && row.flags.some(f=>f.id===snapshot.id));
+    if(linked && linked.id!==reviewer.id && interactiveQuestionnaire.assessment.adHoc){
+      const answer=await vscode.window.showWarningMessage('Replace ad hoc answers?',{
+        modal:true,detail:'Switching cases will load the saved answers for the selected case.'
+      },'Switch case');
+      if(answer!=='Switch case')return;
+      flag=read();if(!flag)return;
+    }
+    const tree=views.get('tree');
+    if(!tree)return;
+    const origin=session?.view??tree;
+    const clicked=gid && Object.keys(origin.anchors).find(key=>origin.anchors[key].scrollTo===gid);
+    if(!session && decisionTable&&!decisionTable.suspended)suspendDecisionTable();
+    // The case can have multiple terminals. Its default scroll must never win
+    // over the condition the user asked to see.
+    const prior=scrollSuppressPane;
+    scrollSuppressPane='tree';
+    try { reviewer.showFlag(flag.id,true); }
+    finally { scrollSuppressPane=prior; }
+    if(unpinnedFocus)unpinnedFocus.revealCase=undefined;
+    flagDrawerSession=session&&branchSessionCurrent(session)&&session.mounted?session:undefined;
+    const hit=resolveAnchor(flag.anchor,anchorCtx);
+    const concept=hit.state==='live' && hit.concept;
+    const branch=flagDrawerSession,view=branch?.view??tree;
+    const keys=branch?.row.pathKeys??(linked && routesForCase(linked.id).flatMap(r=>r.nodeKeys));
+    // A collapsed criterion can carry the flag on behalf of its child. Expand
+    // only the current row and resolve the child against the new render.
+    if(concept && (branch || !pinnedCards)){
+      const expanded=branch?.expanded??expandedGuardWhens;
+      const next=expandQuestionInputs(expanded,[],crlStructure,treeRenderOptions(view.gen),
+        {library:concept.lib,concept:concept.name,ownerKeys:keys?.length?keys:undefined});
+      if(next.size!==expanded.size){
+        if(branch){branch.expanded=next;renderBranchSession(branch);}
+        else{expandedGuardWhens=next;renderPane('tree');}
+      }
+    }
+    const targets=concept ? new Set(view.conceptOccurrences.filter(o=>
+      o.lib===concept.lib && o.name===concept.name).map(o=>o.flagGid??o.gid)) : undefined;
+    const preferred=clicked && (!targets || targets.has(view.anchors[clicked]?.scrollTo)) ? clicked :
+      targets && keys?.length ? Object.keys(view.anchors).find(key=>
+        keys.includes(view.focusNodes?.[key]?.owner??key) && targets.has(view.anchors[key].scrollTo)) : undefined;
+    flagFocus={id:flag.id,token:randomUUID(),revealTree:true,nodeKey:preferred};
+    tree.panel.reveal(undefined,true);
     flagChangeSummaries.clear();
-    if(session&&!branchSessionCurrent(session))return;
-    flagDrawerSession=session;
-    if (!reveal && flagActionView && flagActionView.flag.id === flag.id) return closeFlagActionView();
-    openFlagActionView(flag, ver, cel);
-    if (reveal) driveFlagNodeHighlight(true);
+    openFlagActionView(flag,indexVersion,currentCel);
+    interactiveQuestionnaire.refreshReview();
   }
 
   /** Enter the EDIT form for a validation flag. A human MV Type edits the
@@ -7441,12 +7551,12 @@ const COCKPIT_WEBVIEW_BODY =
   `for(const id of (m.allPassLeaves||[])){const el=document.getElementById(id);if(el)el.classList.add('leaf-allpass');}pinVisibility.update();}` +
   // Status and authoring markers are painted together without rebuilding the tree.
   `else if(m.type==='flagBadges'){if(m.gen!==gen)return;(${paintFlagBadges.toString()})(document,m);}` +
-  // The gold node-link is normally highlight-only. Only an explicit whole-policy
-  // flag-list selection requests reveal; node clicks, edits and refreshes keep the viewport.
+  // Explicit flag opens reveal the chosen occurrence. Edits and refreshes keep the viewport.
   // A target wider than the visible strip is left-aligned; revealing never changes zoom.
   `else if(m.type==='flagHl'){if(m.gen!==gen)return;` +
   `for(const fe of root.querySelectorAll('.flag-current'))fe.classList.remove('flag-current');` +
   `var flagTarget=null,flagVisible=[];for(const id of (m.gids||[])){const el=document.getElementById(id);if(el){el.classList.add('flag-current');if(el.getClientRects().length){flagVisible.push(el);if(!flagTarget)flagTarget=el;}}}` +
+  `var preferredFlag=flagVisible.find(el=>el.id===m.preferred);if(preferredFlag){flagTarget=preferredFlag;flagVisible=[preferredFlag];}` +
   `if(m.reveal===true){document.querySelector('.flag-target-note')?.remove();if(!flagTarget&&(m.gids||[]).some(id=>document.getElementById(id))&&root.classList.contains('flow-has-pin')){const panel=document.querySelector('.flag-drawer');if(panel){const note=document.createElement('p');note.className='flag-target-note';note.setAttribute('role','status');note.textContent='This flag is on another result. Unpin the current result to see it.';panel.prepend(note);}}}` +
   `if(m.reveal===true&&flagTarget){const panel=document.querySelector('.flag-drawer'),right=panel?panel.getBoundingClientRect().left:document.documentElement.clientWidth,alreadyVisible=flagVisible.some(el=>{const r=el.getBoundingClientRect();return r.left>=12&&r.right<=right-12&&r.top>=0&&r.bottom<=window.innerHeight;});if(!alreadyVisible){flagTarget.scrollIntoView({block:'center',inline:'center'});const rect=flagTarget.getBoundingClientRect(),left=Math.max(12,(right-rect.width)/2);document.scrollingElement.scrollLeft+=rect.left-left;}}}` +
   // #224 ii.3 Slice 2b: the model-level criterion VERDICT chips. Bulk-CLEAR the 4 crit-* classes off every criterion gid
