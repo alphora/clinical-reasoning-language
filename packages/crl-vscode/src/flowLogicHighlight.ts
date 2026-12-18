@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-/** Manual and route reading aids share one glow; neither changes evaluation. */
+/** Tree clicks choose which groups glow. The selected route supplies the color. */
 export function installFlowLogicHighlight(root: HTMLElement) {
   const events = new root.ownerDocument.defaultView!.AbortController();
   const active = new Set<string>(), parents = new Map<string,string>();
@@ -15,22 +15,22 @@ export function installFlowLogicHighlight(root: HTMLElement) {
     for (const g of groups) {
       const key=g.dataset.flowLogic!, manual=active.has(key), tree=treeRoute.has(key), pin=pinnedRoute.has(key);
       const outcome=pinnedRoute.get(key) ?? treeRoute.get(key);
-      const on=manual||tree||pin;g.setAttribute('aria-pressed',String(manual));
-      if (!on) continue;
+      g.setAttribute('aria-pressed',String(manual));
+      // REFACTOR:grounded: case focus must not mask the toggle. Only pinned
+      // Decision Table rows light their route's groups automatically.
+      if (!manual && !pin) continue;
       const color = g.dataset.flowLogicKind === 'any' ? 'teal' : 'orange';
       for (const edge of Array.from(root.querySelectorAll<SVGPathElement>('path.flow-def-edge[data-flow-from]'))) {
         if (edge.dataset.flowFrom !== g.dataset.flowLogic) continue;
         const hadClass=edge.classList.contains('flow-group-solid');
         edge.classList.add('flow-group-solid');restore.push(()=>{if(!hadClass)edge.classList.remove('flow-group-solid');});
-        const treeOnly=tree&&!manual&&!pin;
-        if(treeOnly){edge.setAttribute('data-flow-auto-tree','1');restore.push(()=>edge.removeAttribute('data-flow-auto-tree'));}
         if(root.ownerDocument.defaultView!.getComputedStyle(edge).display==='none' || !edge.getClientRects().length)continue;
         const halo = edge.cloneNode(false) as SVGPathElement;
         halo.removeAttribute('data-flow-from');halo.removeAttribute('data-flow-to');
         halo.setAttribute('class',`flow-group-halo ${outcome?'flow-condition-'+outcome:'flow-group-'+color}`);halo.setAttribute('aria-hidden','true');
         if(tree&&!pin){
           halo.setAttribute('data-flow-auto-tree','1');
-          if(manual)halo.setAttribute('data-flow-manual-color',color);
+          halo.setAttribute('data-flow-manual-color',color);
         }
         edge.before(halo);
       }

@@ -68,9 +68,14 @@ Criterion; unresolved helpers retain available choices when no input is rendered
 
 With Questions off, answer choices use the dotted tree disclosure and mark the
 selected answer. Tree and card disclosures retain their own independent expansion
-state. Authored ALL OF/ANY OF groups have independent connector emphasis: ANY OF uses teal, ALL OF uses orange, independent of depth. Enabled connectors use a white line with their manual group-colored glow; inactive groups stay neutral. Turning a group off also clears
-its descendants; turning it on leaves them unchanged. This emphasis is a reading
-aid, not an evaluation result. Clicking a group changes manual connector emphasis. On a selected terminal route, known Yes/left owners override that toggle color with the native green branch glow; No/right owners use the native red glow. Clearing the route restores the manual toggle's original state and color. Unknown owners get no automatic polarity color. Hidden off-route connectors have no visible halos. Synthetic wrappers do not create Boolean groups in the MV tree. The CRL Questionnaire and FHIR Questionnaire have separate open/close toggles inside the tree pane. FHIR Questionnaire is the native interactive form. Default explicitly evaluates the selected Decision Table row or focused case using its full authored case inputs; changing rows only updates the button target and preserves current answers. Failed or cancelled Default retains the current form. Reset clears the assessment to its background inputs; Default refills answers. Restart after definition changes discards the transient row state: use Default again to load current case inputs. Optional invalid standalone request files appear as warnings and do not block Default. The saved read-only FHIR pane is retired. The default layout opens Source and Tree; native FHIR opens immediately after Tree/Result Questionnaire.
+state. In the Decision Tree, **ALL OF** and **ANY OF** connectors start dashed.
+Click a label to light its connectors. Click again to turn them off and clear
+any groups selected inside it. Turning on a parent leaves its children unchanged.
+The selected route supplies the color for a known condition. Without a known
+outcome, manual emphasis uses teal for ANY OF and orange for ALL OF.
+Hidden connectors have no visible glow. Group clicks leave the route and answers intact.
+
+Synthetic wrappers do not create Boolean groups in the MV tree. The CRL Questionnaire and FHIR Questionnaire have separate open/close toggles inside the tree pane. FHIR Questionnaire is the native interactive form. Default explicitly evaluates the selected Decision Table row or focused case using its full authored case inputs; changing rows only updates the button target and preserves current answers. Failed or cancelled Default retains the current form. Reset clears the assessment to its background inputs; Default refills answers. Restart after definition changes discards the transient row state: use Default again to load current case inputs. Optional invalid standalone request files appear as warnings and do not block Default. The saved read-only FHIR pane is retired. The default layout opens Source and Tree; native FHIR opens immediately after Tree/Result Questionnaire.
 
 Authority: operator-approved refinement, UX discussions 704, 710, 714/715, 718/719, and 720/721. Machine
 identifiers retain component terminology. CRL/CEL evaluation remains unchanged.
@@ -107,11 +112,10 @@ criteria and inputs, regardless of their owning condition's truth. Blue means
 structural route membership, including No and unknown owners.
 Selected Yes/left branches use the existing green connector glow; selected
 No/right branches use the existing red glow. Unselected branches stay neutral.
-Each selected group's connector uses the same native green/red branch glow as
-its known owner outcome, overriding its manual toggle color. An unknown owner
-receives no automatic green/red; its manual toggle remains independent.
-Only the selected route gets automatic blue/group emphasis in either tree
-or pinned view; Boolean labels and answer choices never get blue highlighting.
+When you turn on a group in the tree, its connectors use the green or red glow
+of the condition that owns it. Pinned Decision Table rows light groups with
+known outcomes automatically. Blue path emphasis stays on the selected route.
+Boolean labels and answer choices never get blue highlighting.
 The selected case's actual operand answers, guard polarity and unknown results
 remain intact; blue and glow are structural reading aids, not truth claims.
 Collapsing a criterion preserves the count and selected traversal. Selecting a

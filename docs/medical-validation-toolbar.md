@@ -6,8 +6,8 @@ and the two questionnaire buttons together. Narrow panes scroll the header horiz
 Group headings use bold text in the theme's textLink.foreground accent color, without glow. The Nautilus log button glows when a log is present, with a tooltip describing its availability. The legend retains the tree's existing
 colors and meanings.
 
-The legend shows Review, Condition, Navigation and Flags. Condition colors also
-explain automatic group connector highlighting along a selected route. The **KE**
+The legend shows Review, Condition, Navigation and Flags. Click **ALL OF** or
+**ANY OF** in the tree to toggle the group’s connector glow. The **KE**
 badge identifies flags raised by the knowledge engineer; Open and Resolved describe
 flag status.
 

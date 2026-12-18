@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import {transformSync} from 'esbuild';
 import {COCKPIT_WEBVIEW_SCRIPT} from './correspondenceCockpit.ts';
+import {FLOW_STYLE} from './flowPaneHtml.ts';
 import {PaneRevealCoordinator} from './paneRevealCoordinator.ts';
 import {initialState,reduce} from './correspondenceEngine.ts';
 import {uncertaintyGuardCandidates,uncertaintyGuardExpanded} from './uncertaintyGuardDisplay.ts';
@@ -171,8 +172,8 @@ it('actual pin toggle keeps keyboard focus but does not request automatic center
  vm.runInContext(code+';toggleFlowPin("root");',c);expect(calls).toContainEqual({key:'root',reveal:false});
 });
 const html=(head='',scripts='')=>`<!doctype html><html><head>${head}</head><body><div id="fcChrome"></div><div id="root"></div><div id="flagDrawer"></div>${scripts}<script>window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});${COCKPIT_WEBVIEW_SCRIPT.replace(/<\/script/gi,'<\\/script')}</script></body></html>`;
-it.skipIf(!browserExecutable)('tree group clicks paint immediately and locally, preserving route colors independently',async()=>{
- const browser=await browserFixture(html());
+it.skipIf(!browserExecutable)('tree groups start dashed and toggle on and off even with a focused case',async()=>{
+ const browser=await browserFixture(html('<style>'+FLOW_STYLE+'</style>'));
  try{
   const send=m=>browser.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(m)}}))`);
   const flow='<svg class="flow-svg" width="300" height="100"><path class="flow-def-edge" data-flow-from="a" data-flow-to="q" d="M10,10L90,70"/><g class="flow-logic-label" data-flow-key="a" data-flow-logic="a" data-flow-logic-kind="all" role="button" tabindex="0"><text>ALL OF</text></g></svg>';
@@ -185,13 +186,37 @@ it.skipIf(!browserExecutable)('tree group clicks paint immediately and locally, 
   await send({...render,gen:5});expect(await read()).toEqual(['true',1]);
   await click();
   expect(await read()).toEqual(['false',0]);
-  await send({type:'unpinnedTreeFocus',gen:5,key:'q',token:'selected',nodeKeys:['q'],operands:[],conditions:[],
-   groupKeys:['a'],groupOutcomes:[{key:'a',result:'true'}]});
+  const focus=result=>send({type:'unpinnedTreeFocus',gen:5,key:'q',token:'selected',nodeKeys:['q'],operands:[],conditions:[],
+   groupKeys:['a'],groupOutcomes:[{key:'a',result}]});
+  const paint=()=>browser.evaluate(`(()=>{
+   const edge=document.querySelector('.flow-def-edge'),halo=document.querySelector('.flow-group-halo');
+   return [getComputedStyle(edge).strokeDasharray!=='none',halo?.classList[1]??null,!!halo&&getComputedStyle(halo).filter!=='none'];
+  })()`);
+  const snapshot=async()=>{
+   await send({type:'requestSnapshot',token:'copy'});
+   return browser.evaluate(`(()=>{
+    const copy=new DOMParser().parseFromString(sent.findLast(m=>m.type==='snapshotDom').html,'text/html');
+    return [!!copy.querySelector('.flow-group-solid'),copy.querySelector('.flow-group-halo')?.classList[1]??null];
+   })()`);
+  };
+  await focus('true');
+  expect(await paint()).toEqual([true,null,false]);
   await click();
   expect(await read()).toEqual(['true',1]);
+  expect(await paint()).toEqual([false,'flow-condition-true',true]);
+  expect(await snapshot()).toEqual([true,'flow-group-orange']);
+  expect(await paint()).toEqual([false,'flow-condition-true',true]);
+  await focus('false');
+  expect(await paint()).toEqual([false,'flow-condition-false',true]);
   await click();
-  expect(await read()).toEqual(['false',1]);
-  expect(await browser.evaluate("!!document.querySelector('.flow-group-halo.flow-condition-true')")).toBe(true);
+  expect(await read()).toEqual(['false',0]);
+  expect(await snapshot()).toEqual([false,null]);
+  expect(await paint()).toEqual([true,null,false]);
+  const key=k=>browser.evaluate(`document.querySelector('[data-flow-logic]').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(k)},bubbles:true,cancelable:true}))`);
+  await key('Enter');
+  expect(await paint()).toEqual([false,'flow-condition-false',true]);
+  await key(' ');
+  expect(await paint()).toEqual([true,null,false]);
  }finally{await browser.close();}
 },30000);
 it.skipIf(!browserExecutable)('Case Reviewer brings the exact terminal into view once, without resetting a subsequent pan',async()=>{
