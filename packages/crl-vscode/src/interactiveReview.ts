@@ -3,16 +3,39 @@ import { decisionSpine,buildCRL,createPresentationCatalog,localCanonicalHandoffs
 import { executionRoutes, type ExecutionRoute } from './executionRoutes';
 import { enumerateInteractiveNative, type Fhir } from './interactiveQuestionnaire';
 import type {WordingTarget} from './presentationProposal';
+import type {QuestionGroupIndex} from './flowPaneHtml';
+import type {InteractiveQuestionControl,QuestionGroupTag} from './lformsReviewControls';
 
 export type QuestionOwner = { library: string; concept: string };
 export type NativeReviewRoute = { keys?: string[]; reason?: string };
-export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:DefinitionOrigin[],disabledReason?:string){
-  const owners=questionReviewOwners(questionnaire,origins),questions:{linkId:string;reason?:string}[]=[];
+export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:DefinitionOrigin[],disabledReason?:string,
+  context?: {index:QuestionGroupIndex; route?:ReadonlySet<string>}): InteractiveQuestionControl[] {
+  const owners=questionReviewOwners(questionnaire,origins),questions:InteractiveQuestionControl[]=[];
+  // REFACTOR:grounded: the same operator occurrence may span several runs of
+  // questions. Its tree key survives changes in questionnaire order and layout.
+  const groupsFor = (owner:QuestionOwner) => {
+    const uses = context?.index.get(identity(owner.library,owner.concept)) ?? [];
+    // One guard can use a question several times. All those paths are
+    // structural. Only a choice between different owners needs a route.
+    const routeOnly=uses.some(u=>u.ownerKey!==uses[0].ownerKey);
+    if(routeOnly && !context?.route)return [];
+    const tags = new Map<string,QuestionGroupTag>();
+    for (const use of uses) {
+      if (context?.route && !context.route.has(use.ownerKey)) continue;
+      const nearest=use.groups.at(-1);
+      if (!nearest || tags.has(nearest.key)) continue;
+      // Keep each complete path. Parallel memberships are independent of nesting.
+      const path=use.groups.map(group=>({operator:group.operator,id:group.key,criterion:group.criterion}));
+      tags.set(nearest.key,{path,routeOnly});
+    }
+    return [...tags.values()];
+  };
   const walk=(items:Fhir[])=>{for(const q of items??[]){if(!['group','display'].includes(q.type)){
     const url=typeof q.definition==='string'?q.definition.split('#')[0].split('|')[0]:undefined;
     const mismatch=url&&origins.some(o=>o.kind==='CaseFeature'&&o.canonical===url);
     const reason=disabledReason??(!owners.has(q.linkId)?mismatch?'This question profile version or occurrence does not match one current source owner.':'This question has no unique source-node identity.':undefined);
-    questions.push({linkId:q.linkId,...reason?{reason}:{}});
+    const owner=owners.get(q.linkId),groups=owner && !reason ? groupsFor(owner) : [];
+    questions.push({linkId:q.linkId,...reason?{reason}:{},...groups.length?{groups}:{}});
   }walk(q.item);}};walk(questionnaire?.item);return questions;
 }
 /** A grouped input can retain the ordinary CPG prefix or use the capable engine's member text. */

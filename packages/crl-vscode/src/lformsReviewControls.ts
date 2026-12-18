@@ -1,11 +1,13 @@
 /// <reference lib="dom" />
 import type { CaseChange } from './caseAnswerChanges';
-export interface InteractiveQuestionControl { linkId: string; reason?: string }
+export interface QuestionGroupTag { path: {id:string;operator:'ALL OF'|'ANY OF';criterion:string}[]; routeOnly: boolean }
+export interface InteractiveQuestionControl { linkId: string; reason?: string; groups?: QuestionGroupTag[] }
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
 export function installLformsReviewControls(mount: HTMLElement, questions: InteractiveQuestionControl[],
   action: (kind: 'focus' | 'edit' | 'flag', linkId: string) => void, enabled: () => boolean,
-  changes?: ReadonlyMap<string,CaseChange>): () => void {
+  changes?: ReadonlyMap<string,CaseChange>, routeCurrent: () => boolean = () => false,
+  selectedGroups:()=>ReadonlySet<string> = ()=>new Set(), toggleGroup?:(key:string)=>void): () => void {
   const doc = mount.ownerDocument, win = doc.defaultView!;
   const owned = new Map<HTMLElement, HTMLElement>();
   const badges = new WeakMap<HTMLElement, HTMLElement>();
@@ -19,7 +21,17 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
         : ['Changed','Previous answer: '+change.previous];
     }
   }
-  function remove(toolbar: HTMLElement) { badges.get(toolbar)?.remove(); toolbar.remove(); }
+  function clearGroups(heading: HTMLElement) {
+    heading.querySelector(':scope > .crl-criterion-path')?.remove();
+    heading.classList.remove('crl-group-highlight');
+    heading.style.removeProperty('--crl-indent');
+    heading.style.removeProperty('--crl-head');
+  }
+  function remove(toolbar: HTMLElement) {
+    if (toolbar.parentElement) clearGroups(toolbar.parentElement);
+    badges.get(toolbar)?.remove();
+    toolbar.remove();
+  }
   const identities = new WeakMap<HTMLElement, string>();
   let stopped = false, pending = false;
   const paths = {
@@ -41,6 +53,9 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
       const linkId = identities.get(toolbar), nodes = linkId === undefined ? undefined : matches.get(linkId);
       if (!nodes || nodes.length !== 1 || nodes[0] !== node) { remove(toolbar); owned.delete(node); }
     }
+    type Row={q:InteractiveQuestionControl;heading:HTMLElement;groups:QuestionGroupTag[];path:QuestionGroupTag['path']};
+    const rows = new Map<Element,Row>();
+    const current=routeCurrent(), active=selectedGroups();
     for (const q of questions) {
       const nodes = matches.get(q.linkId)!;
       // Repeated DOM occurrences cannot be addressed by linkId alone.
@@ -49,11 +64,48 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
       const label = doc.getElementById('label-' + node.id.slice(5));
       const heading = label?.closest<HTMLElement>('lhc-item-question');
       if (!heading || heading.closest('lhc-item') !== node) continue;
+      const groups = q.reason ? [] : q.groups?.filter(g=>g.path.length && (!g.routeOnly || current)) ?? [];
+      rows.set(node,{q,heading,groups,path:[]});
+    }
+    // An independent tag beside a chain must not make it look like a nested group.
+    // Only join an unambiguous path through adjacent, vertically stacked questions.
+    const sibling = (node: Element|null) => node ? rows.get(node) : undefined;
+    for (const [node,row] of rows) {
+      if (!row.groups.length || node.parentElement?.style.display==='grid') continue;
+      const neighbors=[sibling(node.previousElementSibling),sibling(node.nextElementSibling)];
+      const joined=row.groups.filter(g=>neighbors.some(r=>r?.groups.some(other=>other.path[0].id===g.path[0].id)));
+      if (row.groups.length===1) row.path=row.groups[0].path;
+      else if (joined.length===1 && row.groups.length===2 && row.groups.every(g=>g.path.length===1)) row.path=joined[0].path;
+    }
+    // Trace each guide back from its last branch. A parent connects to a
+    // nested label once, even when that child spans many consecutive items.
+    const steps=new Map<Element,{start:boolean;branch:boolean;end:boolean;visible:boolean}[]>();
+    for (const [node,{path}] of [...rows].reverse()) {
+      const before=sibling(node.previousElementSibling)?.path, next=node.nextElementSibling;
+      steps.set(node,path.map((g,i)=>{
+        const start=before?.[i]?.id!==g.id;
+        const branch=!path[i+1] || before?.[i+1]?.id!==path[i+1].id;
+        const end=!next || sibling(next)?.path[i]?.id!==g.id || !steps.get(next)?.[i]?.visible;
+        return {start,branch,end,visible:branch||!end};
+      }));
+    }
+    for (const node of items) {
+      const row=rows.get(node);
+      if (!row) {
+        // LForms may clone an entire row, including our markup but no handlers.
+        for (const h of node.querySelectorAll<HTMLElement>(':scope > lhc-item-question')) {
+          clearGroups(h);
+          for(const orphan of h.querySelectorAll(':scope > .crl-question-review-tools, :scope > .crl-case-change'))orphan.remove();
+        }
+        continue;
+      }
+      const {q,heading,groups,path}=row;
       let toolbar = owned.get(node);
       if (!toolbar || !heading.contains(toolbar)) {
         if (toolbar) remove(toolbar);
         // A cloned heading carries our HTML but none of the original event handlers.
         for (const orphan of heading.querySelectorAll(':scope > .crl-question-review-tools, :scope > .crl-case-change')) orphan.remove();
+        clearGroups(heading);
         toolbar = doc.createElement('span'); toolbar.className = 'crl-question-review-tools';
         toolbar.setAttribute('role', 'group'); toolbar.setAttribute('aria-label', 'Question review controls');
         for (const kind of ['focus', 'edit', 'flag'] as const) {
@@ -79,6 +131,87 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
           toolbar.append(button);
         }
         heading.append(toolbar); owned.set(node, toolbar);
+      }
+      // REFACTOR:grounded: each operator owns a narrow step only for its members.
+      // Use the rendered neighbors so a redraw or edit can move the first label.
+      const describe=(steps:QuestionGroupTag['path'])=>steps.map(p=>p.operator+' — '+p.criterion).join(' › ');
+      const help=groups.map(g=>describe(g.path)).join('\n');
+      const segments=steps.get(node)!;
+      const prior=heading.querySelector<HTMLElement>(':scope > .crl-criterion-path');
+      const signature=JSON.stringify([groups,path,segments]);
+      if (prior?.dataset.layout!==signature && (prior || groups.length)) {
+        clearGroups(heading);
+        if (groups.length) {
+          const rail=doc.createElement('span');
+          rail.className='crl-criterion-path';
+          rail.dataset.layout=signature;
+          rail.title=help;
+          const addTag=(container:HTMLElement,chain:QuestionGroupTag['path'])=>{
+            const g=chain.at(-1)!;
+            const tag=doc.createElement('button');
+            tag.type='button';
+            tag.className='crl-criterion-group';
+            tag.dataset.groupKey=g.id;
+            tag.textContent=g.operator;
+            tag.title='Highlight '+describe(chain);
+            tag.setAttribute('aria-label',tag.title);
+            tag.addEventListener('click',event=>{
+              event.preventDefault();event.stopPropagation();
+              if(!stopped && enabled() && !tag.disabled && mount.contains(tag))toggleGroup?.(g.id);
+            });
+            tag.addEventListener('keydown',event=>{
+              if(event.key==='Enter'||event.key===' ')event.stopPropagation();
+            });
+            container.append(tag);
+          };
+          if (path.length) {
+            rail.classList.add('stepped');
+            const line=21, height=Math.max(groups.length>1?1:0,segments.filter(s=>s.start).length)*line;
+            let offset=0;
+            path.forEach((g,i)=>{
+              const {start,end,visible,branch}=segments[i];
+              if(!visible)return;
+              const segment=doc.createElement('span');
+              segment.className='crl-criterion-segment';
+              segment.dataset.groupKey=g.id;
+              segment.style.setProperty('--level',String(i));
+              if (end) segment.classList.add('end');
+              const top=start?offset:0;
+              if (start) {
+                segment.classList.add('start');
+                segment.style.setProperty('--offset',top+'px');
+                offset+=line;
+                addTag(segment,path.slice(0,i+1));
+              }
+              if (branch) {
+                segment.classList.add('branch');
+                const joint=i===path.length-1 ? height+12 : offset+10;
+                segment.style.setProperty('--joint',joint-top+'px');
+              }
+              rail.append(segment);
+            });
+            heading.style.setProperty('--crl-indent',String(path.length));
+            heading.style.setProperty('--crl-head',height+'px');
+          }
+          // A shared question can participate in independent criteria. Keep
+          // every distinct operator reachable without drawing a false hierarchy.
+          const shown=new Set(path.map(g=>g.id));
+          for (const group of groups) for (const [i,g] of group.path.entries()) {
+            if(shown.has(g.id))continue;
+            shown.add(g.id);
+            addTag(rail,group.path.slice(0,i+1));
+          }
+          heading.prepend(rail);
+        }
+      }
+      heading.classList.toggle('crl-group-highlight',groups.some(g=>g.path.some(p=>active.has(p.id))));
+      for(const part of heading.querySelectorAll<HTMLElement>(':scope > .crl-criterion-path [data-group-key]')) {
+        const pressed=active.has(part.dataset.groupKey!);
+        part.classList.toggle('active-group',pressed);
+        if(part instanceof win.HTMLButtonElement) {
+          part.setAttribute('aria-pressed',String(pressed));
+          part.disabled=!enabled() || !toggleGroup;
+        }
       }
       // The same question controls survive answer edits and LForms redraws.
       const change = changes?.get(q.linkId);
@@ -108,7 +241,12 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
       for (const button of Array.from(toolbar.querySelectorAll<HTMLButtonElement>('button'))) {
         const disabled = !enabled() || !!q.reason;
         if (button.disabled !== disabled) button.disabled = disabled;
-        button.title = q.reason ?? labels[button.dataset.questionReview as keyof typeof labels];
+        const kind=button.dataset.questionReview as keyof typeof labels;
+        button.title = q.reason ?? labels[kind]+(kind==='focus' && help?'\n'+help:'');
+        if (kind==='focus') {
+          if (help) button.setAttribute('aria-description',help);
+          else button.removeAttribute('aria-description');
+        }
       }
     }
   };
@@ -122,6 +260,26 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
 
 export const LFORMS_REVIEW_STYLE = `
 lhc-item-question:has(>.crl-question-review-tools){position:relative;display:block;padding-right:78px;min-height:24px}
+lhc-item-question:has(>.crl-criterion-path.stepped){--step:min(14px,4vw);padding-inline-start:calc(var(--step) * var(--crl-indent) + 3px)!important;padding-block-start:var(--crl-head)!important}
+.crl-criterion-path{display:flex;flex-wrap:wrap;gap:3px;max-width:calc(100% - 78px)}
+.crl-criterion-path.stepped{position:absolute;inset:0 auto -1px 2px;width:0}
+.crl-criterion-segment{position:absolute;top:var(--offset,0px);bottom:0;left:calc(var(--level)*var(--step));width:var(--step);color:#71889e}
+.crl-criterion-segment::before,.crl-criterion-segment.branch::after{content:"";position:absolute;left:4px;pointer-events:none}
+.crl-criterion-segment::before{top:var(--stem,0px);bottom:0;border-left:1px dashed}
+.crl-criterion-segment.branch::after{top:var(--joint);width:calc(var(--step) - 5px);border-top:1px dashed}
+.crl-criterion-segment.start{--stem:18px}
+.crl-criterion-segment.end::before{height:calc(var(--joint) - var(--stem,0px));bottom:auto}
+.crl-criterion-path.stepped .crl-criterion-group{position:absolute;top:1px;left:0}
+.crl-criterion-path.stepped>.crl-criterion-group{left:68px}
+.crl-criterion-path button.crl-criterion-group{cursor:pointer;white-space:nowrap;font:600 11px/16px var(--vscode-font-family,sans-serif);letter-spacing:.03em;color:#324960;background:#eef3f8;border:1px solid #c5d2df;border-radius:3px;padding:0 5px}
+.crl-criterion-path button.crl-criterion-group:hover{border-color:#456582}
+.crl-criterion-group:focus-visible{outline:2px solid #0066b1;outline-offset:1px}
+.crl-criterion-path button.crl-criterion-group.active-group{color:#372600;background:#ffe39a;border-color:#bb8100;box-shadow:0 0 5px #e7ac21}
+.crl-criterion-segment.active-group{color:#986500;filter:drop-shadow(0 0 2px #e7ac21)}
+.crl-criterion-segment.active-group::before,.crl-criterion-segment.active-group::after{border-style:solid;border-width:0}
+.crl-criterion-segment.active-group::before{border-left-width:2px}
+.crl-criterion-segment.active-group::after{border-top-width:2px}
+lhc-item-question.crl-group-highlight{background:#fff5d5;box-shadow:inset 3px 0 #c58a0d}
 .crl-case-change{display:block;width:fit-content;max-width:calc(100% - 78px);font:600 12px/18px var(--vscode-font-family,sans-serif);color:#533600;background:#ffe39a;border-radius:3px;padding:0 5px;overflow-wrap:anywhere}
 .crl-case-change:focus-visible{outline:2px solid var(--vscode-focusBorder,#007fd4)}
 .crl-case-change>span{display:none;font-weight:400}

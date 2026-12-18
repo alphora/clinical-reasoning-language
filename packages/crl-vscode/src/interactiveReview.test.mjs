@@ -1,8 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import {buildCRL,decisionSpine,emitCrlBundle,resolveCelImports,assembleConceptProjections,buildCrlStructure,buildGuardOutlines,nodeKey,conceptDeclRef} from '@smile-digital-health/crl';
 import {collectGuardDefines} from '../../crl/src/ast/guardDefines.ts';
-import {questionReviewOwners,nativeReviewRoutes,reviewCasesForRoute} from './interactiveReview.ts';
-import {expandQuestionInputs,renderFlowPane} from './flowPaneHtml.ts';
+import {questionReviewOwners,questionReviewPresentation,nativeReviewRoutes,reviewCasesForRoute} from './interactiveReview.ts';
+import {criterionQuestionGroups,expandQuestionInputs,renderFlowPane} from './flowPaneHtml.ts';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -45,6 +45,74 @@ describe('interactive review source joins',()=>{
   const feature=emitted.definitionOrigins.find(o=>o.kind==='CaseFeature');expect(feature).toBeDefined();
   expect(questionReviewOwners({item:[{linkId:'q',type:'boolean',definition:feature.canonical+'#Observation.value[x]',text:'Different wording'}]},emitted.definitionOrigins).get('q')).toEqual({library:feature.library,concept:feature.name});
   expect(emitted.definitionOrigins.filter(o=>o.kind==='Decision').every(o=>o.decision&&o.conditions)).toBe(true);
+ });
+ // REFACTOR:grounded: use the same saved questions, profile origins and actual
+ // criterion expressions as the Bleph example. No display text or answer joins.
+ it('keeps the two Bleph ALL OF groups distinct and adds ANY OF only on its route',()=>{
+  const demo=new URL('../../../examples/bleph-medical-validation/',import.meta.url);
+  const read=file=>JSON.parse(readFileSync(new URL(file,demo),'utf8'));
+  const manifest=read('tests/results/questionnaire-manifest-regression.json');
+  const graph=resolveCelImports(fileURLToPath(new URL('src/cel/regression/mv/medical-validation.cel',demo)));
+  const {definitionOrigins}=emitCrlBundle(fileURLToPath(new URL('src/crl/blepharoplasty-blepharoptosis-repair.crl',demo)),{date:'2026-10-08',sourceOrigins:true});
+  const {conceptLayer,defExpr}=assembleConceptProjections(graph),structure=buildCrlStructure(graph);
+  const guardOutlines=buildGuardOutlines(graph,defExpr);
+  const opts={concepts:conceptLayer,defExpr:(lib,name)=>defExpr.get(nodeKey(conceptDeclRef(lib,name))),guardOutlines};
+  const operators=new Map(),index=criterionQuestionGroups(structure,opts,operators);
+  const key=name=>[...guardOutlines].find(([,outline])=>outline.expr.name===name)[0];
+  const first=key('Functional Necessity Documented'),upper=key('Upper Blepharoplasty Evidence');
+  const other=key('Blepharoptosis Repair Evidence'),guard=key('Upper Branch Has Uncertainty');
+  const form=id=>read(manifest.cases.find(r=>r.caseId===id).artifacts.find(a=>a.resourceType==='Questionnaire').path);
+  const describe=(q,keys)=>questionReviewPresentation(q,definitionOrigins,undefined,{index,route:new Set(keys)});
+  const caption=g=>g.operator;
+  const labels=controls=>controls.map(q=>q.groups?.map(g=>caption(g.path.at(-1)))??[]);
+  const ptosis=form('ptosis-mrd-met'),bleph=form('upper-pseudo-mrd-met');
+  expect(labels(describe(ptosis,[first,other]))).toEqual([[],['ALL OF'],['ALL OF'],[],['ALL OF'],['ALL OF']]);
+  const controls=describe(bleph,[first,upper,guard]);
+  expect(labels(controls)).toEqual([[],['ALL OF','ANY OF'],['ALL OF'],[],['ALL OF','ANY OF'],['ALL OF']]);
+  const keyAt=(i,j=0)=>controls[i].groups[j].path[0].id;
+  expect(keyAt(1)).toBe(keyAt(2)); expect(keyAt(4)).toBe(keyAt(5));
+  expect(keyAt(1)).not.toBe(keyAt(4)); expect(keyAt(1,1)).toBe(keyAt(4,1));
+  const check=operators.get(keyAt(1,1));
+  expect(check.ownerKey).toBe(guard); expect(check.disclosures).toContain(guard);
+  const treeOptions={...opts,expandedGuardWhens:new Set(check.disclosures)};
+  expect(renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{expanded:new Set()}}).focusNodes[keyAt(1,1)]).toBeUndefined();
+  const open=renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{expanded:new Set([guard])}});
+  expect(open.focusNodes[keyAt(1,1)]?.logic).toBe(true);
+  expect(controls[1].groups.map(g=>g.path[0].criterion)).toEqual(['Functional Necessity Documented','Upper Branch Has Uncertainty']);
+  expect(labels(describe(bleph,[first,upper])).flat().some(s=>s.startsWith('ANY'))).toBe(false);
+  expect(describe({item:[ptosis.item[1],ptosis.item[1]]},[first]).every(q=>q.reason&&!q.groups)).toBe(true);
+  // Five nested operators, with a fresh occurrence identity for each level.
+  const {expr}=guardOutlines.get(first),[a,b]=expr.operand.operands;
+  for (const kind of ['or','and','or','and']) expr.operand={kind,operands:[a,expr.operand]};
+  const nested=criterionQuestionGroups(structure,opts,operators);
+  const [control]=questionReviewPresentation({item:[ptosis.item[2]]},definitionOrigins,undefined,{index:nested,route:new Set([first])});
+  expect(control.groups).toHaveLength(1);
+  expect(control.groups[0].path.map(caption)).toEqual(['ALL OF','ANY OF','ALL OF','ANY OF','ALL OF']);
+  const ids=control.groups[0].path.map(p=>p.id);
+  expect(new Set(ids).size).toBe(5);
+  for(let i=1;i<ids.length;i++)expect(operators.get(ids[i]).parent).toBe(ids[i-1]);
+  const expanded=expandQuestionInputs(new Set(),[],structure,opts,{library:b.lib,concept:b.name});
+  expect(expanded.has(first)).toBe(true);
+  const tree=renderFlowPane(structure,{...opts,expandedGuardWhens:expanded});
+  for(const id of ids)expect(tree.focusNodes[id].logic).toBe(true);
+  const leaf=tree.conceptOccurrences.find(o=>o.name===b.name);
+  const [keyOfLeaf]=Object.entries(tree.anchors).find(([,v])=>v.segmentIds.includes(leaf.gid));
+  expect(tree.focusNodes[keyOfLeaf]).toMatchObject({owner:first,outline:true,concept:[b.lib,b.name]});
+  // Both uses of the repeated source B are inside one owner. Without any
+  // terminal selection, both occurrences still contribute to the highlight.
+  expr.operand={kind:'or',operands:[{kind:'and',operands:[a,b]},{kind:'and',operands:[b,a]}]};
+  const query=(index,route)=>questionReviewPresentation({item:[ptosis.item[2]]},definitionOrigins,undefined,{index,route})[0].groups;
+  const repeated=query(criterionQuestionGroups(structure,opts));
+  expect(repeated.map(g=>g.routeOnly)).toEqual([false,false]);
+  expect(repeated[0].path[0].id).toBe(repeated[1].path[0].id);
+  expect(repeated[0].path[1].id).not.toBe(repeated[1].path[1].id);
+  // A separate recommendation uses exactly the same source as its direct guard.
+  const action={nodeKey:'guarded',nodeId:'guarded',lib:b.lib,decision:structure[0].decision,kind:'action',label:'Met',
+    actionKind:'recommend-activity',location:{},refKeys:['activity',b.nodeKey],children:[]};
+  const guarded=criterionQuestionGroups([{...structure[0],children:[...structure[0].children,action]}],opts);
+  expect(query(guarded)).toBeUndefined();
+  expect(query(guarded,new Set(['guarded']))).toBeUndefined();
+  expect(query(guarded,new Set([first])).map(g=>g.routeOnly)).toEqual([true,true]);
  });
  it('focus expansion exposes the real Bleph question inside its collapsed INPUT group',()=>{
   const graph=resolveCelImports(fileURLToPath(new URL('../../../examples/bleph-medical-validation/src/cel/regression/mv/medical-validation.cel',import.meta.url)));

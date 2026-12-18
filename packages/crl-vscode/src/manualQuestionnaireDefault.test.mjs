@@ -2,6 +2,65 @@
 import {it,expect} from 'vitest';
 import {interactiveQuestionnaireHtml} from './interactiveQuestionnaireHtml';
 import {browserExecutable,browserFixture} from '../test/browserHarness.mjs';
+it.skipIf(!browserExecutable)('real LForms shows only actual members, preserves the focused label, and handles nested or repeated groups',async()=>{
+ const html=interactiveQuestionnaireHtml('test','file:',name=>new URL('../media/lforms/'+name,import.meta.url).href)
+  .replace('<script nonce="test" src=',`<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script><script nonce="test" src=`);
+ const b=await browserFixture(html);
+ try {
+  await b.rpc('Emulation.setDeviceMetricsOverride',{width:300,height:900,deviceScaleFactor:1,mobile:false});
+  const send=m=>b.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify({token:1,evaluationId:'case',...m})}}))`);
+  const item=Array.from({length:5},(_,i)=>({linkId:String(i+1),type:'boolean',text:'Question '+(i+1)}));
+  const q={resourceType:'Questionnaire',url:'urn:criteria',status:'active',item};
+  const response={resourceType:'QuestionnaireResponse',questionnaire:q.url,subject:{reference:'Patient/p'},item:item.map(({linkId})=>({linkId,answer:[{valueBoolean:true}]}))};
+  const step=(id,operator='ALL OF')=>({id,operator,criterion:'Check'});
+  const group={path:[step('shared')],routeOnly:true};
+  const questions=item.map(({linkId},i)=>({linkId,groups:i%2?[]:[group]}));
+  const review={questions,manualGroups:{epoch:1,revision:0,keys:[]},outcomes:[{label:'To do'}]};
+  await send({type:'initial',states:[{id:'one',label:'One'}],defaults:{label:'Example'},loadingCase:true});
+  await send({type:'result',savedForm:true,savedResult:'Met',terminal:true,questionnaire:q,response,review,activities:[],caseChanges:[{linkId:'3',previous:'No'}]});
+  await b.until(()=>b.evaluate("sent.some(m=>m.type==='savedCaseReady')"),'saved form');
+  const labels=()=>b.evaluate("[...document.querySelectorAll('.crl-criterion-group')].map(n=>n.textContent)");
+  const lit=()=>b.evaluate("[...document.querySelectorAll('lhc-item-question')].map(n=>n.classList.contains('crl-group-highlight'))");
+  expect(await labels()).toEqual(['ALL OF','ALL OF','ALL OF']);
+  expect(await b.evaluate("document.querySelectorAll('.crl-criterion-segment.start.end.branch').length")).toBe(3);
+  await b.evaluate("window.group=document.querySelectorAll('.crl-criterion-group')[1];group.focus()");
+  async function space(){
+   for (const type of ['keyDown','keyUp'])await b.rpc('Input.dispatchKeyEvent',{type,key:' ',code:'Space',windowsVirtualKeyCode:32});
+  }
+  await space();
+  expect(await b.evaluate("sent.at(-1)")).toEqual({type:'toggleLogicGroup',epoch:1,key:'shared',token:1,evaluationId:'case'});
+  const on={epoch:1,revision:1,keys:['shared']};
+  await send({type:'manualGroups',manualGroups:on});
+  await send({type:'review',review});
+  expect(await lit()).toEqual([true,false,true,false,true]);
+  expect(await b.evaluate("document.activeElement===group && group.getAttribute('aria-pressed')==='true' && !!group.closest('lhc-item-question').querySelector('.crl-case-change')")).toBe(true);
+  await space();
+  expect(await b.evaluate("sent.filter(m=>m.type==='toggleLogicGroup').length")).toBe(2);
+  await send({type:'manualGroups',manualGroups:{epoch:1,revision:2,keys:[]}});
+  await send({type:'manualGroups',manualGroups:on});await send({type:'manualGroups',evaluationId:'old',manualGroups:{...on,epoch:2}});
+  expect((await lit()).some(Boolean)).toBe(false);
+  const path=Array.from({length:5},(_,i)=>step('nested'+i,i%2?'ANY OF':'ALL OF'));
+  questions.forEach((q,i)=>q.groups=[{path:path.slice(0,i+1),routeOnly:false}]);
+  await send({type:'review',review});
+  expect(await labels()).toEqual(['ALL OF','ANY OF','ALL OF','ANY OF','ALL OF']);
+  expect(await b.evaluate("[...document.querySelectorAll('.crl-criterion-group')].every(t=>t.getBoundingClientRect().right<t.closest('lhc-item-question').querySelector('.crl-question-review-tools').getBoundingClientRect().left)")).toBe(true);
+  await send({type:'manualGroups',manualGroups:{epoch:1,revision:3,keys:['nested2']}});
+  expect(await lit()).toEqual([false,false,true,true,true]);
+  const overlap=id=>[{path:[step('root'),step(id)],routeOnly:true},{path:[step('root'),step('other')],routeOnly:true}];
+  await b.evaluate("document.querySelector('lhc-item').parentElement.style.display='grid'");
+  questions.forEach((q,i)=>q.groups=i?[]:overlap('first'));
+  await send({type:'review',review});expect(await labels()).toHaveLength(3);
+  questions[0].groups=overlap('second');
+  await send({type:'review',review});
+  await b.evaluate("document.querySelectorAll('.crl-criterion-group')[1].click()");
+  expect(await b.evaluate("sent.at(-1).key")).toBe('second');
+  expect(await b.evaluate("sent.some(m=>m.type==='answersChanged')")).toBe(false);
+  await b.evaluate("[...document.querySelectorAll('label')].find(e=>e.textContent.trim()==='No').click()");
+  await b.until(()=>b.evaluate("sent.some(m=>m.type==='answersChanged')"),'edit');
+  expect(await labels()).toEqual([]);
+  await send({type:'review',review});expect(await labels()).toEqual([]);
+ }finally{await b.close();}
+},30000);
 it.skipIf(!browserExecutable)('real LForms Default is manual; availability and failures retain form/answers; success replaces it',async()=>{
  const nonce='test',html=interactiveQuestionnaireHtml(nonce,'file:',name=>new URL('../media/lforms/'+name,import.meta.url).href)
   .replace('<script nonce="test" src=',`<script nonce="test">window.sent=[];window.acquireVsCodeApi=()=>({postMessage:m=>sent.push(m)});</script><script nonce="test" src=`);
@@ -14,12 +73,12 @@ it.skipIf(!browserExecutable)('real LForms Default is manual; availability and f
   await send({type:'initial',token:1,states:[],defaults:{label:'First row'},initialStateError:'request-1/request-bundle.json: invalid bundle'});
   expect(await browser.evaluate(`document.querySelector('h1').textContent`)).toBe('FHIR Questionnaire');
   expect(await browser.evaluate(`!document.getElementById('more').open &&
-    document.querySelector('#more #codeset')!==null && document.getElementById('default').getClientRects().length===0`)).toBe(true);
-  await browser.evaluate(`document.querySelector('#more summary').click()`);
+    document.querySelector('#more #codeset')!==null && !!document.querySelector('#form-actions #default + #reset + #start')`)).toBe(true);
   expect(await browser.evaluate(`document.getElementById('default').getBoundingClientRect().height>=24`)).toBe(true);
   expect(await browser.evaluate(`document.getElementById('default').disabled`)).toBe(false);
   expect(await browser.evaluate(`document.getElementById('start').getBoundingClientRect().height>=24 && getComputedStyle(document.getElementById('cancel')).display==='none'`)).toBe(true);
   expect(await browser.evaluate(`document.getElementById('status').textContent`)).toContain('request-1/request-bundle.json: invalid bundle');
+  expect(await browser.evaluate(`document.getElementById('status').textContent`)).not.toContain('More');
   await browser.evaluate(`document.getElementById('default').click()`);expect(await browser.evaluate(`sent.at(-1).type`)).toBe('default');
   await send({type:'result',token:1,evaluationId:'first',states:[{id:'row-default:first',label:'Empty assessment — First row'}],selectedId:'row-default:first',defaulted:true,defaultLabel:'First row',questionnaire:q,response,subject:'Patient/p',activities:['Met'],review:{questions:[{linkId:'one'}],outcomes:[]}});
   await browser.until(()=>browser.evaluate(`document.querySelectorAll('[data-question-review]').length===3 && !document.getElementById('continue').disabled`),'native form');
@@ -30,13 +89,15 @@ it.skipIf(!browserExecutable)('real LForms Default is manual; availability and f
   expect(await browser.evaluate(`(()=>{
     const actions=document.getElementById('form-actions'),reset=document.getElementById('reset'),start=document.getElementById('start');
     return actions.previousElementSibling===document.getElementById('form') && actions.querySelector('#continue').textContent==='Continue' &&
-      reset.nextElementSibling===start && actions.scrollWidth<=actions.clientWidth &&
+      reset.previousElementSibling.id==='default' && reset.nextElementSibling===start && actions.scrollWidth<=actions.clientWidth &&
+      Math.abs(actions.querySelector('#continue').offsetTop-reset.offsetTop)<1 &&
       start.getBoundingClientRect().right<=innerWidth && Math.abs(reset.getBoundingClientRect().top-start.getBoundingClientRect().top)<1;
   })()`)).toBe(true);
   await send({type:'defaults',token:1,label:'Second row'});
   expect(await browser.evaluate(`document.getElementById('assessment').textContent`)).toBe('First row');
   expect(await browser.evaluate(`original===document.querySelector('wc-lhc-form')`)).toBe(true);
   await browser.evaluate(`document.getElementById('default').click()`);await send({type:'error',token:1,message:'Failed candidate'});
+  expect(await browser.evaluate(`!!document.querySelector('#form-feedback #status') && !document.getElementById('more').open`)).toBe(true);
   expect(await browser.evaluate(`original===document.querySelector('wc-lhc-form') && LForms.Util.getFormFHIRData('QuestionnaireResponse','R4',document.getElementById('form')).item[0].answer[0].valueBoolean===false`)).toBe(true);
   expect(await browser.evaluate(`document.getElementById('continue').disabled`)).toBe(false);
   await browser.evaluate(`document.getElementById('form').style.minHeight="1000px";
@@ -71,10 +132,10 @@ it.skipIf(!browserExecutable)('real LForms Default is manual; availability and f
   expect(await browser.evaluate(`document.getElementById('status').textContent`)).toContain('Ready for an empty assessment.');
   expect(await browser.evaluate(`document.getElementById('status').textContent`)).toContain('Default to load');
   expect(await browser.evaluate(`!document.querySelector('wc-lhc-form')&&!document.getElementById('start').disabled`)).toBe(true);
-  await browser.evaluate(`document.getElementById('default').click();document.querySelector('#more summary').click();
+  await browser.evaluate(`document.getElementById('default').click();
     document.getElementById('cancel').focus();document.getElementById('cancel').click()`);
   await send({type:'cancelled',token:4,message:'Cancelled'});
-  expect(await browser.evaluate(`document.activeElement===document.querySelector('#more summary')`)).toBe(true);
+  expect(await browser.evaluate(`document.activeElement.id==='default' && !document.getElementById('more').open`)).toBe(true);
   await browser.evaluate(`document.getElementById('start').click()`);
   expect(await browser.evaluate(`sent.at(-1).type`)).toBe('start');
   await send({type:'definitionStale',token:5,message:'Policy definitions changed.'});

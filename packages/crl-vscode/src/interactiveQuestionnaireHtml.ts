@@ -18,7 +18,6 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   const reset = doc.getElementById("reset"), cancel = doc.getElementById("cancel"), status = doc.getElementById("status");
   const feedback = doc.getElementById("feedback");
   const content = doc.getElementById("questionnaire"), loading = doc.getElementById("loading");
-  const more = doc.getElementById("more");
   // Keep the jumps local to this webview and move the keyboard starting point too.
   for (const position of ["top", "bottom"]) {
     doc.getElementById("jump-" + position).addEventListener("click", (event: Event) => {
@@ -30,7 +29,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let initiator: any;
   const feedbackFor = (button: any) => {
     initiator = button;
-    const area = doc.getElementById(button === next || button === start ? "form-feedback" : "setup-feedback");
+    const area = doc.getElementById(button ? "form-feedback" : "setup-feedback");
     if (feedback.parentElement !== area) area.append(feedback);
   };
   const mount = doc.getElementById("form"), outcomes = doc.getElementById("outcomes");
@@ -66,10 +65,17 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     }
   }
   let reviewDispose: (() => void) | undefined, review: any, evaluationId = '', outcomeValid = false;
+  let groupEpoch=-1, groupRevision=-1, selectedGroups=new Set<string>();
+  function acceptGroups(groups?:{epoch:number;revision:number;keys:string[]}) {
+    if(!groups || groups.epoch<groupEpoch || (groups.epoch===groupEpoch && groups.revision<=groupRevision))return;
+    groupEpoch=groups.epoch;groupRevision=groups.revision;selectedGroups=new Set(groups.keys);
+  }
   function attachReviewControls(){
     reviewDispose?.();
     reviewDispose=reviewControls?.(mount,review?.questions??[],
-      (action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy&&!stale&&ready,changes);
+      (action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy&&!stale&&ready,changes,
+      ()=>outcomeValid&&!invalidReference&&!stale&&!editError,
+      ()=>selectedGroups,key=>send('toggleLogicGroup',{evaluationId,key,epoch:groupEpoch}));
   }
   function clearChanges(){
     changes.clear();
@@ -270,13 +276,13 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       select.hidden = m.states.length < 2;
       doc.getElementById("codeset-label").hidden = m.states.length < 2;
       subject = m.subject;
-      status.textContent = m.error || (m.initialStateError ? `Initial requests could not be loaded: ${m.initialStateError} Open More and select Default to load the selected row.` : m.states.length ? "Select Start, or open More and select Default to load the selected row." : "Open More and select Default to load the selected row, or add an initial request to start an empty assessment.");
+      status.textContent = m.error || (m.initialStateError ? `Initial requests could not be loaded: ${m.initialStateError} Select Default to load the selected row.` : m.states.length ? "Select Start to begin or Default to load the selected row." : "Select Default to load the selected row, or add an initial request to start an empty assessment.");
       if(m.loadingCase){busy=true;status.textContent='';}
       controls();
     } else if (m.type === "cancelled") {
       token = m.token;if(!defaultBusy)outcomeValid=false;defaultBusy=false; busy = false; transitioning = false; if (m.id) select.value = m.id; status.textContent = m.message; controls();
       if(doc.activeElement===cancel || doc.activeElement===doc.body) {
-        (initiator === defaults && !more.open ? more.querySelector('summary') : initiator)?.focus({preventScroll:true});
+        initiator?.focus({preventScroll:true});
       }
     } else if (m.type === "reset") {
       adHoc=false;
@@ -285,19 +291,27 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       next.removeAttribute('title');
       if (m.id) select.value = m.id;
       showAssessment(m.label ? (m.emptyAssessment ? m.label : 'Initial state: '+m.label) : undefined);
-      status.textContent = m.emptyAssessment ? "Ready for an empty assessment. Select Start, or open More and select Default to load the selected row." : "Select Start to begin."; controls();
+      status.textContent = m.emptyAssessment ? "Ready for an empty assessment. Select Start to begin or Default to load the selected row." : "Select Start to begin."; controls();
       if(doc.activeElement===reset || doc.activeElement===doc.body)start.focus({preventScroll:true});
     } else if(m.token===token && m.type==='reviewError'){status.textContent=m.message;
+    } else if(m.token===token && m.type==='manualGroups' && m.evaluationId===evaluationId){
+      acceptGroups(m.manualGroups);
+      mount.dispatchEvent(new w.Event('crl-review-state'));
     } else if(m.token===token && m.type==='review' && m.evaluationId===evaluationId){
+      // A disclosure render ACK refreshes verdicts too. Keep the focused group
+      // button mounted while the same questions remain on screen.
+      const changed=JSON.stringify(review?.questions)!==JSON.stringify(m.review?.questions);
       review=m.review;
+      acceptGroups(review?.manualGroups);
       if(outcomeValid && typeof review?.terminal==='boolean')terminal=review.terminal;
       if(outcomeValid)showOutcomes(activityLabels);
-      if(ready)attachReviewControls();
+      if(ready && changed)attachReviewControls();
       controls();
     } else if (m.token === token && m.type === "result") {
       if(m.states){select.replaceChildren();for(const state of m.states){const option=doc.createElement('option');option.value=state.id;option.textContent=state.label;select.append(option);}select.value=m.selectedId;select.hidden=m.states.length<2;doc.getElementById('codeset-label').hidden=m.states.length<2;}
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
       review=m.review;evaluationId=m.evaluationId;
+      acceptGroups(review?.manualGroups);
       savedCaseResult=!!m.savedForm;
       terminal=m.terminal===true;
       adHoc=m.adHoc ?? (!m.savedForm && !m.defaulted);
@@ -367,6 +381,7 @@ lhc-item-question:has(>.crl-question-review-tools)>.lhc-de-input-unit{width:100%
 #questionnaire[data-ad-hoc] h1{color:var(--vscode-foreground,#333);text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
 #ad-hoc{font:600 12px/18px var(--vscode-font-family,sans-serif);color:#362600;background:#ffe393;border-radius:3px;padding:1px 5px;white-space:nowrap}
 #form-actions{margin-top:12px}.assessment-actions{display:flex;gap:6px;margin-inline-start:auto;flex-wrap:wrap}#status{flex:1 1 11em;overflow-wrap:anywhere;margin:8px 0}
+@media(max-width:340px){#form-actions button{padding-inline:5px}}
 #assessment,#codeset-label{overflow-wrap:anywhere}
 .jump{display:block;margin-inline-start:auto;width:max-content;font-size:12px;line-height:24px;color:var(--vscode-textLink-foreground,#356090);text-decoration:none}
 .jump:hover,.jump:focus-visible{text-decoration:underline}
@@ -383,8 +398,7 @@ header h1{margin:0 0 8px}
 <header><h1>FHIR Questionnaire</h1><span id="ad-hoc" role="status" hidden>Ad hoc</span><a class="jump" id="jump-bottom" href="#jump-top">↓ Bottom</a></header>
 <div id="setup" class="questionnaire-actions">
 <details id="more"><summary>More</summary><div class="questionnaire-actions">
-<label id="codeset-label" for="codeset">Initial state</label><select id="codeset"></select>
-<button id="default" disabled>Default</button></div>
+<label id="codeset-label" for="codeset">Initial state</label><select id="codeset"></select></div>
 <p id="assessment" hidden></p></details>
 </div>
 <div id="setup-feedback" aria-live="polite">
@@ -394,7 +408,7 @@ header h1{margin:0 0 8px}
 <div id="form"></div>
 <div id="form-actions" class="questionnaire-actions" role="group" aria-label="Questionnaire actions">
 <button id="continue" disabled>Continue</button>
-<span class="assessment-actions"><button id="reset" title="Clear the current form and return to the starting state">Reset</button><button id="start">Start</button></span>
+<span class="assessment-actions"><button id="default" disabled>Default</button><button id="reset" title="Clear the current form and return to the starting state">Reset</button><button id="start">Start</button></span>
 </div>
 <div id="form-feedback" aria-live="polite"></div>
 <section id="results" aria-labelledby="result-heading" aria-live="polite" hidden><h2 id="result-heading">Result</h2><div id="outcomes"></div></section>

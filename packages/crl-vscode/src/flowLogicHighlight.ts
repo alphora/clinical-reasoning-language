@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 /** Manual and route reading aids share one glow; neither changes evaluation. */
-export function installFlowLogicHighlight(root: HTMLElement) {
+export function installFlowLogicHighlight(root: HTMLElement, forward?: (key:string)=>boolean) {
   const events = new root.ownerDocument.defaultView!.AbortController();
   const active = new Set<string>(), parents = new Map<string,string>();
   type Outcome = {key:string;result:'true'|'false'};
@@ -40,6 +40,7 @@ export function installFlowLogicHighlight(root: HTMLElement) {
     const g=(e.target as Element).closest?.<SVGGElement>('[data-flow-logic]');if(!g)return;
     e.preventDefault();e.stopPropagation();
     const key=g.dataset.flowLogic!;
+    if (forward?.(key)) return;
     if(active.delete(key)) {
       for(const candidate of active) {
         const seen=new Set<string>();let p=parents.get(candidate);
@@ -49,6 +50,7 @@ export function installFlowLogicHighlight(root: HTMLElement) {
     update();
   }, { signal: events.signal });
   return {update,
+    setManual(keys:string[]){active.clear();for(const key of keys)active.add(key);update();},
     treeRoute(keys:string[],outcomes:Outcome[]=[]){treeRoute=route(keys,outcomes);update();},
     pinnedRoute(keys:string[],outcomes:Outcome[]=[]){pinnedRoute=route(keys,outcomes);update();},
     reset(){clearPaint();active.clear();treeRoute.clear();pinnedRoute.clear();parents.clear();},
@@ -57,6 +59,7 @@ export function installFlowLogicHighlight(root: HTMLElement) {
 }
 export const FLOW_LOGIC_STYLE = `
 .flow-logic-label:focus-visible{outline:1px solid var(--vscode-focusBorder,#3794ff);outline-offset:3px;}
+.flow-logic-label[aria-pressed=true]>text{filter:drop-shadow(0 0 3px #e7ac21);text-decoration:underline;}
 .flow-pointer-interaction .flow-logic-label:focus{outline:none;}
 .flow-def-edge.flow-group-solid{stroke:#fff;stroke-width:1.25;stroke-dasharray:none;}
 .flow-group-halo{fill:none;stroke:#fff;stroke-width:1.25;stroke-dasharray:none;pointer-events:none;vector-effect:non-scaling-stroke;}

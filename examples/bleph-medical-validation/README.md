@@ -40,7 +40,9 @@ The guard is a Criterion combining two membership checks with `or`, displayed as
 
 ## Interactive questionnaire
 
-Open **FHIR Questionnaire** and choose an example in the Case Reviewer. The saved form loads without another evaluation. Use **More** → **Default** to restore the selected case after editing answers. **Continue** is below the questions. **Bottom** and **Top** move between the case header and the actions.
+Open **FHIR Questionnaire** and choose an example in the Case Reviewer. The saved form loads without another evaluation. Use **Default** beside **Reset** to restore the selected case after editing answers. **Continue** is below the questions. **Bottom** and **Top** move between the case header and the actions.
+
+Try **Upper blepharoplasty — pseudo-MRD 2.0 mm or less**. Select **ANY OF** beside the daily activity question. The daily activity and skin finding questions light up together, skipping the questions between them. The tree opens **Upper Branch Has Uncertainty**. Select its **ANY OF** to clear both highlights. Each **ALL OF** belongs to a different check and can be highlighted separately.
 
 For an empty interview, choose the starter request under **More** and select **Start**. The synthetic patient and request start with the cosmetic purpose question unanswered. **Reset** and **Start** are together below the questions.
 

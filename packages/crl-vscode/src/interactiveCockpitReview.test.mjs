@@ -16,6 +16,7 @@ import {fileURLToPath} from 'node:url';
 const file=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ast=ts.createSourceFile('host.ts',file,ts.ScriptTarget.Latest,true);
 const root=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='registerCorrespondenceCockpit');
 const names=['describeInteractiveReview','interactiveContextCurrent','interactiveRoutes','interactiveVerdict','interactiveWordingTarget','interactiveQuestionAction','refreshInteractiveQuestionRequest','saveInteractiveQuestion','invalidateInteractiveEdit','flushQuestionFocus','acceptQuestionFocusResult','handleDecisionTableMessage'];
+names.push('groupSnapshot','resetLogicGroups','publishGroups','interactiveGroups','toggleLogicGroup');
 const code=names.map(name=>root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
 function fixture(){
  const writes=[],paints=[],actions=[],payloads=[];let pick={state:'pass'},failPersist=false,allow=true;
@@ -27,6 +28,9 @@ function fixture(){
   cockpitDisposed:false,indexVersion:1,mvRevision:1,mvSidecarPath:'sidecar',mode:'medical-validation',currentCel:context.cel,
   routesForCase:id=>c.entries.filter(entry=>entry.caseId===id).map(entry=>entry.route),
   reviewByCaseId:{},notesByCaseId:{},crlStructure:[{nodeKey:'root',lib:'L',decision:'D',children:[{nodeKey:'owner',children:[]}]}],
+  interactiveGroupCache:undefined,criterionQuestionGroups:()=>new Map(),conceptLayer:[],buildDefExprResolver:()=>undefined,guardOutlines:new Map(),
+  manualGroups:new Set(),groupEpoch:1,groupRevision:0,groupCase:'one',reviewer:{id:'one'},
+  interactiveQuestionnaire:{syncGroups:s=>actions.push(['form',s])},
   interactiveRouteCache:undefined,nativeReviewRoutes:()=>[{keys:route.nodeKeys}],reviewCasesForRoute,tableEntries:()=>c.entries,entries:[{caseId:'one',route},{caseId:'other',route:{nodeKeys:['different'],terminalKind:'produced'}}],
   pinnedVerdict:()=>({state:'unreviewed',label:'To do'}),REVIEW_ORDER:['unreviewed','pass','fail','pending'],REVIEW_LABEL:{unreviewed:'To do',pass:'Pass',fail:'Fail',pending:'Pending'},
   setAllReviewState,persistMv:map=>{if(failPersist)return false;writes.push(map);return true;},renderPane:p=>paints.push(p),renderTreeChrome:()=>paints.push('chrome'),driveDoneOverlay:()=>paints.push('tree'),cockpitAgentBridge:{notifyChanged:()=>{}},
@@ -39,6 +43,46 @@ function fixture(){
  vm.runInContext(transformSync(code,{loader:'ts',target:'es2022'}).code,c);
  return{c,context,target,writes,paints,actions,payloads,pick:p=>pick=p,deny:()=>allow=false,failPersist:()=>failPersist=true};
 }
+it('shares occurrence keys, reveals a folded guard, and retires the old case even on the same tree',()=>{
+ const {c,context,target,actions,writes,paints}=fixture();
+ const view=target.view;view.indexVersion=1;view.focusNodes.outer={logic:true};view.focusNodes.not={logic:true};
+ const candidates=new Map([['root',{}]]);
+ Object.assign(c,{expandedGuardWhens:new Set(),expandedUncertaintyGuards:new Set(),collapsedUncertaintyGuards:new Set(['root']),
+   uncertaintyGuardCandidates:()=>candidates,projectFlowStructure:x=>x,computeForcedUncertainty:()=>new Map(),uncertaintyGuardExpanded:()=>false});
+ context.prepared.definitionOrigins=[{kind:'CaseFeature',canonical:'urn:q',library:'L',name:'A'}];
+ context.result.questionnaire.item[0].definition='urn:q';
+ c.criterionQuestionGroups=(_s,_o,operators)=>{
+   operators.set('outer',{ownerKey:'root',disclosures:[]});
+   operators.set('inner',{ownerKey:'root',parent:'outer',disclosures:['root','criterion']});
+   return new Map([['["L","A"]',[{ownerKey:'root',groups:[{key:'inner',operator:'ANY OF',criterion:'Guard'}]},
+     {ownerKey:'other',groups:[]}]]]);
+ };
+ c.toggleLogicGroup('not',1);c.toggleLogicGroup('outer',1,context);c.toggleLogicGroup('inner',1);
+ expect(actions).toHaveLength(0);
+ c.toggleLogicGroup('outer',1);
+ expect(actions.at(-2)[1].manualGroups).toEqual({epoch:1,revision:1,keys:['outer']});
+ expect(actions.at(-1)).toEqual(['form',c.groupSnapshot()]);
+ c.toggleLogicGroup('inner',1,context);
+ expect(c.groupSnapshot()).toEqual({epoch:1,revision:2,keys:['outer','inner']});
+ expect([...c.expandedGuardWhens]).toEqual(['root','criterion']);
+ expect(c.collapsedUncertaintyGuards.size).toBe(0);expect([...c.expandedUncertaintyGuards]).toEqual(['root']);
+ expect(paints).toEqual(['tree']);
+ c.toggleLogicGroup('outer',1);
+ expect(c.groupSnapshot().keys).toEqual([]);
+ context.outcomeCurrent=()=>false;c.toggleLogicGroup('inner',1,context);
+ expect(c.groupSnapshot().revision).toBe(3);
+ c.toggleLogicGroup('outer',1);c.resetLogicGroups('one');
+ expect(c.groupSnapshot().keys).toEqual(['outer']);
+ context.caseId='one';context.outcomeCurrent=()=>true;
+ c.reviewer.id='two';c.toggleLogicGroup('inner',1,context);
+ expect(c.groupSnapshot().keys).toEqual(['outer']);
+ c.reviewer.id=undefined;c.toggleLogicGroup('inner',1,context);
+ expect(c.groupSnapshot().keys).toEqual(['outer','inner']);
+ c.resetLogicGroups('two');c.toggleLogicGroup('outer',1);c.toggleLogicGroup('inner',1,context);
+ expect(c.groupSnapshot()).toEqual({epoch:2,revision:0,keys:[]});
+ expect(actions.at(-2)[1]).toEqual({type:'manualGroups',gen:2,manualGroups:c.groupSnapshot()});
+ expect(writes).toEqual([]);
+});
 it('requires a reached terminal and keeps Continue available while another branch awaits an answer',()=>{
  const f=fixture();
  const terminal=()=>f.c.describeInteractiveReview(f.context).terminal;
@@ -55,6 +99,31 @@ it('requires a reached terminal and keeps Continue available while another branc
  expect(terminal()).toBe(false);
  f.c.entries=[];f.context.savedResult='No result';
  expect(terminal()).toBe(false);
+});
+it('resolves repeated questions against the saved or live path, never an earlier case',()=>{
+ const f=fixture(),{context,c}=f;
+ context.prepared.definitionOrigins=[{kind:'CaseFeature',canonical:'urn:q',library:'L',name:'A'}];
+ context.result.questionnaire.item[0].definition='urn:q';
+ context.caseId='one';context.savedResult='Met';c.canReviewCase=()=>true;
+ let builds=0;
+ c.criterionQuestionGroups=()=>{
+  builds++;
+  return new Map([['["L","A"]',[
+   {ownerKey:'root',groups:[{key:'k',operator:'ALL OF',criterion:'Documentation'}]},
+   {ownerKey:'different',groups:[]},
+  ]]]);
+ };
+ const current=()=>c.describeInteractiveReview(context).questions[0].groups;
+ expect(current()).toEqual([{path:[{operator:'ALL OF',id:'k',criterion:'Documentation'}],routeOnly:true}]);
+ context.savedResult=undefined;
+ c.nativeReviewRoutes=()=>[{keys:['different']}];
+ expect(current()).toBeUndefined();
+ c.interactiveRouteCache=undefined;c.nativeReviewRoutes=()=>[];
+ expect(current()).toBeUndefined();
+ expect(builds).toBe(1);
+ c.indexVersion++;c.nativeReviewRoutes=()=>[{keys:['root']}];
+ expect(current()[0].path[0].criterion).toBe('Documentation');
+ expect(builds).toBe(2);
 });
 it('a saved result reviews only the current case and rechecks ownership after the menu',async()=>{
  for (const change of ['none','edited','advanced','reloaded','removed']) {
@@ -90,9 +159,9 @@ it('actual question handler routes focus to the chosen table row and flags to it
  // REFACTOR:grounded: a standalone assessment has no case, even over a focused table.
  await f.c.interactiveQuestionAction(f.context,'flag','q');expect(f.actions.at(-1)).toEqual(['flag','reveal','gid',2,'validation',f.target.session,null]);
 });
-it('question Focus selects the structural owner then waits for the exact question render ACK',async()=>{
+it('question Focus selects the component and waits for that same question render ACK',async()=>{
  const f=fixture();f.target.view.acked=false;
- await f.c.interactiveQuestionAction(f.context,'focus','q');expect(f.actions).toContainEqual(['focus','owner']);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='focusQuestionNode')).toBe(false);
+ await f.c.interactiveQuestionAction(f.context,'focus','q');expect(f.actions.filter(a=>a[0]==='focus')).toEqual([['focus','key']]);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='focusQuestionNode')).toBe(false);
  f.c.acceptQuestionFocusResult(f.target.view,{...f.target.view.questionFocus,status:'armed'});
  f.target.view.acked=true;f.c.flushQuestionFocus(f.target.view);expect(f.actions.find(a=>a[0]==='post'&&a[1].type==='focusQuestionNode')[1]).toMatchObject({key:'key',gen:2});
 });
@@ -126,6 +195,7 @@ it('real owner disclosure renders synchronously before Focus arms the new genera
  const actual=['interactiveQuestionTarget','focusTreeNode','selectTreeTraversal'].map(name=>root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
  vm.runInContext(transformSync(actual,{loader:'ts',target:'es2022'}).code,f.c);
  await f.c.interactiveQuestionAction(f.context,'focus','q');expect(f.actions[0]).toEqual(['render',3]);expect(view.questionFocus.gen).toBe(3);expect(view.acked).toBe(false);
+ expect(f.c.unpinnedFocus.key).toBe('key');
  expect(f.actions.find(a=>a[0]==='post')[1]).toMatchObject({type:'armQuestionFocus',gen:3,key:'key'});
  const render=root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='renderPane');expect(render.modifiers?.some(m=>m.kind===ts.SyntaxKind.AsyncKeyword)??false).toBe(false);
  expect(render.getText(ast).indexOf('v.acked = false')).toBeLessThan(render.getText(ast).indexOf('if (pane === "source")'));

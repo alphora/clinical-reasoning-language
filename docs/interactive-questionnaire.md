@@ -12,17 +12,23 @@ The divider separates result filters from review status filters. The numbers bes
 
 When you switch cases, **Changed** marks a different saved answer. Hover over the marker or tab to it to read the previous answer. **New** marks a question that was absent from the previous form. Comparisons stay in this panel and skip repeated or ambiguous questions.
 
-Editing an answer, starting a manual assessment or submitting an incomplete example puts the questionnaire in **Ad hoc** mode. The heading and selected case row turn gold. The form stays in Ad hoc mode until you reset it, load **More → Default**, or select another case.
+Use the **target** beside a question to show its component in the tree. The tree opens any collapsed groups that contain the component and focuses the component itself. If a question occurs in several places, choose the occurrence you want to inspect.
+
+Select **ALL OF** or **ANY OF** in the questionnaire or the Decision Tree to highlight the group in both views. Select it again to clear the highlight. Clearing a parent also clears the groups inside it. The result, answers and verdict stay the same.
+
+Dashed branches lead to the questions in each group. When unrelated questions intervene, the label appears again beside the next member. Selecting either label highlights every member. A question can belong to several groups. Hover over a label to see which criterion it belongs to. After an edit, labels that depend on the previous result disappear until the new route is known.
+
+Editing an answer, starting a manual assessment or submitting an incomplete example puts the questionnaire in **Ad hoc** mode. The heading and selected case row turn gold. The form stays in Ad hoc mode until you reset it, select **Default**, or select another case.
 
 In Ad hoc mode, compare your answers with the selected case. Hover over **Case Answer** or tab to it to see the saved answer when a field is blank. A different answer shows **Ad hoc · Case Answer**. Matching answers have no marker. **Not in case** means the new question was absent from the saved example. If you answer a question without a saved answer, it shows **Ad hoc**.
 
-**Continue** glows gold when the form is ready to submit. At a final Ad hoc result, **Reset** glows instead. Use **Reset** to clear your answers or **More → Default** to return to the selected case with its saved answers.
+**Continue** glows gold when the form is ready to submit. At a final Ad hoc result, **Reset** glows instead. Below the questions, use **Reset** to clear your answers or **Default** to return to the selected case with its saved answers.
 
 For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. **Continue** turns gray at a terminal result. Changing an answer clears the determination and lets you continue. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
 
 During loading, a spinner appears and the questionnaire controls are disabled. **Cancel** is available during a manual evaluation. Expand **Warnings** at the bottom to read any warnings.
 
-Open **More** to see the current case name, choose an initial state or use **Default**. **Default** loads the selected example again without requiring an initial request folder. **Default** uses the case selected in **Case Reviewer** first. If no reviewer case is selected, it uses the focused Decision Table row or tree case. A failed or cancelled manual load preserves the previous form and answers.
+Open **More** to see the current case name or choose an initial state. **Default** beside **Reset** loads the selected example again without requiring an initial request folder. It uses the case selected in **Case Reviewer** first. If no reviewer case is selected, it uses the focused Decision Table row or tree case. A failed or cancelled manual load preserves the previous form and answers.
 
 After **Default**, the initial-state selector includes **Empty assessment — <case name>**. **Reset** or selecting that entry clears the editable answers while preserving the patient and background inputs. **Start** begins an empty assessment in that context. After restarting with changed definitions, use **Default** to load current inputs.
 

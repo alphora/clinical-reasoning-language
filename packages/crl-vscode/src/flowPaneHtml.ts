@@ -330,10 +330,58 @@ export function expandTraversalCriteria(current: Set<string>, traversal: import(
   return next;
 }
 
+function expandedQuestionRoots(structure: CrlDecisionStructure[], opts: Parameters<typeof renderFlowPane>[1]) {
+  return buildLaid(projectFlowStructure(structure), new Map((opts?.concepts ?? []).map(c=>[c.nodeKey,c])), {...opts,expandAllCriteria:true}).roots;
+}
+
+type CriterionGroup = { key: string; operator: 'ALL OF' | 'ANY OF'; criterion: string };
+export type QuestionGroupIndex = Map<string, {ownerKey: string; groups: CriterionGroup[]}[]>;
+export type LogicOperatorIndex = Map<string, {parent?:string; ownerKey:string; disclosures:string[]}>;
+function isLogic(n:LaidNode) {
+  return n.outlineRow === 'op' && (n.label === 'all of' || n.label === 'any of');
+}
+
+/** REFACTOR:grounded: the questionnaire follows the tree's authored criterion boundaries,
+ * including collapsed components. Keep plain occurrences too, for questions reused elsewhere. */
+export function criterionQuestionGroups(structure: CrlDecisionStructure[], opts: Parameters<typeof renderFlowPane>[1],
+  operators?:LogicOperatorIndex): QuestionGroupIndex {
+  const index: QuestionGroupIndex = new Map();
+  const record=(lib:string,name:string,ownerKey:string,groups:CriterionGroup[])=>{
+    const id=JSON.stringify([lib,name]),uses=index.get(id) ?? [];
+    uses.push({ownerKey,groups});
+    index.set(id,uses);
+  };
+  const visit = (n: LaidNode, groups: CriterionGroup[], enclosing?: string, parent?:string, disclosures:string[]=[]) => {
+    const criterion = n.criterionCollapse?.name ?? n.critRow?.name ?? enclosing;
+    if (n.criterionCollapse || n.critRow || n.inputRow) disclosures=[...disclosures,n.nodeKey];
+    // Capture every clickable tree operator, even those that own no form item.
+    if (isLogic(n)) {
+      operators?.set(n.nodeKey,{parent,ownerKey:n.topWhenKey ?? n.nodeKey,disclosures});
+      parent=n.nodeKey;
+      if (criterion) groups = [...groups, {key:n.nodeKey, operator:n.label === 'all of' ? 'ALL OF' : 'ANY OF', criterion}];
+    }
+    if (n.isSource && n.conceptLib !== undefined && n.conceptName !== undefined) {
+      record(n.conceptLib,n.conceptName,n.topWhenKey ?? n.nodeKey,groups);
+    }
+    // The direct guard on a recommendation has its own source tab and no
+    // separate question node. It can reuse an input from a different check.
+    if (n.guard?.isSource) record(n.guard.conceptLib,n.guard.conceptName,n.nodeKey,[]);
+    // Visit the criterion before its downstream branches. A visible INPUT lists
+    // dependencies, while a transparent helper exposes the actual component.
+    for (const child of n.children) if (child.outline) {
+      if (child.inputRow) visit(child,[],undefined,parent,disclosures);
+      else visit(child,groups,criterion,parent,disclosures);
+    }
+    for (const child of n.children) if (!child.outline) visit(child,[],undefined,parent);
+  };
+  for (const root of expandedQuestionRoots(structure,opts)) visit(root,[]);
+  return index;
+}
+
 /** Pinned questions reveal only the INPUT/criterion ancestors of their real source occurrences. */
 export function expandQuestionInputs(current: Set<string>, cards: import('./routeCards').RouteCard[], structure: CrlDecisionStructure[], opts: Parameters<typeof renderFlowPane>[1] = {}, focusQuestion?: {library:string;concept:string;ownerKeys?:readonly string[]}): Set<string> {
   const next = new Set(current);
-  const {roots} = buildLaid(projectFlowStructure(structure), new Map((opts.concepts ?? []).map(c=>[c.nodeKey,c])), {...opts,expandAllCriteria:true});
+  const roots = expandedQuestionRoots(structure,opts);
   const walk = (n: LaidNode, ancestors: string[], context: {lib:string;name:string}[]): void => {
     const criterion=n.criterionCollapse ?? n.critRow;
     const path=criterion?[...context,{lib:criterion.lib,name:criterion.name}]:context;
@@ -1118,7 +1166,6 @@ export function renderFlowPane(
     path: n.outline ? JSON.parse(n.nodeKey.slice(LEAF_KEY.length))[1] as string : '0',
     ...(n.conceptName !== undefined && n.conceptLib !== undefined ? { concept: [n.conceptLib,n.conceptName] as [string,string] } : {}),
   }]));
-  const isLogic = (n: LaidNode) => n.outlineRow === "op" && (n.label === "all of" || n.label === "any of");
   const logicParent = (n: LaidNode): LaidNode | undefined => {
     let parent = byNodeKey.get(parents.get(n.nodeKey) ?? "");
     while (parent && !isLogic(parent)) parent = byNodeKey.get(parents.get(parent.nodeKey) ?? "");
