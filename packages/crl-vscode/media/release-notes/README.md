@@ -1,8 +1,30 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.60.
+Updates since CRL 6.4.41 through 6.4.61.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.61 — Review one case across the tree and questionnaire
+
+### Choose a case in Case Reviewer
+
+Select a row to see its path in the Decision Tree, the highlighted source and the saved questionnaire answers\. You can also click an end node in the tree\. If several cases on your list reach that node, choose one by name\. The list brings that case into view even when a filter had hidden it\.
+
+![Case Reviewer showing seven open Met examples with the third case selected and verdicts on the right\.](case-reviewer.png)
+
+Filter by result or review status\. With Open selected, recording Pass or Fail moves you to the next open case\.
+
+### Adjust your review list
+
+On policies with an editable list, use Search Case Examples to find and add a case\. A diamond marks a default case and a plus sign marks an added case\. Remove keeps the saved verdict\. Reset list restores the default order and keeps cases linked to flags\. Select a flag icon in a row to review it\.
+
+### Compare answers and try a change
+
+Changed marks answers that differ from the previous case\. When you try a different answer, Ad hoc tells you that you are exploring\. Select Continue to check the new result or Default to return to the saved answers\. Select ALL OF or ANY OF to highlight related questions\. The uncertainty group appears when you expand U in the tree\.
+
+![FHIR Questionnaire showing two ALL OF groups, the saved answers, a Met result and the verdict control\.](case-questionnaire.png)
+
+The result, verdict and controls are together below the questions\. Bottom and Top help you move through long forms\.
 
 ## 6.4.60 — Review a handoff to another policy
 

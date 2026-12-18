@@ -23,6 +23,10 @@ describe("one authoring kit: discovery and complete guidance", () => {
       expect(item.fullContentHash).toBe(kit.contentHash);
       return item.entries.find((e:any)=>e.id==="rule:"+id).content.rule;
     };
+    const selection=rule("mv-case-authoring");
+    expect(selection).toContain("expectedDefaultCaseIds");
+    expect(selection).toContain("even after the flag is resolved");
+    expect(selection).toContain("If the flag records cannot be verified, removal is blocked");
     for(const id of ["mv-case-authoring","cel-cases","verify-loop"]) {
       expect(rule(id)).toContain(id==="mv-case-authoring" ? "partial list pair blocks selection" : "single list file is an error");
     }

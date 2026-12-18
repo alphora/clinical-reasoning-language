@@ -1,6 +1,6 @@
 {
   "baselineVersion": "6.4.41",
-  "deployedBaselineVersion": "6.4.58",
+  "deployedBaselineVersion": "6.4.60",
   "releases": [
     {
       "version": "6.4.46",
@@ -243,6 +243,30 @@
         {
           "title": "Review the local route before a policy handoff",
           "description": "A route that hands off to another policy can end at a reference node in Medical Validation. Review its questions, flags and verdict without opening or running the other policy. Repeated routes remain separate in the Decision Table."
+        }
+      ]
+    },
+    {
+      "version": "6.4.61",
+      "title": "Review one case across the tree and questionnaire",
+      "features": [
+        {
+          "title": "Choose a case in Case Reviewer",
+          "description": "Select a row to see its path in the Decision Tree, the highlighted source and the saved questionnaire answers. You can also click an end node in the tree. If several cases on your list reach that node, choose one by name. The list brings that case into view even when a filter had hidden it.",
+          "image": "case-reviewer.png",
+          "alt": "Case Reviewer showing seven open Met examples with the third case selected and verdicts on the right.",
+          "caption": "Filter by result or review status. With Open selected, recording Pass or Fail moves you to the next open case."
+        },
+        {
+          "title": "Adjust your review list",
+          "description": "On policies with an editable list, use Search Case Examples to find and add a case. A diamond marks a default case and a plus sign marks an added case. Remove keeps the saved verdict. Reset list restores the default order and keeps cases linked to flags. Select a flag icon in a row to review it."
+        },
+        {
+          "title": "Compare answers and try a change",
+          "description": "Changed marks answers that differ from the previous case. When you try a different answer, Ad hoc tells you that you are exploring. Select Continue to check the new result or Default to return to the saved answers. Select ALL OF or ANY OF to highlight related questions. The uncertainty group appears when you expand U in the tree.",
+          "image": "case-questionnaire.png",
+          "alt": "FHIR Questionnaire showing two ALL OF groups, the saved answers, a Met result and the verdict control.",
+          "caption": "The result, verdict and controls are together below the questions. Bottom and Top help you move through long forms."
         }
       ]
     }

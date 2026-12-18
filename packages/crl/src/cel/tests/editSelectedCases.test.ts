@@ -20,6 +20,7 @@ function put(name: string, text: string) {
   return path;
 }
 function list(...caseIds: string[]) { return JSON.stringify({schemaVersion:1,caseIds}); }
+// @kit mv-case-authoring:linked-removal
 it("protects linked rows even after approval, without writing over human selections",()=>{
   const dir=join(root,"src/medical-validation/flags");
   saveFlag(dir,{schemaVersion:1,id:"review",category:"validation",tag:"other",status:"approved",
@@ -67,6 +68,7 @@ it("edits only selected.json, preserving order, unchanged bytes, baseline and re
   expect(readFileSync(history)).toEqual(old);
   expect(readFileSync(baseline,"utf8")).toBe(list("right"));
 });
+// @kit mv-case-authoring:expected-defaults
 it("guards the observed default list even when the working selection has not changed",()=>{
   const replace={expectedCaseIds:["left"],caseIds:["right"],expectedDefaultCaseIds:["right"]};
   writeFileSync(baseline,list("right","left"));
