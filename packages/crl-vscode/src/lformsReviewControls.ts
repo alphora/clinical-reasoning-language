@@ -4,13 +4,14 @@ export interface QuestionGroupTag { path: {id:string;operator:'ALL OF'|'ANY OF';
 export interface InteractiveQuestionControl { linkId: string; reason?: string; groups?: QuestionGroupTag[] }
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
-export function installLformsReviewControls(mount: HTMLElement, questions: InteractiveQuestionControl[],
+export function installLformsReviewControls(mount: HTMLElement, source: InteractiveQuestionControl[] | (()=>InteractiveQuestionControl[]),
   action: (kind: 'focus' | 'edit' | 'flag', linkId: string) => void, enabled: () => boolean,
   changes?: ReadonlyMap<string,CaseChange>, routeCurrent: () => boolean = () => false): () => void {
   const doc = mount.ownerDocument, win = doc.defaultView!;
   // REFACTOR:grounded: a reading aid local to the mounted form. A button can
   // appear after each gap, but the operator occurrence is the same.
   const active=new Set<string>();
+  let questions:InteractiveQuestionControl[]=[];
   let wasCurrent=false;
   function toggleGroup(key:string) {
     if (!active.delete(key)) active.add(key);
@@ -53,6 +54,14 @@ export function installLformsReviewControls(mount: HTMLElement, questions: Inter
   const refresh = () => {
     pending = false;
     if (stopped) return;
+    // A U disclosure changes group membership without replacing the mounted answers.
+    const next=typeof source==='function'?source():source;
+    if (next!==questions) {
+      questions=next;
+      for (const id of active) {
+        if (!questions.some(q=>q.groups?.some(g=>g.path.some(p=>p.id===id)))) active.delete(id);
+      }
+    }
     const items = Array.from(mount.querySelectorAll<HTMLElement>('lhc-item'));
     const matches = new Map(questions.map(q => {
       const prefix = 'item-' + q.linkId + '/';

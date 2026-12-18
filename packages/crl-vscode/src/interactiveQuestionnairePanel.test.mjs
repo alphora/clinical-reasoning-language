@@ -122,8 +122,15 @@ test('failed or cancelled Default preserves the old evaluation controls, includi
   const calls=[];const f=fixture({describe:()=>({questions:[],outcomes:[]}),question:(ctx)=>calls.push(ctx.current()),verdict:()=>calls.push('verdict')},{defaults:{describe:()=>({label:'Row'}),load:()=>({initial:defaultState,current:()=>true})}});
   f.api.open('policy.cel');await f.receive({type:'ready'});await f.receive({type:'start',token:f.token()});const prior=f.messages.at(-1);
   await f.receive({type:'answersChanged',token:f.token(),evaluationId:prior.evaluationId});f.finishCleanup();f.failEvaluation(!cancellation);f.deferEvaluation(cancellation);
-  const work=f.receive({type:'default',token:f.token()});await new Promise(resolve=>setImmediate(resolve));
+  const manual=f.api.assessment;
+  assert.equal(manual.adHoc,true);
+  const work=f.receive({type:'default',token:f.token()});
+  f.api.refreshReview();
+  await new Promise(resolve=>setImmediate(resolve));
   if(cancellation){await f.receive({type:'cancel',token:f.token()});f.finishEvaluation();}await work;
+  assert.equal(f.api.assessment.adHoc,true);assert.notEqual(f.api.assessment,manual);
+  assert.equal(f.messages.at(-1).type,'review');
+  assert.equal(f.messages.at(-1).evaluationId,prior.evaluationId);
   await f.receive({type:'questionReviewAction',token:f.token(),evaluationId:prior.evaluationId,linkId:'one',action:'focus'});
   await f.receive({type:'outcomeVerdict',token:f.token(),evaluationId:prior.evaluationId,index:0});assert.deepEqual(calls,[true]);
  }

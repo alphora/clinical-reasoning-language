@@ -97,12 +97,11 @@ and fuzzy neutral focus; other included nodes get blue path highlighting only.
 Clicking a nonterminal Criterion also highlights all its visible nodes,
 including nested components and inputs, but not logical labels such as ALL OF,
 ANY OF or NOT, answer choices or downstream
-decision branches. Clicking a terminal highlights its first full
-traversal. Previous and next arrows above that terminal move through its distinct
-traversals; arrows and the `n of c` label appear only when there are multiple
-routes and stop at either end. A single route still gets path/focus highlighting,
-without navigator chrome. If a focused arrow disappears as the count becomes one,
-focus returns to that terminal. Pinned enumeration across terminal endpoints
+decision branches. Clicking a terminal in an unpinned tree selects the matching
+case in Case Reviewer, including rows hidden by a filter. When multiple cases
+reach that exact terminal, choose by the same names shown in Case Reviewer.
+Canceling keeps the current case. A terminal with no match gets tree focus
+only. Use Search Case Examples to add cases. Pinned enumeration across terminal endpoints
 retains its separate navigation. ValueSet
 codes are answer details, not traversal choices: the question node represents the
 ValueSet. Cases differing only by such codes share a traversal choice. Display
@@ -119,11 +118,10 @@ Boolean labels and answer choices never get blue highlighting.
 The selected case's actual operand answers, guard polarity and unknown results
 remain intact; blue and glow are structural reading aids, not truth claims.
 Collapsing a criterion preserves the count and selected traversal. Selecting a
-terminal or using its arrows opens the criteria on that traversal, including
+case with a single matching path opens the criteria on that traversal, including
 nested criterion ancestors, without opening INPUT or answer choices. Existing
 manual disclosure states are retained. Keyboard focus survives that redraw.
-Selecting a
-case elsewhere clears this tree focus. Explicit pinning and review controls retain
+Selecting a new row in Case Reviewer follows that case. Explicit pinning and review controls retain
 their behavior; pinned navigation uses the same distinct traversal identities.
 
 On pinning or pinned traversal navigation, actual question-card occurrences open
@@ -131,8 +129,7 @@ their enclosing INPUT and criterion disclosures. Matching is library-qualified
 and specific to the owning condition and criterion context. INPUTs without a
 question remain folded; answer choices remain independently controlled.
 
-The Bleph demo's 16 authored cases group into six display routes in both views.
-Different cases reaching the same terminal share a display navigation stop;
+In the pinned view, different cases reaching the same terminal share a display navigation stop;
 they remain different actual answers and cases. Pinned view retains full
 explanatory questions and actual answers. Display grouping does not change evaluation, questionnaire membership,
 case verdicts or the all-current-frozen-cases approval gate. This is not a claim

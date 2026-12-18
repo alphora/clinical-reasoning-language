@@ -62,7 +62,7 @@ describe('interactive review source joins',()=>{
   const first=key('Functional Necessity Documented'),upper=key('Upper Blepharoplasty Evidence');
   const other=key('Blepharoptosis Repair Evidence'),guard=key('Upper Branch Has Uncertainty');
   const form=id=>read(manifest.cases.find(r=>r.caseId===id).artifacts.find(a=>a.resourceType==='Questionnaire').path);
-  const describe=(q,keys)=>questionReviewPresentation(q,definitionOrigins,undefined,{index,route:new Set(keys)});
+  const describe=(q,keys,foldedGuards)=>questionReviewPresentation(q,definitionOrigins,undefined,{index,route:new Set(keys),foldedGuards});
   const caption=g=>g.operator;
   const labels=controls=>controls.map(q=>q.groups?.map(g=>caption(g.path.at(-1)))??[]);
   const ptosis=form('ptosis-mrd-met'),bleph=form('upper-pseudo-mrd-met');
@@ -73,9 +73,15 @@ describe('interactive review source joins',()=>{
   expect(keyAt(1)).toBe(keyAt(2)); expect(keyAt(4)).toBe(keyAt(5));
   expect(keyAt(1)).not.toBe(keyAt(4)); expect(keyAt(1,1)).toBe(keyAt(4,1));
   const treeOptions={...opts,expandedGuardWhens:new Set([guard])};
-  expect(renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{expanded:new Set()}}).focusNodes[keyAt(1,1)]).toBeUndefined();
+  const closed=renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{expanded:new Set()}});
+  expect(closed.focusNodes[keyAt(1,1)]).toBeUndefined();
   const open=renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{expanded:new Set([guard])}});
   expect(open.focusNodes[keyAt(1,1)]?.logic).toBe(true);
+  const groups=tree=>labels(describe(form('upper-other-activity-met'),[first,upper,guard],tree.foldedUncertaintyGuards));
+  expect(groups(closed)).toEqual([[],['ALL OF'],['ALL OF'],[],['ALL OF'],['ALL OF']]);
+  expect(groups(open)).toEqual(labels(controls));
+  const forced=renderFlowPane(structure,{...treeOptions,uncertaintyDisplay:{collapsed:new Set([guard]),forced:new Map([[guard,'flag']])}});
+  expect(groups(forced)).toEqual(groups(open));
   expect(controls[1].groups.map(g=>g.path[0].criterion)).toEqual(['Functional Necessity Documented','Upper Branch Has Uncertainty']);
   expect(labels(describe(bleph,[first,upper])).flat().some(s=>s.startsWith('ANY'))).toBe(false);
   expect(describe({item:[ptosis.item[1],ptosis.item[1]]},[first]).every(q=>q.reason&&!q.groups)).toBe(true);

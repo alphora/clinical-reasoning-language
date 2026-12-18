@@ -67,7 +67,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let reviewDispose: (() => void) | undefined, review: any, evaluationId = '', outcomeValid = false;
   function attachReviewControls(){
     reviewDispose?.();
-    reviewDispose=reviewControls?.(mount,review?.questions??[],
+    reviewDispose=reviewControls?.(mount,()=>review?.questions??[],
       (action,linkId)=>send('questionReviewAction',{action,linkId,evaluationId}),()=>!busy&&!stale&&ready,changes,
       ()=>outcomeValid&&!invalidReference&&!stale&&!editError);
   }
@@ -291,11 +291,9 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     } else if(m.token===token && m.type==='review' && m.evaluationId===evaluationId){
       // A disclosure render ACK refreshes verdicts too. Keep the focused group
       // button mounted while the same questions remain on screen.
-      const changed=JSON.stringify(review?.questions)!==JSON.stringify(m.review?.questions);
       review=m.review;
       if(outcomeValid && typeof review?.terminal==='boolean')terminal=review.terminal;
       if(outcomeValid)showOutcomes(activityLabels);
-      if(ready && changed)attachReviewControls();
       controls();
     } else if (m.token === token && m.type === "result") {
       if(m.states){select.replaceChildren();for(const state of m.states){const option=doc.createElement('option');option.value=state.id;option.textContent=state.label;select.append(option);}select.value=m.selectedId;select.hidden=m.states.length<2;doc.getElementById('codeset-label').hidden=m.states.length<2;}

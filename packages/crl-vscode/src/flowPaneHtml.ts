@@ -50,6 +50,7 @@ export interface RenderedFlow {
   html: string;
   /** Visibility-only pin exceptions; these keys never become executed path membership. */
   uncertaintyDisclosures?: Record<string, string[]>;
+  foldedUncertaintyGuards?: ReadonlySet<string>;
   /** REFACTOR:grounded: review ownership includes non-anchor Criterion/INPUT proxy rows. */
   flagOwnerKeys?: Record<string, string>;
   focusNodes: Record<string, import('./unpinnedTreeFocus').FocusNode>;
@@ -1264,7 +1265,11 @@ export function renderFlowPane(
       `</dd></div>`).join("") +
     `</dl></details>`;
   return { html: `<div class="flow-wrap">${svg}</div>${descriptionHtml}${zoom}`, focusNodes, anchors, reveals, leafConcepts, conceptOccurrences, criterionOccurrences, flaggableGids, startNodeGid, flagOwnerKeys,
-    ...(uncertainty ? { uncertaintyDisclosures: uncertainty.disclosures } : {}) };
+    ...(uncertainty ? {
+      uncertaintyDisclosures: uncertainty.disclosures,
+      // Use the rendered controls, including forced disclosures, not just the user's toggle history.
+      foldedUncertaintyGuards: new Set([...uncertainty.controls.values()].filter(c=>!c.expanded).map(c=>c.guardKey)),
+    } : {}) };
 }
 
 // Bottom-right flag: grey adds, yellow opens unresolved MV flags, green opens resolved MV flags. Rollup-only badges remain hidden until

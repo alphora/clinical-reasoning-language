@@ -69,9 +69,63 @@ function reviewNavigationHost(){
   branchQuestionnaire:{isOpen:false},branchQuestionnaireOwner:undefined,
   driveDoneOverlay(){},driveFlagBadges(){},driveNodeFocus(){},driveThisNode(){},
  });
- vm.runInContext(transformSync(['focusReviewCase','postTreeFocus','clearTreeFocus','inspectedRoutes','onWebviewMessage'].map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
+ vm.runInContext(transformSync(['focusReviewCase','postTreeFocus','clearTreeFocus','inspectedRoutes','onWebviewMessage','chooseTerminalCase','reachesTerminal'].map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
  return {...h,sourceMessages,ack(gen=view.gen){c.onWebviewMessage('tree',{type:'ready',gen,questionnaireOpen:false});},select(id){c.reviewer.id=id;c.focusReviewCase(id);}};
 }
+function terminalHost(ids){
+ const h=reviewNavigationHost(),{c,view}=h,calls=[];
+ Object.assign(c,{cockpitDisposed:false,vscode:{window:{
+  showQuickPick:async items=>{calls.push(items);return items[1];},
+  showWarningMessage:async()=>{calls.push('confirm');},
+  setStatusBarMessage:()=>calls.push('empty'),showErrorMessage:error=>{throw Error(error);},
+ }}});
+ c.interactiveQuestionnaire={assessment:{adHoc:false},caseChanged:()=>calls.push(c.reviewer.id)};
+ c.reviewer={cases:ids.map(id=>({id,title:'Saved '+id})),focusTerminal(id,key){this.id=id;c.focusReviewCase(id,key);}};
+ return {...h,calls,click:()=>c.onWebviewMessage('tree',{type:'treeFocus',gen:view.gen,key:'terminal'}),
+  settled:()=>new Promise(resolve=>setImmediate(resolve))};
+}
+it('selects the one listed case reaching the clicked terminal, keeps source in sync and preserves the tree viewport',()=>{
+ const h=terminalHost(['next','missing']);
+ h.click();
+ expect(h.calls).toEqual(['next']);
+ expect(h.c.state.selection).toMatchObject({caseId:'next',routeId:'route'});
+ expect(h.sourceMessages.at(-1).scrollTo).toBe('next');
+ h.ack();
+ expect(h.messages.filter(m=>m.type==='unpinnedTreeFocus').at(-1)).toMatchObject({reveal:false,answer:'next'});
+});
+it('offers exact review titles once per case, keeps repeated occurrences and ignores unrelated or incomplete routes',async()=>{
+ const h=terminalHost(['case','next','missing']),{c}=h,route=c.routesForCase('case')[0];
+ c.routesForCase=id=>id==='next'?[{...route,nodeKeys:['root','left','terminal']},
+  {...route,terminalId:'another',nodeKeys:['root','right','terminal']}]:id==='case'?[route]:[
+  {...route,nodeKeys:['root','elsewhere']},{...route,gaps:['gap']},{...route,terminalKind:'paused'}];
+ h.click();await h.settled();
+ expect(h.calls[0].map(i=>i.label)).toEqual(['Saved case','Saved next']);
+ expect(h.calls.slice(1)).toEqual(['next']);
+ expect(c.state.selection.caseId).toBe('next');
+ expect(c.inspectedRoutes('next')).toHaveLength(2);
+ expect(h.messages.some(m=>m.scrollTo)).toBe(false);
+ expect(h.sourceMessages.at(-1).scrollTo).toBe('next');
+ expect(c.scrollSuppressPane).toBeUndefined();
+});
+it('does not select an unrelated example, or replace work after a cancelled or superseded prompt',async()=>{
+ const h=terminalHost(['missing']),{c}=h,before=c.state.selection;
+ c.treeFocusPaint=()=>({key:'terminal'});
+ h.click();expect(h.calls).toEqual(['empty']);
+ c.reviewer.cases=[{id:'next',title:'Next'}];
+ c.interactiveQuestionnaire.assessment={adHoc:true};
+ h.click();await h.settled();
+ expect(h.calls).toEqual(['empty','confirm']);
+ c.vscode.window.showWarningMessage=async()=> 'Switch case';
+ h.click();c.interactiveQuestionnaire.assessment={adHoc:true};await h.settled();
+ c.reviewer.cases.push({id:'case',title:'Next'});
+ c.vscode.window.showQuickPick=async items=>{expect(items.map(i=>i.description)).toEqual(['next','case']);};
+ h.click();await h.settled();
+ c.vscode.window.showQuickPick=async items=>items[0];
+ h.click();h.view.gen++;await h.settled();
+ expect(c.state.selection).toBe(before);expect(c.reviewer.id).toBeUndefined();
+ h.click();await h.settled();
+ expect(c.reviewer.id).toBe('next');
+});
 it('switching reviewer rows while expanding waits for the latest render and reveals the exact case once',()=>{
  const h=reviewNavigationHost();
  h.select('case');expect(h.view.acked).toBe(false);

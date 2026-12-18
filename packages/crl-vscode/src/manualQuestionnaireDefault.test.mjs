@@ -33,6 +33,13 @@ it.skipIf(!browserExecutable)('real LForms shows only actual members, preserves 
   expect(await b.evaluate("sent.some(m=>m.type==='toggleLogicGroup')")).toBe(false);
   await send({type:'review',review});
   expect(await lit()).toEqual([true,false,true,false,true]);
+  const guard={path:[step('uncertainty','ANY OF')],routeOnly:true,result:'false'};
+  const disclosed=questions.map((q,i)=>i===0?{...q,groups:[group,guard]}:q);
+  await send({type:'review',review:{...review,questions:disclosed}});
+  expect(await labels()).toContain('ANY OF');
+  await send({type:'review',review});
+  expect(await labels()).not.toContain('ANY OF');
+  expect(await lit()).toEqual([true,false,true,false,true]);
   expect(await questionStyle()).toEqual(original);
   expect(await b.evaluate("document.querySelectorAll('.crl-criterion-group[data-group-highlight=true]').length")).toBe(3);
   expect(await b.evaluate("getComputedStyle(group.closest('.crl-criterion-segment'),'::before').borderLeftColor")).toBe('rgb(0, 139, 72)');

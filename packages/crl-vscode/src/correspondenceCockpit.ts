@@ -290,6 +290,7 @@ interface PaneView {
   preserveTreeViewport?: boolean;
   preserveNextTreeViewport?: boolean;
   focusNodes?: Record<string, FocusNode>;
+  foldedUncertaintyGuards?: ReadonlySet<string>;
   /** Source: keyed by unitId. CRL: keyed by row nodeKey. CEL: case blocks by caseId, fact peeks by `fact:` key. */
   anchors: Record<string, { scrollTo: string; segmentIds: string[] }>;
   /** Per-pane click payload (a WebviewHit): source spans → {unitId,range}; CRL rows → {nodeKey}; CEL cases → {caseId};
@@ -518,9 +519,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       interactiveGroupCache={version:indexVersion,index};
     }
     const {index}=interactiveGroupCache;
+    const foldedGuards=views.get('tree')?.foldedUncertaintyGuards;
     const questionsFor=(keys?:string[],conditions?:TreeTraversal['conditions'])=>
       questionReviewPresentation(ctx.result.questionnaire,ctx.prepared.definitionOrigins,
-        undefined,{index,route:keys?.length ? new Set(keys) : undefined,conditions});
+        undefined,{index,route:keys?.length ? new Set(keys) : undefined,conditions,foldedGuards});
     if (ctx.savedResult && ctx.caseId) {
       const reason=canReviewCase(ctx.caseId)?undefined:'This case is no longer available for review.';
       const reached=routesForCase(ctx.caseId);
@@ -836,7 +838,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const rows=reviewerRows(reviewExamples,reviewByCaseId,flagsList,reviewLists?.default,flagStoreWarning);
     reviewer.update(rows,indexVersion,requested,policyLoaded,planListReset(reviewLists,flagsList,flagStoreWarning));
   }
-  function focusReviewCase(id?:string) {
+  function focusReviewCase(id?:string,terminalKey?:string) {
     if(mode!=='medical-validation')return;
     if(decisionTable&&!decisionTable.suspended)suspendDecisionTable();
     if(pinnedCards){pinnedCards=undefined;closeQuestionPanel();}
@@ -845,11 +847,12 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(id && scenario){
       if(state.primary!=='cel')dispatch({type:'setPrimary',primary:'cel'});
       // REFACTOR:grounded: a shared terminal's first example need not be the case selected by the reviewer.
-      const routes=routesForCase(id), route=routes.length===1 ? routes[0] : undefined;
+      const routes=routesForCase(id).filter(r=>!terminalKey || reachesTerminal(r,terminalKey));
+      const route=routes.length===1 ? routes[0] : undefined;
       const key=route?.terminalKind==='produced' && !route.gaps.length ? route.nodeKeys.at(-1) : undefined;
       if (key && route && views.has('tree')) {
         const entry=treeTraversal(id,scenario,route,whenKeyResolver(scenario));
-        unpinnedFocus={epoch:indexVersion,key,token:randomUUID(),options:[entry],index:0,entries:[entry],revealCase:id};
+        unpinnedFocus={epoch:indexVersion,key,token:randomUUID(),options:[entry],index:0,entries:[entry],revealCase:terminalKey ? undefined : id};
         selectTreeTraversal();
       } else {
         // No unique terminal. Keep all of the case's available paths highlighted.
@@ -2950,6 +2953,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       v.anchors = r.anchors;
       v.reveals = r.reveals;
       v.focusNodes = r.focusNodes;
+      v.foldedUncertaintyGuards = r.foldedUncertaintyGuards;
       v.leafConcepts = r.leafConcepts; // #187 Todo 5: the def-leaf verdict-join map (captured atomically with the anchors)
       v.conceptOccurrences = r.conceptOccurrences; // #203 Todo 4b Slice A: the flag-badge substrate (captured atomically)
       v.criterionOccurrences = r.criterionOccurrences; // #224 ii.3 Slice 2b: the criterion-verdict substrate (captured atomically)
@@ -3097,6 +3101,48 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     }
     finally { selectingTreeFocus = false; scrollSuppressPane = previousOrigin; }
     postTreeFocus();
+  }
+  function reachesTerminal(route:ExecutionRoute,key:string) {
+    return route.terminalKind==='produced' && !route.gaps.length && route.nodeKeys.at(-1)===key;
+  }
+  // Terminal traversal display deduplicates by node. Here every case in the review
+  // list counts once, even if its row is filtered out or it reaches this node twice.
+  async function chooseTerminalCase(tree:PaneView,key:string) {
+    if(mode!=='medical-validation' || pinnedCards || (decisionTable && !decisionTable.suspended))return;
+    const request=++routeSelectionRequest, version=indexVersion, gen=tree.gen, selection=state.selection;
+    const cases=reviewer.cases, form=interactiveQuestionnaire.assessment;
+    const current=()=>!cockpitDisposed && request===routeSelectionRequest && version===indexVersion
+      && views.get('tree')===tree && gen===tree.gen && selection===state.selection && cases===reviewer.cases
+      && form===interactiveQuestionnaire.assessment && mode==='medical-validation' && !pinnedCards
+      && (!decisionTable || decisionTable.suspended);
+    const rows=cases.filter(row=>routesForCase(row.id).some(route=>reachesTerminal(route,key)));
+    if(!rows.length){
+      unpinnedFocus={epoch:indexVersion,key,token:randomUUID(),index:0,entries:[]};
+      postTreeFocus();
+      void vscode.window.setStatusBarMessage('No case in the review list reaches this terminal.',4000);
+      return;
+    }
+    const titles=new Set<string>(),duplicates=new Set<string>();
+    for(const row of rows){
+      if(titles.has(row.title))duplicates.add(row.title);
+      titles.add(row.title);
+    }
+    const choice=rows.length===1 ? rows[0] : await vscode.window.showQuickPick(
+      rows.map(({id,title})=>({id,label:title,description:duplicates.has(title) ? id : undefined})),
+      {placeHolder:'Choose a case from Case Reviewer'});
+    if(!choice || !current())return;
+    if(form.adHoc && choice.id!==reviewer.id){
+      const answer=await vscode.window.showWarningMessage('Replace ad hoc answers?',{
+        modal:true,detail:'Switching cases will load the saved answers for the selected case.'
+      },'Switch case');
+      if(answer!=='Switch case' || !current())return;
+    }
+    // Multiple executions can reach this node through different callers. Even
+    // whole-case selection should scroll the source only, never the shared root.
+    const prior=scrollSuppressPane;
+    scrollSuppressPane='tree';
+    try { reviewer.focusTerminal(choice.id,key); }
+    finally { scrollSuppressPane=prior; }
   }
   function focusTreeNode(key: string): void {
     const tree = views.get('tree'), node = tree?.focusNodes?.[key];
@@ -3920,7 +3966,12 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
 
     if(pane==='tree'&&msg.type==='questionFocusResult'){acceptQuestionFocusResult(v,msg);return;}
     if (pane === "tree" && msg.gen === v.gen) {
-      if (msg.type === 'treeFocus' && typeof msg.key === 'string') { focusTreeNode(msg.key); return; }
+      if (msg.type === 'treeFocus' && typeof msg.key === 'string') {
+        const node=v.focusNodes?.[msg.key];
+        if(node?.terminal && !node.choice)void chooseTerminalCase(v,msg.key).catch(error=>vscode.window.showErrorMessage(String(error)));
+        else focusTreeNode(msg.key);
+        return;
+      }
       if (msg.type === 'cycleTreeFocus' && typeof msg.key === 'string' && typeof msg.dir === 'string') { cycleTreeFocus(msg.key, msg.dir, msg.token); return; }
       if (msg.type === 'pinFirstRoute' && typeof msg.key === 'string' && typeof msg.token === 'string' && mode === 'medical-validation') { openDecisionTableAt(msg.key); return; }
       if (msg.type === 'selectAndPinRoute' && typeof msg.key === 'string' && typeof msg.token === 'string' && mode === 'medical-validation') { openDecisionTableAt(msg.key); return; }

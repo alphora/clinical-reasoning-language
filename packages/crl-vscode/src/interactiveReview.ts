@@ -10,7 +10,8 @@ import type {InteractiveQuestionControl,QuestionGroupTag} from './lformsReviewCo
 export type QuestionOwner = { library: string; concept: string };
 export type NativeReviewRoute = { keys?: string[]; reason?: string; conditions?:TreeTraversal['conditions'] };
 export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:DefinitionOrigin[],disabledReason?:string,
-  context?: {index:QuestionGroupIndex; route?:ReadonlySet<string>;conditions?:TreeTraversal['conditions']}): InteractiveQuestionControl[] {
+  context?: {index:QuestionGroupIndex; route?:ReadonlySet<string>;conditions?:TreeTraversal['conditions'];
+    foldedGuards?:ReadonlySet<string>}): InteractiveQuestionControl[] {
   const owners=questionReviewOwners(questionnaire,origins),questions:InteractiveQuestionControl[]=[];
   const results=new Map<string,'true'|'false'|'unknown'>();
   for(const {key,result} of context?.conditions??[]) if(context?.route?.has(key)){
@@ -26,6 +27,7 @@ export function questionReviewPresentation(questionnaire:Fhir|undefined,origins:
     if(routeOnly && !context?.route)return [];
     const tags = new Map<string,QuestionGroupTag>();
     for (const use of uses) {
+      if (context?.foldedGuards?.has(use.ownerKey)) continue;
       if (context?.route && !context.route.has(use.ownerKey)) continue;
       const nearest=use.groups.at(-1);
       if (!nearest || tags.has(nearest.key)) continue;

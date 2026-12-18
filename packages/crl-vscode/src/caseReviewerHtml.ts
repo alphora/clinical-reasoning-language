@@ -50,7 +50,7 @@ function installCaseReviewer() {
     button.onclick=action;
     return button;
   }
-  function render(view:ReviewerView) {
+  function render(view:ReviewerView, reveal=false) {
     const changed=current!==view.focus;
     current=view.focus;
     const active=document.activeElement as HTMLElement|null;
@@ -124,7 +124,7 @@ function installCaseReviewer() {
         (restore==='verdict'?verdict:name).focus({preventScroll:true});
       }
     }
-    if(changed&&focused)focused.scrollIntoView({block:'nearest'});
+    if((changed||reveal)&&focused)focused.scrollIntoView({block:'nearest'});
     if(fromGrid&&!view.rows.length)search.focus();
   }
   window.addEventListener('message',({data:m})=>{
@@ -145,14 +145,15 @@ function installCaseReviewer() {
       const reset=token!==m.token;
       token=m.token;
       if(reset){
-        if(search.value.trim() && m.view.total)runSearch();
+        if(m.reveal)clearSearch();
+        else if(search.value.trim() && m.view.total)runSearch();
         else {
           const query=m.view.message ? search.value : '';
           clearSearch();
           search.value=query;
         }
       }
-      render(m.view);
+      render(m.view, m.reveal);
     }
     if(m.type==='matches' && m.token===token && m.seq===ticket){
       results.replaceChildren();

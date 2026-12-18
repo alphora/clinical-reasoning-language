@@ -9,7 +9,7 @@ import { isReviewState, type ReviewState } from './medicalValidationStore';
 
 export const reviewerType='crlCockpit.caseReviewer';
 export interface ReviewerHost {
-  focus(id:string|undefined):void;
+  focus(id:string|undefined,terminalKey?:string):void;
   verdict(id:string,value:ReviewState):boolean;
   flag(id:string,flag:MvFlag['id']):Promise<void>;
   edit(id:string,add:boolean):void;
@@ -39,7 +39,7 @@ export function createCaseReviewer(host:ReviewerHost) {
     } finally {confirming=false;}
   }
   function post(content:unknown){ if(ready)void panel?.webview.postMessage(content); }
-  function render(force=false, focusOnly=false) {
+  function render(force=false, focusOnly=false, reveal=false) {
     const matches=all.filter(row=>matchesFilters(row,{...filters,review:'All'}));
     const reviewed=matches.filter(row=>matchesFilters(row,{...filters,review:'Reviewed'})).length;
     const view:ReviewerView={...filters,focus,total:all.length,rows:visible,message,
@@ -54,9 +54,9 @@ export function createCaseReviewer(host:ReviewerHost) {
     if(focusOnly){post({type:'focus',token,focus,adHoc:!!adHocId});return;}
     token=randomUUID();
     offers.clear();
-    post({type:'view',token,view,adHoc:!!adHocId});
+    post({type:'view',token,view,adHoc:!!adHocId,reveal});
   }
-  function select(id?:string, explicit=false) {
+  function select(id?:string, explicit=false, terminalKey?:string) {
     const before=focus;
     const row=all.find(entry=>entry.id===id);
     if(row)filters=revealFilters(row,filters);
@@ -64,8 +64,9 @@ export function createCaseReviewer(host:ReviewerHost) {
     visible=all.filter(item=>matchesFilters(item,filters));
     focus=row?.id??chooseFocus(previous,visible,advanceFrom??focus);
     advanceFrom=undefined;
-    render();
-    if(explicit||focus!==before)host.focus(focus);
+    render(!!terminalKey,false,!!terminalKey);
+    if(terminalKey)host.focus(focus,terminalKey);
+    else if(explicit||focus!==before)host.focus(focus);
   }
   function search(query:string,seq:number) {
     offers.clear();
@@ -142,6 +143,10 @@ export function createCaseReviewer(host:ReviewerHost) {
   return {
     get panel(){return panel;},
     get id(){return focus;},
+    get cases():readonly ReviewerRow[]{return all;},
+    focusTerminal(id:string,key:string) {
+      if(!unavailable && all.some(row=>row.id===id))select(id,true,key);
+    },
     adHocCase(id:string|undefined) {
       if(id===adHocId || (id && id!==focus))return;
       adHocId=id;

@@ -123,6 +123,24 @@ it('accepts actions for this view only, advances on committed changes, and revea
   reviewer.dispose();
 });
 // REFACTOR:grounded: the host decides membership, including for same-title rows.
+it('reveals filtered terminal matches including a repeated choice without editing the review list',async()=>{
+  const focus=vi.fn(),edit=vi.fn(),reviewer=createCaseReviewer({focus,edit,layout(){}});
+  reviewer.open(1);
+  reviewer.update(build({b:'pass'}).slice(0,3),1);
+  await controls.receive({type:'ready'});
+  const latest=()=>controls.messages.at(-1);
+  expect(latest().view.rows.some(row=>row.id==='b')).toBe(false);
+  expect(reviewer.cases.map(row=>row.id)).toContain('b');
+  reviewer.focusTerminal('b','result');
+  expect(latest()).toMatchObject({reveal:true,view:{focus:'b',review:'All',outcome:'Met'}});
+  expect(focus).toHaveBeenLastCalledWith('b','result');
+  const token=latest().token;
+  reviewer.focusTerminal('b','result');
+  expect(latest().token).not.toBe(token);
+  reviewer.focusTerminal('not-on-list','result');
+  expect(reviewer.id).toBe('b');expect(edit).not.toHaveBeenCalled();
+  reviewer.dispose();
+});
 it('confirms only removable defaults, cancels safely, and ignores stale or overlapping actions',async()=>{
   const edit=vi.fn();
   controls.confirm.mockReset();

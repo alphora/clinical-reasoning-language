@@ -77,6 +77,10 @@ it('resolves repeated questions against the saved or live path, never an earlier
  c.whenKeyResolver=()=>()=>undefined;
  c.treeTraversal=()=>({conditions:[{key:'root',result:'false'}],guards:[]});
  expect(current()[0].result).toBe('false');
+ c.views.get('tree').foldedUncertaintyGuards=new Set(['root']);
+ expect(current()??[]).toEqual([]);
+ c.views.get('tree').foldedUncertaintyGuards.clear();
+ expect(current()[0].result).toBe('false');
  c.treeTraversal=()=>({conditions:[{key:'root',result:'false'},{key:'root',result:'true'}],guards:[]});
  expect(current()[0].result).toBeUndefined();
  c.entries[0].route.gaps=['missing'];

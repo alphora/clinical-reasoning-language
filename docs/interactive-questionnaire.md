@@ -4,6 +4,10 @@
 
 Select a row in **Case Reviewer** to follow its path in the tree, see the cited source and load the questionnaire with the saved answers. Two cases can share the same terminal and citation. When a case has several paths, the tree highlights them together.
 
+You can also click an end node in the tree. If one case on your review list reaches that node, it opens directly. When several cases reach it, choose a case by its name in Case Reviewer. The list reveals the case even if a filter hid it. Use **Search Case Examples** to add other cases. If you have ad hoc answers, switching cases asks before replacing them.
+
+Expand **U** in the tree to see the uncertainty check and its groups in the questionnaire. Collapse it to hide those groups. This leaves your answers and other groups in place.
+
 A **◆** marks a default case. A **+** marks a case added through search or a flag. Hover over either icon to see its meaning. **Remove** asks for confirmation when you remove a default case. You can remove an added case in one click. A case with a linked flag stays on the list.
 
 **Reset list** restores the default cases in their original order, including any hidden by filters. It keeps extra cases with flags and removes the other additions from the list. Your saved verdicts and flags stay intact.

@@ -51,6 +51,13 @@ export interface InteractivePanelOptions {
 export function createInteractiveQuestionnairePanel(context: vscode.ExtensionContext, inspectQuestionnaire: (q: unknown) => string[] = () => [], publication: (cel:string)=>DefinitionPublicationOptions = ()=>({}), onOpenChanged: () => void = () => {}, reviewHooks?: InteractiveReviewHooks, options:InteractivePanelOptions={}) {
   let current: vscode.WebviewPanel | undefined, owner: string | undefined, session: InteractiveSession | undefined;
   let followCase:(()=>void)|undefined;
+  // A manual form can have answers even if the review filters leave no active row.
+  // Identity changes also invalidate an outstanding terminal choice or discard prompt.
+  let assessment={adHoc:false};
+  const setAssessment=(adHoc:boolean,id?:string)=>{
+    assessment={adHoc};
+    options.adHocCase?.(adHoc ? id : undefined);
+  };
   let casesAvailable=true;
   let token = 0, markStale: (()=>void)|undefined, refreshReview: (()=>void)|undefined, refreshDefaults:(()=>void)|undefined;
   let candidate:InteractiveSession|undefined,cleanup:Promise<void>=Promise.resolve();
@@ -58,10 +65,11 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
   const getRunner=()=>{if(!runner){const adapter=require(join(context.extensionPath,'dist','apply-session.js')) as {applySession:NativeApply};runner=nativeInteractiveRunner(adapter.applySession);}return runner;};
   const newSession=(prepared:ReturnType<typeof prepareInteractivePolicy>)=>{const native=getRunner();return new InteractiveSession(prepared.definitions,prepared.planId,async(request,signal)=>withLocalCanonicalResults(await native(request,signal),prepared.planId,prepared.localReview));};
   const drain=()=>{const owned=[session,candidate].filter((s):s is InteractiveSession=>!!s);for(const s of owned)s.cancel();candidate=undefined;cleanup=Promise.all([cleanup,...owned.map(s=>s.cancelAndWait())]).then(()=>{});return cleanup;};
-  const close = () => { if(current)options.adHocCase?.(undefined); reviewHooks?.invalidated?.(); followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;markStale=undefined;++token;void drain();session = undefined; const old = current; current = undefined; owner = undefined; old?.dispose(); if(old)onOpenChanged(); };
+  const close = () => { if(current)setAssessment(false); reviewHooks?.invalidated?.(); followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;markStale=undefined;++token;void drain();session = undefined; const old = current; current = undefined; owner = undefined; old?.dispose(); if(old)onOpenChanged(); };
   context.subscriptions.push({ dispose: close });
   return {
     close,
+    get assessment(){return assessment;},
     refreshReview() { refreshReview?.(); },
     defaultsChanged() { refreshDefaults?.(); },
     caseChanged() { followCase?.(); },
@@ -130,8 +138,17 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
       };
       const defaultsState=()=>{try{return options.defaults?.describe(cel)??{reason:'Select a covered Decision Table row to use Default.'};}catch(error){return {reason:String(error)};}};
       refreshDefaults=()=>post({type:'defaults',...defaultsState()});
-      refreshReview=()=>{if(reviewContext?.current() && reviewHooks)try{post({type:'review',evaluationId,review:reviewHooks.describe(reviewContext)});}catch(error){post({type:'reviewError',message:error instanceof Error?error.message:String(error)});}};
-      markStale=()=>{options.adHocCase?.(undefined);comparison.reset();invalidate(true);stale=true;automaticLoad=undefined;retryAutomatic=false;++token;void drain();if(!restartActive)busy=false;post({type:"definitionStale",message:"Policy definitions changed. This form is retained for inspection. Restart with current definitions to evaluate again."});};
+      let pendingReview=false;
+      refreshReview=()=>{
+        pendingReview=busy && !!reviewContext;
+        if(reviewContext?.current() && reviewHooks)try{post({type:'review',evaluationId,review:reviewHooks.describe(reviewContext)});}catch(error){post({type:'reviewError',message:error instanceof Error?error.message:String(error)});}
+      };
+      // If Default fails or is cancelled, apply the latest U state to the retained form.
+      const finishEvaluation=()=>{
+        busy=false;
+        if(pendingReview)refreshReview?.();
+      };
+      markStale=()=>{setAssessment(false);comparison.reset();invalidate(true);stale=true;automaticLoad=undefined;retryAutomatic=false;++token;void drain();if(!restartActive)busy=false;post({type:"definitionStale",message:"Policy definitions changed. This form is retained for inspection. Restart with current definitions to evaluate again."});};
       followCase = () => {
         if (current!==panel || !preparedPolicy || stale || !session) return;
         // A failed build invalidates pending snapshots. Only interrupt an unmounted
@@ -154,7 +171,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         }
         retryAutomatic=false;
         observedCase=next;
-        options.adHocCase?.(undefined);
+        setAssessment(false);
         formCase=undefined;
         ++token;
         void drain();
@@ -224,7 +241,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         }
         // A local edit already happened even if case availability changed in transit.
         if(message.type==='answersChanged' && message.evaluationId===evaluationId && evaluationId){
-          options.adHocCase?.(observedCase);
+          setAssessment(true,observedCase);
           invalidate(false);
           return;
         }
@@ -250,15 +267,16 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         }
         if (message.type === "cancel") {
           if(!candidate)invalidate();
-          ++token; void drain(); busy = false;
+          ++token; void drain(); assessment={...assessment};
           void panel.webview.postMessage({ type: "cancelled", token, id: selected?.id, message: "Evaluation cancelled. Your current answers are still available." });
+          finishEvaluation();
           return;
         }
         if (message.type === "select" || message.type === "reset") {
           const next = message.type === "select" ? states.find(s => s.id === message.id) : selected;
           if (!next) return;
           const keepReference=message.type==='reset' && next.id===savedOrigin?.id;
-          options.adHocCase?.(undefined);
+          setAssessment(false);
           comparison.reset();invalidate();reviewContext=undefined;
           formCase=undefined;
           void drain();selected = next; ++token; busy = false; session.reset(next);
@@ -278,6 +296,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         // current() blocks actions during work and rejects a replaced result.
         // The old outcome stays invalid even when its questions remain usable.
         if (message.type==='start')reviewContext=undefined;
+        assessment={...assessment};
         busy = true;
         const mine = token, active = session;
         try {
@@ -291,12 +310,13 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           checkOrigin();
           publish(result,active,mine);
         } catch (e) { if (current === panel && mine === token) post({ type: "error", message: String(e) }); }
-        finally { if (current === panel && mine === token) busy = false; }
+        finally { if (current === panel && mine === token) finishEvaluation(); }
       });
       async function loadDefault(expected?:string) {
         if(busy || !preparedPolicy || !options.defaults || !session)return;
         const mine=token,previous=session;
         if(expected)automaticLoad=mine;
+        assessment={...assessment};
         busy=true;
         let active:InteractiveSession|undefined;
         try{
@@ -325,7 +345,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         finally{
           if(automaticLoad===mine)automaticLoad=undefined;
           if(candidate===active)candidate=undefined;
-          if(current===panel&&mine===token)busy=false;
+          if(current===panel&&mine===token)finishEvaluation();
         }
       }
       function publish(result:InteractiveResult,active:InteractiveSession,mine:number,extra={},savedForm=false,savedResult?:string){
@@ -344,11 +364,12 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         // another standalone form ends the comparison.
         if(!reviewing && !formCase)comparison.reset();
         const adHoc=!('defaulted' in extra);
-        options.adHocCase?.(adHoc ? observedCase : undefined);
+        pendingReview=false;
+        setAssessment(adHoc,observedCase);
         post({type:'result',adHoc,...display,...extra,...(savedForm?{savedForm:true,savedResult,caseChanges}:{}),
           terminal:review?.terminal===true,evaluationId,review,subject:selected!.subject,unsupported:inspectQuestionnaire(result.questionnaire)});
       }
-      panel.onDidDispose(() => { listener.dispose(); if (current === panel) { options.adHocCase?.(undefined);invalidate();followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;void drain();session = undefined; current = undefined; owner = undefined; markStale=undefined;++token;onOpenChanged(); } });
+      panel.onDidDispose(() => { listener.dispose(); if (current === panel) { setAssessment(false);invalidate();followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;void drain();session = undefined; current = undefined; owner = undefined; markStale=undefined;++token;onOpenChanged(); } });
       const root = vscode.Uri.joinPath(context.extensionUri, "media", "lforms");
       panel.webview.html = interactiveQuestionnaireHtml(randomUUID(), panel.webview.cspSource,
         name => panel.webview.asWebviewUri(vscode.Uri.joinPath(root, name)).toString(), inspectQuestionnaire);
