@@ -15,6 +15,7 @@ import {isAuthoringFlag} from './flagWorkflow';
 import { applyKeFlagAction, keFlagRevision, keFlagContentRevision, isKeAnswerSavedError } from './flagWorkflowStore';
 import { paintFlagBadges } from './flagBadgesWebview';
 import { summarizeFlagBadges } from './flagPlacement';
+import { pickerFlagImage } from './reviewFlagIcon';
 import { createBranchQuestionnairePanel, nextQuestionnaireColumn } from "./branchQuestionnairePanel";
 import { createInteractiveQuestionnairePanel } from "./interactiveQuestionnairePanel";
 import type { QuestionReviewContext, InteractiveReviewContext, InteractiveReviewPresentation } from './interactiveQuestionnairePanel';
@@ -3171,8 +3172,16 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const counts=rows.length>1 && flagsList.length ? terminalFlagCounts({records:flagsList,anchors:anchorCtx,tree},
       treeTraversalEntries().filter(entry=>reachesTerminal(entry.route,key)),conceptLayer) : undefined;
     const choice=rows.length===1 ? rows[0] : await vscode.window.showQuickPick(
-      rows.map(({id,title})=>({id,label:'⚑ '.repeat(counts?.get(id)??0)+title,description:duplicates.has(title) ? id : undefined})),
-      {placeHolder:'Choose a case from Case Reviewer'});
+      rows.map(({id,title})=>{
+        const count=counts?.get(id);
+        // REFACTOR:grounded: Keep symbols out of the title. Quick Pick searches and announces
+        // the description, so the count survives a small or hidden icon.
+        const marked=count ? count+' flagged question'+(count===1?'':'s') : undefined;
+        const description=[duplicates.has(title)?id:undefined,marked].filter(Boolean).join(' · ')||undefined;
+        return {id,label:title,description,
+          iconPath:count ? vscode.Uri.parse(pickerFlagImage(count)) : undefined};
+      }),
+      {placeHolder:'Choose a case from Case Reviewer',matchOnDescription:true});
     if(!choice || !current())return;
     if(form.adHoc && choice.id!==reviewer.id){
       const answer=await vscode.window.showWarningMessage('Replace ad hoc answers?',{

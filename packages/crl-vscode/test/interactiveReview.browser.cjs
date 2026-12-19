@@ -33,20 +33,25 @@ const result={type:'result',token:1,evaluationId:'evaluation-1',questionnaire:q,
  const geometry=await evaluate(`[...document.querySelectorAll('.crl-question-review-tools')].map(n=>{const a=n.getBoundingClientRect(),b=n.parentElement.getBoundingClientRect();return{right:a.right,parentRight:b.right,left:a.left,parentLeft:b.left,icons:n.querySelectorAll('svg').length}})`);
  assert(geometry.every(g=>g.icons===3&&g.right<=g.parentRight+1&&g.left>g.parentLeft+50),JSON.stringify(geometry));
  // REFACTOR:grounded: use the mounted LForms item and normal review refresh.
- // The operator can inspect a flag without replacing the answer controls.
+ // REFACTOR:grounded: inspecting a flag preserves the toolbar geometry and answer controls.
  const update=questions=>post({type:'review',token:1,evaluationId:'evaluation-1',review:{...review,questions}});
  const flags=()=>evaluate(`[...document.querySelectorAll('[data-question-review="flag"]')].map(b=>{
    const icon=getComputedStyle(b.querySelector('svg'));
-   return [b.dataset.flagState||'',getComputedStyle(b.querySelector('path')).fill!=='none',icon.filter.includes('drop-shadow'),
-     getComputedStyle(b.closest('lhc-item-question')).backgroundColor];
+   return [b.dataset.flagState||'',getComputedStyle(b.querySelector('path')).fill,icon.backgroundColor,
+     getComputedStyle(b.closest('lhc-item-question')).backgroundColor,icon.boxShadow!=='none',b.offsetWidth,b.offsetHeight];
  })`);
  const initial=await flags();
  await update([{linkId:'a',flags:{open:1,resolved:0,elsewhere:0,target:'click'}},review.questions[1]]);
- assert.deepEqual(await flags(),[['open',true,true,initial[0][3]],['',false,false,initial[1][3]]]);
+ const active=['open','rgb(0, 0, 0)','rgb(255, 215, 0)',initial[0][3],true,...initial[0].slice(5)];
+ assert.deepEqual(await flags(),[active,initial[1]]);
  await evaluate(`window.flagScrollCount=0;document.querySelector('lhc-item-question').scrollIntoView=()=>window.flagScrollCount++`);
  await update([{linkId:'a',flags:{open:0,resolved:1,elsewhere:0,target:'again',passive:true}},review.questions[1]]);
- assert.deepEqual((await flags())[0],['resolved',true,true,initial[0][3]]);
+ assert.deepEqual((await flags())[0],['resolved',...active.slice(1)]);
  assert.equal(await evaluate('window.flagScrollCount'),0);
+ for(const state of ['open','resolved','elsewhere']){
+   await update([{linkId:'a',flags:{open:0,resolved:0,elsewhere:0,[state]:1}},review.questions[1]]);
+   assert.deepEqual((await flags())[0],[state,'rgb(241, 204, 0)',...initial[0].slice(2)]);
+ }
  await update(review.questions);
  assert.deepEqual(await flags(),initial);
  assert.equal(await evaluate(`document.querySelectorAll('[data-flag-target],[data-flag-state]').length`),0);

@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
 import type { CaseChange } from './caseAnswerChanges';
-import { FLAG_SHADOW } from './reviewFlagIcon';
 export interface QuestionGroupTag { path: {id:string;operator:'ALL OF'|'ANY OF';criterion:string}[]; routeOnly: boolean; result?:'true'|'false' }
 export interface InteractiveQuestionControl {
   linkId: string;
@@ -309,6 +308,7 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
   return () => { stopped = true; observer.disconnect(); mount.removeEventListener('crl-review-state', refresh); for (const toolbar of owned.values()) remove(toolbar); owned.clear(); };
 }
 
+// REFACTOR:grounded: yellow means a flag exists. Black on gold identifies the active one.
 export const LFORMS_REVIEW_STYLE = `
 lhc-item-question:has(>.crl-question-review-tools){position:relative;display:block;padding-right:78px;min-height:24px}
 lhc-item-question:has(>.crl-criterion-path.stepped){--step:min(14px,4vw);padding-inline-start:calc(var(--step) * var(--crl-indent) + 3px)!important;padding-block-start:var(--crl-head)!important}
@@ -339,11 +339,9 @@ lhc-item-question:has(>.crl-criterion-path.stepped){--step:min(14px,4vw);padding
 .crl-question-review-tools{position:absolute;right:0;top:0;display:inline-flex;gap:2px;align-items:center;width:auto!important}
 .crl-question-review-tools button{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:3px;border:1px solid transparent;background:transparent;color:inherit;cursor:pointer}
 .crl-question-review-tools button:hover{border-color:currentColor}
-.crl-question-review-tools button[data-flag-state=open]{color:#985600}
-.crl-question-review-tools button[data-flag-state=resolved]{color:#146938}
-.crl-question-review-tools button[data-flag-state=elsewhere]{color:#5c6481}
+.crl-question-review-tools button[data-flag-state] svg{color:#f1cc00}
 .crl-question-review-tools button[data-flag-state] path{fill:currentColor}
-.crl-question-review-tools button[data-question-review=flag][aria-pressed=true] svg{${FLAG_SHADOW}}
+.crl-question-review-tools button[data-flag-state][aria-pressed=true] svg{color:#000;background:#ffd700;border-radius:50%;overflow:visible;box-shadow:0 0 0 2px #ffd700,0 0 5px 2px #ffd700}
 lhc-item-question:has(>.crl-question-review-tools[data-flag-target]){scroll-margin-block:12px}
 .crl-question-review-tools button:focus-visible{outline:2px solid var(--vscode-focusBorder,#007fd4);outline-offset:1px}
 .crl-question-review-tools button:disabled{opacity:.45;cursor:default}

@@ -7,9 +7,18 @@ export function reviewFlagFace(x:number,y:number,escapedGid?:string):string {
 
 export const REVIEW_FLAG_TEMPLATE=`<template id="crl-review-flag"><svg class="crl-review-flag" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">${reviewFlagFace(9,9)}</svg></template>`;
 
-// The tree scales the SVG with the graph. A bright edge plus a darker outer
-// shadow keeps the active badge visible on the white form and dark workbench.
-export const FLAG_SHADOW='filter:drop-shadow(0 0 1px #fff1a3) drop-shadow(0 0 3px #ffbd00) drop-shadow(0 0 3px #e99900)';
+// REFACTOR:grounded: Quick Pick recolors text and font icons on selection.
+// Its single image slot can show all the yellow flags as a compact group.
+export function pickerFlagImage(count:number):string {
+  const columns=Math.ceil(Math.sqrt(count)),rows=Math.ceil(count/columns);
+  const flags=Array.from({length:count},(_,i)=>
+    `<path transform="translate(${i%columns*12} ${Math.floor(i/columns)*15})" d="M1 14V1h1.6v.6C5 0 8 3 11 1v7c-3 2-6-1-8.4.6V14Z"/>`);
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="20" viewBox="0 0 ${columns*12} ${rows*15}" fill="#ffd700" stroke="#574600" stroke-width=".65" stroke-linejoin="round">${flags.join('')}</svg>`;
+  return 'data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64');
+}
+
+// The tree and Case Reviewer use the same bright rim and outer glow.
+const FLAG_SHADOW='filter:drop-shadow(0 0 1px #fff1a3) drop-shadow(0 0 3px #ffbd00) drop-shadow(0 0 3px #e99900)';
 export const FLAG_GLOW=FLAG_SHADOW+';stroke:#fff1a3;stroke-width:1.5';
 export const REVIEW_FLAG_STYLE=`
 .crl-review-flag{display:block;overflow:visible;pointer-events:none;flex:none}

@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import {isDeepStrictEqual} from 'node:util';
 import {resolveAnchor,resolveCelSuite,projectCaseList,buildSuiteExecutionModel,caseViewKey} from '@smile-digital-health/crl';
 import {terminalFlagCounts} from './interactiveReview.ts';
+import {pickerFlagImage} from './reviewFlagIcon.ts';
 import {executionRoutes} from './executionRoutes.ts';
 import {treeTraversal} from './unpinnedTreeFocus.ts';
 import {buildRuntimeRefIndex} from './failedCriterionPeek.ts';
@@ -80,9 +81,17 @@ function reviewNavigationHost(){
  vm.runInContext(transformSync(['focusReviewCase','postTreeFocus','clearTreeFocus','inspectedRoutes','onWebviewMessage','chooseTerminalCase','reachesTerminal'].map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
  return {...h,sourceMessages,ack(gen=view.gen){c.onWebviewMessage('tree',{type:'ready',gen,questionnaireOpen:false});},select(id){c.reviewer.id=id;c.focusReviewCase(id);}};
 }
+// REFACTOR:grounded: count distinct questions in the icon, keeping the case title searchable.
+function pickerMarks(item){
+ if(!item.iconPath)return 0;
+ expect(item.iconPath).toMatch(/^data:image\/svg\+xml;base64,/);
+ const image=Buffer.from(item.iconPath.split(',')[1],'base64').toString();
+ expect(image).toContain('fill="#ffd700"');
+ return image.match(/<path /g)?.length??0;
+}
 function terminalHost(ids){
  const h=reviewNavigationHost(),{c,view}=h,calls=[];
- Object.assign(c,{cockpitDisposed:false,flagsList:[],terminalFlagCounts,vscode:{window:{
+ Object.assign(c,{cockpitDisposed:false,flagsList:[],terminalFlagCounts,pickerFlagImage,vscode:{Uri:{parse:value=>value},window:{
   showQuickPick:async items=>{calls.push(items);return items[1];},
   showWarningMessage:async()=>{calls.push('confirm');},
   setStatusBarMessage:()=>calls.push('empty'),showErrorMessage:error=>{throw Error(error);},
@@ -272,11 +281,13 @@ it('marks just the linked Bleph margin example among the four cases at the same 
  const key=c.routesForCase('ptosis-mrd-met')[0].nodeKeys.at(-1);
  c.conceptLayer=cm.conceptLayer;c.anchorCtx={decisions:cm.crlStructure,concepts:cm.conceptLayer,libraries:[]};
  c.flagsList=[JSON.parse(readFileSync(new URL('src/medical-validation/flags/mv-ptosis-demo.json',demo),'utf8'))];
- let offered;
- c.vscode.window.showQuickPick=async rows=>{offered=rows;};
+ let offered,options;
+ c.vscode.window.showQuickPick=async (rows,opts)=>{offered=rows;options=opts;};
  await c.chooseTerminalCase(view,key);
  expect(offered).toHaveLength(4);
- expect(offered.filter(row=>row.label.includes('⚑')).map(row=>row.label)).toEqual(['⚑ Saved ptosis-mrd-met']);
+ expect(options.matchOnDescription).toBe(true);
+ expect(offered.filter(row=>row.iconPath).map(row=>[row.label,row.description,pickerMarks(row)]))
+  .toEqual([['Saved ptosis-mrd-met','1 flagged question',1]]);
 });
 it('marks each distinct flagged input once across matching routes, without leaking helpers, cases or other terminals',async()=>{
  const h=terminalHost(['case','next','empty']),{c}=h,route=c.routesForCase('case')[0];
@@ -291,9 +302,17 @@ it('marks each distinct flagged input once across matching routes, without leaki
   entry('next',['A','B','C']),entry('empty',[])];
  c.reviewer.cases[0].title=c.reviewer.cases[1].title='Duplicate';
  h.click();await h.settled();
- expect(h.calls[0].map(({label,description})=>[label,description])).toEqual([
-  ['⚑ ⚑ ⚑ Duplicate','case'],['⚑ Duplicate','next'],['Saved empty',undefined]]);
+ expect(h.calls[0].map(item=>[item.label,item.description,pickerMarks(item)])).toEqual([
+  ['Duplicate','case · 3 flagged questions',3],['Duplicate','next · 1 flagged question',1],['Saved empty',undefined,0]]);
  expect(h.calls.slice(1)).toEqual(['next']);
+});
+it('keeps a searchable text count when many flags share the small picker icon',async()=>{
+ const h=terminalHost(['case','next']),{c}=h;
+ c.flagsList=[{}];c.anchorCtx={};c.treeTraversalEntries=()=>[];
+ c.terminalFlagCounts=()=>new Map([['case',8]]);
+ h.click();await h.settled();
+ expect(h.calls[0][0]).toMatchObject({label:'Saved case',description:'8 flagged questions'});
+ expect(pickerMarks(h.calls[0][0])).toBe(8);
 });
 it('does not select an unrelated example, or replace work after a cancelled or superseded prompt',async()=>{
  const h=terminalHost(['missing']),{c}=h,before=c.state.selection;
@@ -516,6 +535,7 @@ it.skipIf(!browserExecutable)('a flag on a shared question scrolls to the specif
   expect(await browser.evaluate("document.querySelector('.flag-drawer').textContent")).toBe('Flag details');
  }finally{await browser.close();}
 },30000);
+// REFACTOR:grounded: presence and focus have distinct colors on the original question control.
 it.skipIf(!browserExecutable)('a late question gets a glowing flag and a single reveal without disturbing answers',async()=>{
  const browser=await browserFixture(`<!doctype html><style>${LFORMS_REVIEW_STYLE}</style>
  <div id="mount" style="padding:1800px 0"></div><script>
@@ -533,8 +553,11 @@ it.skipIf(!browserExecutable)('a late question gets a glowing flag and a single 
   await run(`window.flag=mount.querySelector('[data-question-review=flag]');window.heading=mount.querySelector('lhc-item-question');`);
   expect(await run('scrollY>0 && heading.getBoundingClientRect().bottom<=innerHeight')).toBe(true);
   expect(await run('getComputedStyle(heading).backgroundColor')).toBe('rgba(0, 0, 0, 0)');
-  expect(await run("getComputedStyle(flag.querySelector('svg')).filter")).toContain('drop-shadow');
-  expect(await run("getComputedStyle(flag.querySelector('path')).fill")).not.toBe('none');
+  const colors=()=>run(`(()=>{
+   const svg=getComputedStyle(flag.querySelector('svg')),path=getComputedStyle(flag.querySelector('path'));
+   return [path.fill,path.stroke,svg.backgroundColor,svg.borderRadius,svg.boxShadow!=='none'];
+  })()`);
+  expect(await colors()).toEqual(['rgb(0, 0, 0)','rgb(0, 0, 0)','rgb(255, 215, 0)','50%',true]);
   expect(await run("flag.getAttribute('aria-label')")).toContain('1 open, 1 resolved');
   await run("scrollTo(0,0); update();flag.click();");
   expect(await run('[scrollY,actions.at(-1)]')).toEqual([0,['flag','a']]);
@@ -544,8 +567,12 @@ it.skipIf(!browserExecutable)('a late question gets a glowing flag and a single 
   expect(await run("scrollY>0")).toBe(true);
   await run("q.flags={open:0,resolved:1,elsewhere:0};update()");
   expect(await run("[flag.dataset.flagState,!!mount.querySelector('[data-flag-target]')]")).toEqual(['resolved',false]);
-  expect(await run("getComputedStyle(flag.querySelector('svg')).filter")).toBe('none');
+  const yellow=['rgb(241, 204, 0)','rgb(241, 204, 0)','rgba(0, 0, 0, 0)','0px',false];
+  expect(await colors()).toEqual(yellow);
+  await run("q.flags={open:1,resolved:0,elsewhere:0};update()");
+  expect(await colors()).toEqual(yellow);
   await run("q.flags={open:0,resolved:0,elsewhere:1};update()");
+  expect(await colors()).toEqual(yellow);
   expect(await run("flag.title")).toContain('other cases');
   await run("delete q.flags;update();flag.click()");
   expect(await run("[getComputedStyle(flag.querySelector('path')).fill,flag.title,actions.length,mount.querySelector('input').value]"))
