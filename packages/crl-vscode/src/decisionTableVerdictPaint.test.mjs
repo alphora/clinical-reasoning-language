@@ -32,7 +32,7 @@ function fixture(conditional=false){
   branchSessionCurrent:session=>session.mounted,postBranch:(session,message)=>posts.push({rowId:session.id,message}),
   collectDispositionLeafKeys:()=>leaves,crlStructure:shape,scenarioByCaseId:new Map(cases.map(sc=>[sc.case.name,sc])),reviewByCaseId:states,
   routesForCase:id=>entries.filter(entry=>entry.caseId===id).map(entry=>entry.route),criterionReviewProjection:()=>projection,driveCriterionVerdicts:()=>{},
-  flagPlacementFor:()=>({byGid:new Map(),gids:[],unplaced:[]}),flagsList:[],summarizeFlagBadges:()=>[],isOpen:()=>true,
+  flagDrawerSession:undefined,flagPlacementFor:()=>({byGid:new Map(),gids:[],unplaced:[]}),flagsList:[],summarizeFlagBadges:()=>[],isOpen:()=>true,
   decisionTable:{model},scenarios:{scenarios:cases},caseIdByName:{a:'a',b:'b',c:'c'},caseViewKey:entry=>entry.name,duplicateScenarioNames:new Set(),flagStateError:undefined});
  vm.runInContext(ts.transpileModule(closures.join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText,context);
  const paint=(ids=Object.keys(sessions))=>{posts.length=0;for(const id of ids)context.paintBranchSession(sessions[id]);return posts;};
