@@ -1,8 +1,14 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.63.
+Updates since CRL 6.4.41 through 6.4.64.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.64 — Review saved cases after an update
+
+### Keep reviewing saved answers
+
+Select a case in Case Reviewer to open its saved questionnaire and answers, even if they were created with an earlier version\. If one case has missing or mismatched answers, you can still open the other cases\.
 
 ## 6.4.63 — Find flagged questions during review
 

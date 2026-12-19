@@ -300,6 +300,16 @@
           "description": "ALL OF and ANY OF guides connect related questions in the order they appear. When a question belongs to several paths and a single guide would be misleading, use the Decision Tree to see the full logic."
         }
       ]
+    },
+    {
+      "version": "6.4.64",
+      "title": "Review saved cases after an update",
+      "features": [
+        {
+          "title": "Keep reviewing saved answers",
+          "description": "Select a case in Case Reviewer to open its saved questionnaire and answers, even if they were created with an earlier version. If one case has missing or mismatched answers, you can still open the other cases."
+        }
+      ]
     }
   ]
 }

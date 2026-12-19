@@ -1,3 +1,16 @@
+## 6.4.64 maintenance review, schema 2.55
+
+REFACTOR:grounded. Reviewed the interval from 16dde79347a2d23032b44eeb443153f1b63a80bc
+through 0e21e732e751e18819391ec58a6bbed18d3be3e3 and the release changes.
+The prior review below covers 6.4.63. The stamped authoring content remains
+c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e.
+
+| Changes and checks | Disposition |
+|---|---|
+| Saved case reader, selection edits and SDK export | The viewer checks each saved pair by frozen ID. Additions require the corresponding saved pair. Production, retry, staging, language, engine pins and qualification retain their existing requirements. |
+| Case Reviewer, interactive Default, demo and tests | Review consumes the existing saved answers across viewer updates. Live operations still need the native adapter. No changes to authors' case lists, clinical expressions or expected outcomes. |
+| Documentation, release notes and versions | Authoring guidance still calls for delivery verification. The viewing instructions distinguish this from reading a single case. The SDK authoring kit, MCP guidance and kit stamp remain unchanged. |
+
 ## 6.4.63 maintenance review, schema 2.55
 
 REFACTOR:grounded. Reviewed the interval from 16dde79347a2d23032b44eeb443153f1b63a80bc
