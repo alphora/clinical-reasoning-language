@@ -2,6 +2,30 @@
 
 CRL 6.4.46 introduces these additions. Pipeline producers must check that their pinned toolchain’s actual MCP schema and SDK exports include them; a package version string alone is not a capability check. CRL 6.4.45 does not provide this contract.
 
+## When Nautilus deletes a flagged question
+
+The Nautilus agent runs the following command on the updated candidate after preparing the regression cases and MV lists, before SaveCodify.
+
+```sh
+crl-reassign-mv-flags --project <candidate-root> --apply --json
+```
+
+CRL looks up a deleted question’s MV flag by its saved `mv-case-id`. It replaces the flag’s `anchor` with the terminal occurrence reached by that case in the current policy. A reviewer can open the same flag on that node. The ID, case link, description, history and status stay intact. A live anchor stays where it is, even if the case’s result changes.
+
+SaveCodify runs a read-only check against the files it will deliver.
+
+```sh
+crl-reassign-mv-flags --project <delivery-root> --check --json
+```
+
+The root contains the policy’s `package.json`, CRL, regression CEL, MV lists and flag store under `src/medical-validation/flags/`. The check resolves each stored anchor against the current policy. It never chooses a terminal. A valid flag can have no case link. A missing target without a case link is reported by flag ID.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | All targets resolve. The agent receives the applied `moves` with `flagId`, `caseId`, `from` and `to`. A clean rerun has no moves. |
+| 2 | The candidate still has orphaned flags. Stop the save and report `orphanIds`. If the agent cannot place every orphan, it leaves the files unchanged. |
+| 1 | Invalid input or a read/write error. Stop and inspect `error` before retrying. Each flag file is saved atomically. |
+
 ## Structured questions
 
 `create_flag` accepts optional top-level plain-text `question`, `sourceReference`, and `sourceQuote`. Use the short `title` for the flag list/header, `question` for the succinct question to MV, the actual document/section/page in `sourceReference`, and the actual quotation in `sourceQuote`. Put interpretation, alternatives and consequences in supporting `description`. Missing source is disclosed in description; a quote is never invented. Multiple citations can be accurately labeled in these text fields.
