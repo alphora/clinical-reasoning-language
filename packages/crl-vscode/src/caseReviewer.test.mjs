@@ -288,24 +288,27 @@ it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe pol
     expect(await run('sent.at(-1)')).toMatchObject({type:'focus',id:'a-one'});
     await run("document.querySelector('.flag').click()");
     expect(await run('sent.at(-1)')).toMatchObject({type:'flag',id:'a-one',flag:'check'});
+    await post({type:'mode',token:'a',adHoc:false});
+    const selectedColor=await run("getComputedStyle(document.querySelector('tr[aria-current]')).backgroundColor");
+    rows[0].flags.push({id:'resolved',resolved:true,description:'Done'});
     await post({type:'view',token:'a',view:{...view,openFlag:'check'},reveal:true});
-    expect(await run("document.querySelector('tr[data-flag-target] .flag').getAttribute('aria-pressed')")).toBe('true');
-    const flagStyle=()=>run(`(() => {
-      const row=document.querySelector('tr[data-flag-target]'),style=getComputedStyle(row);
-      return [style.backgroundColor,style.outlineStyle,getComputedStyle(row.querySelector('.flag')).boxShadow];
-    })()`);
+    const flagStyle=()=>run(`[...document.querySelectorAll('.flags button')].map(button=>{
+      const circle=getComputedStyle(button.querySelector('.flow-flag-control'));
+      return [button.querySelector('.flow-flag-glyph').textContent,circle.fill,circle.filter.includes('drop-shadow')];
+    })`);
     const highlighted=await flagStyle();
-    expect(highlighted[0]).toBe('rgb(255, 235, 121)');
-    // A row click sends a focus update. Tree navigation can redraw the entire grid.
-    // Both must release the old highlight even while the flag drawer stays open.
+    expect(highlighted).toEqual([['⚑','rgb(230, 194, 0)',true],['⚑','rgb(63, 185, 80)',false]]);
+    expect(await run("getComputedStyle(document.querySelector('tr[aria-current]')).backgroundColor")).toBe(selectedColor);
+    const idle=highlighted.map(([glyph,fill])=>[glyph,fill,false]);
+    // A row click updates focus in place. Tree navigation can redraw the entire grid.
     await post({type:'focus',token:'a',focus:'b'});
-    expect(await flagStyle()).toEqual(['rgba(0, 0, 0, 0)','none','none']);
+    expect(await flagStyle()).toEqual(idle);
     await post({type:'view',token:'a',view:{...view,openFlag:'check',focus:'b'}});
-    expect(await flagStyle()).toEqual(['rgba(0, 0, 0, 0)','none','none']);
+    expect(await flagStyle()).toEqual(idle);
     await post({type:'focus',token:'a',focus:view.focus});
     expect(await flagStyle()).toEqual(highlighted);
     await post({type:'view',token:'a',view});
-    expect(await run("document.querySelectorAll('tr[data-flag-target]').length")).toBe(0);
+    expect(await flagStyle()).toEqual(idle);
     await run("const v=document.querySelector('select');v.value='pass';v.dispatchEvent(new Event('change'))");
     expect(await run('sent.at(-1)')).toMatchObject({type:'verdict',id:'a-one',value:'pass'});
     await run("const q=document.querySelector('#search');q.value='d';q.dispatchEvent(new Event('input'))");

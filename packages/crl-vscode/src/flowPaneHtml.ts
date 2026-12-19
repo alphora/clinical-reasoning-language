@@ -1,5 +1,6 @@
 import { type AnswerContribution, buildAnswerContributions, partitionAnswerChoices } from "./answerContributions";
 import { VERDICT_ICON_STYLE } from "./branchVerdict";
+import { FLAG_GLOW, REVIEW_FLAG_STYLE, reviewFlagFace } from "./reviewFlagIcon";
 import {FLOW_LOGIC_STYLE} from "./flowLogicHighlight";
 // REFACTOR:grounded: connector truth, transparent fallbacks and upper-right pins follow the operator mockups.
 // CRL FLOW pane RENDERER (vscode-free, unit-tested) — the graphical decision-tree flowchart (T2, disc 132).
@@ -1276,7 +1277,7 @@ export function renderFlowPane(
 // flagged. The gid belongs to the badge itself so the separate start-node count pill still opens the whole-policy list.
 const flagBadge = (bx: number, by: number, gid: string, canCreate = true): string =>
   `<g class="flow-flag-badge${canCreate ? " flow-flag-create" : ""}"><title>${canCreate ? "Add or open review flag" : "Open review flags"}</title>` +
-  `<circle class="flow-flag-control" data-mv-flag-badge="1" data-flag-category="validation" data-node-flag-gid="${escapeHtml(gid)}" role="button" tabindex="0" aria-label="Review MV flag" cx="${bx}" cy="${by}" r="7"/><text class="flow-flag-glyph" x="${bx}" y="${by + 3.5}">⚑</text>` +
+  reviewFlagFace(bx,by,escapeHtml(gid)) +
   `<g class="flow-flag-authoring" data-mv-flag-badge="1" data-flag-category="extraction" data-node-flag-gid="${escapeHtml(gid)}" role="button" tabindex="0" aria-label="Review KE flags" data-flag-state="none"><title>Review KE flags</title><rect x="${bx-30}" y="${by-6}" width="17" height="12" rx="3"/><text x="${bx-21.5}" y="${by+3}">KE</text></g></g>`;
 
 // The start-node COUNT badge — a copy of the tree chrome (`⚑ N open flags`) pinned to the primary/start node: a pill with
@@ -1435,25 +1436,9 @@ export const FLOW_STYLE = VERDICT_ICON_STYLE + FLOW_LOGIC_STYLE +
   `.flow-row.current>rect{stroke-width:2.5}` +
   `.flow-row.flow-leaf-yes>rect{stroke-width:2}` +
   `.flow-greyborder.current>rect,.flow-greyborder.flow-leaf-yes>rect{stroke:transparent}` +
-  // disc 359/360 (revised 361): the GOLD node-link for the OPEN flag-action drawer's flag — a HALO (drop-shadow glow) on the
-  // node's OWN border rect, mirroring the `.node-focus` focus glow the operator pointed at. A glow is a SEPARATE visual axis:
-  // it leaves the node's identity border its ORIGINAL colour (the operator's ask — the earlier gold RING read as a recoloured
-  // border) AND coexists with the blue `.flow-ring` (a node that is BOTH selected/on-path AND the drawer's target shows the
-  // blue ring AND the gold halo — the two-signal ask) + the base-`>rect` overlays. Applied to the FIRST `>rect` (the border box)
-  // of the id-bearing `<g>`, present on all three flaggable kinds (struct/def-leaf/crit-row); crit-row is NOT `.flow-row`, so
-  // this class-agnostic selector reaches it where `.node-focus` (row-only) could not. GOLD regardless of the flag's open/resolved
-  // status — the channel means "this drawer's target". Single gold (mid-tone, reads on light + dark), so no theme swap.
-  `.flag-current>rect{filter:drop-shadow(0 0 5px var(--vscode-charts-yellow,#cca700)) drop-shadow(0 0 2px var(--vscode-charts-yellow,#cca700))}` +
-  // disc 361 fix: the drawer target is ALSO the flag anchor (`driveNodeFocus` marks the clicked flag node `.node-focus`), so
-  // a drawer-target node is ALWAYS both `.node-focus` (white glow) and `.flag-current` (gold glow) — NOT the "rare overlap" the
-  // first pass assumed. The white glow's higher specificity was winning, hiding the gold. The operator wants gold to win, ideally
-  // WITH the white still visible. This COMBINED rule (higher specificity than either single glow) chains BOTH: a punchy GOLD core
-  // (front, doubled) + a wider WHITE fringe (behind, peeks beyond the gold) → "gold node with a white outer halo". Order matters:
-  // drop-shadow chains render each shadow BEHIND the prior result, so the LAST (white, widest) sits furthest back. THEME-ADAPTIVE
-  // like `.node-focus`: white on dark, black on light (`body.vscode-light`/`-high-contrast-light`). Only for `.flow-row` — the
-  // white `.node-focus` rule is row-only, so a crit-row never has a white glow to fight (gold wins there via the base rule).
-  `.flow-row.node-focus.flag-current>rect{filter:drop-shadow(0 0 4px var(--vscode-charts-yellow,#cca700)) drop-shadow(0 0 4px var(--vscode-charts-yellow,#cca700)) drop-shadow(0 0 8px #ffffff)}` +
-  `body.vscode-light .flow-row.node-focus.flag-current>rect,body.vscode-high-contrast-light .flow-row.node-focus.flag-current>rect{filter:drop-shadow(0 0 4px var(--vscode-charts-yellow,#cca700)) drop-shadow(0 0 4px var(--vscode-charts-yellow,#cca700)) drop-shadow(0 0 8px #000000)}` +
+  // REFACTOR:grounded: case focus owns the node's rectangle and path ring.
+  // Draw the gold link on the precise control, even with both KE and MV flags.
+  `.flag-current>.flow-flag-badge>.flow-flag-control,.flow-flag-authoring.flag-current>rect{${FLAG_GLOW}}` +
   // disc 164: the produced-path DIVERTER overlay on the SVG rect (the shell's HTML `.diverter` outline does not paint on
   // a <g>, same as the channels below). A neutral teal DOTTED stroke for the evaluated-false `when`s that routed the case
   // to its produced disposition (the Adult gate for a not-adult deny). Ordered BEFORE `.failed-criterion` so a blocker
@@ -1505,14 +1490,10 @@ export const FLOW_STYLE = VERDICT_ICON_STYLE + FLOW_LOGIC_STYLE +
   `.flow-flag-badge{display:none;cursor:pointer;pointer-events:auto}` +
   `body[data-mode="medical-validation"] .flow-flag-create{display:inline}` +
   `.flow-row.has-flag .flow-flag-badge{display:inline}` +
-  `.flow-flag-badge>circle{fill:var(--vscode-descriptionForeground,#999);stroke:var(--vscode-editorWidget-background,#252526);stroke-width:1.2}` +
-  `.flow-flag-badge[data-flag-state=open]>circle{fill:#e6c200}` +
-  `.flow-flag-badge[data-flag-state=none]>circle{fill:var(--vscode-descriptionForeground,#999)}` +
+  REVIEW_FLAG_STYLE +
   `.flow-flag-badge:not(.flow-flag-create)[data-flag-state=none]>.flow-flag-control,.flow-flag-badge:not(.flow-flag-create)[data-flag-state=none]>.flow-flag-glyph{display:none}` +
-  `.flow-flag-badge[data-flag-state=resolved]>circle,.flow-flag-authoring[data-flag-state=resolved]>rect{fill:var(--vscode-testing-iconPassed,#3fb950)}` +
   `.flow-flag-authoring[data-flag-state=none]{display:none}.flow-flag-authoring>rect{pointer-events:auto;fill:var(--vscode-descriptionForeground,#999)}.flow-flag-authoring[data-flag-state=open]>rect{fill:#e6c200}.flow-flag-authoring>text{pointer-events:none;fill:#1e1e1e;font-size:8px;font-weight:bold;text-anchor:middle}` +
   `.flow-flag-authoring[data-flag-state=resolved]>rect{fill:var(--vscode-testing-iconPassed,#3fb950)}` +
-  `.flow-flag-glyph{fill:#1e1e1e;font-size:9px;font-weight:bold;text-anchor:middle;pointer-events:none}` +
   // The start-node COUNT badge (chrome mirror). HIDDEN; shown when the host toggles `.has-startflag` on the start row +
   // sets `.flow-startflag-text`. Amber pill (open) — the host recolors the text/pill semantics via the count it posts.
   `.flow-startflag-badge{display:none;cursor:pointer;pointer-events:auto}` +

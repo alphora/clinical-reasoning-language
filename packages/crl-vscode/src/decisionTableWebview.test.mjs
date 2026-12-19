@@ -8,7 +8,7 @@ import { installDecisionTableWebview, captureDecisionTable, DECISION_TABLE_STYLE
 import { screenCapturedDom } from './snapshotCapture.ts';
 import { sanitizeUncertaintySnapshot } from './uncertaintyGuardDisplay.ts';
 import { sanitizeCriterionDescriptionSnapshot } from './criterionDescriptionNavigation.ts';
-import { sanitizeUnpinnedTreeFocusSnapshot } from './unpinnedTreeFocusWebview.ts';
+import { sanitizeUnpinnedTreeFocusSnapshot, UNPINNED_TREE_FOCUS_STYLE } from './unpinnedTreeFocusWebview.ts';
 
 const leaf={nodeKey:'end',nodeId:'end',kind:'action',actionKind:'recommend-activity',label:'Met',lib:'L',decision:'D',location:{},refKeys:['activity'],children:[]};
 const structure=[{nodeKey:'D',lib:'L',decision:'D',location:{},children:[{nodeKey:'w',nodeId:'w',kind:'when',label:'Question',lib:'L',decision:'D',location:{},refKeys:[],children:[leaf]}]}];
@@ -18,6 +18,48 @@ const options={expandedGuardWhens:new Set(['w']),
  guardOutlines:new Map([['w',{expr:{kind:'criterion',name:'C',lib:'L',bodyHash:'c',operand:{kind:'and',operands:[{kind:'leaf',name:'Q',lib:'L',nodeKey:'q',isSource:true},{kind:'leaf',name:'Q',lib:'L',nodeKey:'q',isSource:true}]}}}]])};
 const a=renderFlowPane(structure,{...options,revealPrefix:'rowA_'}),b=renderFlowPane(structure,{...options,revealPrefix:'rowB_'});
 const script=COCKPIT_WEBVIEW_SCRIPT+`globalThis.tableUi=(${installDecisionTableWebview.toString()})(document.getElementById('root'),crlCockpitBridge,globalThis.installCrlCockpitRuntime,(${captureDecisionTable.toString()}),[(${sanitizeUncertaintySnapshot.toString()}),(${sanitizeCriterionDescriptionSnapshot.toString()}),(${sanitizeUnpinnedTreeFocusSnapshot.toString()})]);`;
+test.skipIf(!browserExecutable)('case focus preserves the gold flag without changing the route or lighting a neighboring KE control',async()=>{
+ const browser=await browserFixture(`<!doctype html><style>${FLOW_STYLE}${UNPINNED_TREE_FOCUS_STYLE}</style><body><div id="fcChrome"></div><div id="root"></div><div id="flagDrawer"></div><script>window.messages=[];window.acquireVsCodeApi=()=>({postMessage:m=>messages.push(m)});${COCKPIT_WEBVIEW_SCRIPT.replace(/<\/script/gi,'<\\/script')}</script></body>`);
+ try{
+  const run=code=>browser.evaluate(code);
+  await browser.until(()=>run('!!globalThis.installCrlCockpitRuntime'),'tree runtime installed');
+  const send=data=>run(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify({gen:1,...data})}}))`);
+  const outer=options.guardOutlines.get('w').expr,input=outer.operand.operands[0];
+  const inner={kind:'criterion',name:'Inner',lib:'L',bodyHash:'i',operand:input};
+  const expr={...outer,operand:{...outer.operand,operands:[input,inner]}};
+  const rendered=renderFlowPane(structure,{...options,guardOutlines:new Map([['w',{expr}]])});
+  await send({type:'render',indexVersion:1,mode:'medical-validation',html:rendered.html});
+  const [gid,key]=await run(`(()=>{
+    const leaf=document.querySelector('#root [data-flow-question]:has(> .flow-flag-create)');
+    return [leaf.id,leaf.dataset.flowKey];
+  })()`);
+  const collapsed=rendered.criterionOccurrences.find(n=>n.name==='Inner').gid;
+  await send({type:'flagBadges',flaggableGids:[gid,collapsed],
+   summaries:[gid,collapsed].map(id=>({gid:id,open:2,authoringOpen:1,resolved:0,authoringResolved:0}))});
+  const focus=target=>send({type:'unpinnedTreeFocus',token:'selected',key:target,nodeKeys:[key,'end'],operands:[],conditions:[]});
+  await focus(key);
+  const paint=()=>run(`(()=>{
+    const n=document.getElementById(${JSON.stringify(gid)}),css=s=>getComputedStyle(n.querySelector(s));
+    return [css(':scope > rect').filter,css('.flow-flag-control').filter,css('.flow-flag-authoring>rect').filter];
+  })()`);
+  const [node]=await paint();
+  assert.match(node,/drop-shadow/);
+  await send({type:'flagHl',category:'validation',gids:[gid]});
+  const [same,gold,ke]=await paint();
+  assert.match(gold,/drop-shadow/);assert.equal(ke,'none');assert.equal(same,node);
+  await focus('end');
+  assert.deepEqual(await paint(),['none',gold,'none']);
+  await send({type:'flagHl',category:'extraction',gids:[gid]});
+  assert.deepEqual(await paint(),['none','none',gold]);
+  await send({type:'flagHl',category:'validation',gids:[collapsed]});
+  assert.deepEqual(await run(`(()=>{
+   const face=document.querySelector('.flow-crit-row.has-flag > .flow-flag-badge > .flow-flag-control');
+   return [!!face.getClientRects().length,getComputedStyle(face).filter];
+  })()`),[true,gold]);
+  await send({type:'flagHl',gids:[]});
+  assert.deepEqual(await paint(),['none','none','none']);
+ }finally{await browser.close();}
+},30000);
 test.skipIf(!browserExecutable)('two browser runtimes isolate rendering, actions, drafts, drawer refresh, capture and disposal',async()=>{
  assert.match(a.html,/data-flow-question=/);
  const browser=await browserFixture(`<!doctype html><html><head><style>body{background:#1e1e1e;color:#ddd}${FLOW_STYLE}${ROUTE_CARD_STYLE}${DECISION_TABLE_STYLE}</style></head><body><div id="fcChrome"></div><div id="root"></div><div id="flagDrawer"></div><script>window.messages=[];window.acquireVsCodeApi=()=>({postMessage:m=>messages.push(m)});${script.replace(/<\/script/gi,'<\\/script')}</script></body></html>`);

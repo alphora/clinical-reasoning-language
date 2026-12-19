@@ -2,10 +2,15 @@
 import {it,expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import {isDeepStrictEqual} from 'node:util';
-import {resolveAnchor} from '@smile-digital-health/crl';
+import {resolveAnchor,resolveCelSuite,projectCaseList,buildSuiteExecutionModel,caseViewKey} from '@smile-digital-health/crl';
+import {terminalFlagCounts} from './interactiveReview.ts';
+import {executionRoutes} from './executionRoutes.ts';
+import {treeTraversal} from './unpinnedTreeFocus.ts';
+import {buildRuntimeRefIndex} from './failedCriterionPeek.ts';
+import {resolveThisNode} from './thisNodeMarker.ts';
 import {computeFlagPlacement} from './flagPlacement.ts';
 import ts from 'typescript';
 import {transformSync} from 'esbuild';
@@ -62,7 +67,7 @@ function reviewNavigationHost(){
  Object.assign(c,{
   crlMaps:{sourceBearingUnits:new Set(['case','next','shared','deep'])},
   unitsForCase:id=>id==='missing'?[]:[id],unitsForRow:k=>[k==='root'?'shared':'deep'],
-  decisionTable:undefined,pinnedCards:undefined,reviewer:{},routeSelectionRequest:0,
+  decisionTable:undefined,pinnedCards:undefined,reviewer:{},routeSelectionRequest:0,flagFocus:undefined,
   scenarioByCaseId:new Map(['case','next','missing'].map(id=>[id,{answer:id}])),
   routesForCase:id=>id==='missing'?[]:[route],whenKeyResolver(){},
   treeTraversal:(caseId,s,route)=>({caseId,answer:s.answer,route}),randomUUID:()=>String(++token),
@@ -77,7 +82,7 @@ function reviewNavigationHost(){
 }
 function terminalHost(ids){
  const h=reviewNavigationHost(),{c,view}=h,calls=[];
- Object.assign(c,{cockpitDisposed:false,vscode:{window:{
+ Object.assign(c,{cockpitDisposed:false,flagsList:[],terminalFlagCounts,vscode:{window:{
   showQuickPick:async items=>{calls.push(items);return items[1];},
   showWarningMessage:async()=>{calls.push('confirm');},
   setStatusBarMessage:()=>calls.push('empty'),showErrorMessage:error=>{throw Error(error);},
@@ -110,7 +115,7 @@ function flagHost(){
    if(reveal&&this.id!=='next'&&id==='check'){this.id='next';c.focusReviewCase('next',undefined,true);}
   }}
  });
- vm.runInContext(transformSync(['flagNavigationGuard','openReviewerFlag','openNodeFlags','navigateToFlag',
+ vm.runInContext(transformSync(['flagNavigationGuard','openReviewerFlag','openNodeFlags','navigateToFlag','interactiveQuestionScope',
   'openFlagActionView','postFlagDrawer','closeFlagActionView','flagPlacementFor','gidsForFlag','driveFlagNodeHighlight']
   .map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
  return {...h,shows,forms,flag,open:()=>c.openReviewerFlag('next','check')};
@@ -133,10 +138,50 @@ it('reveals a case flag after expansion once, with no competing terminal scroll,
  expect(h.forms.at(-1)).toBeUndefined();expect(h.shows.at(-1)).toBeUndefined();
  expect(h.messages.at(-1)).toMatchObject({type:'flagHl',gids:[]});
 });
+it('reveals the question once without lighting a different case when the linked example is outside the list',async()=>{
+ const h=flagHost(),{c}=h;
+ c.reviewer.cases=[];c.reviewer.showFlag=id=>h.shows.push(id);
+ await c.openNodeFlags('render-root','validation');
+ h.ack();c.driveFlagNodeHighlight();
+ expect(c.reviewer.id).toBe('case');
+ expect(c.flagActionView.flag.id).toBe('check');
+ expect(h.messages.filter(m=>m.type==='flagHl'&&m.reveal)).toMatchObject([{gids:['render-root'],revealOnly:true}]);
+ expect(h.messages.filter(m=>m.type==='flagHl').at(-1).gids).toEqual([]);
+});
+it('case focus before acknowledgment clears the old flag and returning restores only its glow',async()=>{
+ const h=flagHost();
+ await h.open();
+ const open=h.c.flagActionView;
+ h.select('case');h.ack();
+ const latest=()=>h.messages.filter(m=>m.type==='flagHl').at(-1);
+ expect(latest().gids).toEqual([]);
+ h.select('next');h.ack();
+ expect(h.c.flagActionView).toBe(open);
+ expect(latest()).toMatchObject({gids:['render-root'],category:'validation'});
+ expect(h.c.flagFocus.passive).toBe(true);
+ expect(h.messages.some(m=>m.type==='flagHl' && m.reveal)).toBe(false);
+ const target=()=>h.c.interactiveQuestionScope({caseId:'next',savedResult:true}).flags.target;
+ const previous=target().token;
+ expect(target().passive).toBe(true);
+ await h.open();
+ expect(target().token).not.toBe(previous);
+ expect(target().passive).toBeUndefined();
+ expect(h.messages.filter(m=>m.type==='flagHl' && m.reveal)).toHaveLength(1);
+});
+it('limits a linked flag to its own case even when two visible rows share the question',async()=>{
+ const h=flagHost(),{c}=h;
+ await h.open();h.ack();
+ const a={caseId:'case',view:h.view},b={caseId:'next',view:h.view},seen=new Map();
+ c.decisionTable={sessions:new Map([['a',a],['b',b]])};
+ c.postBranch=(session,m)=>seen.set(session,m.gids);
+ c.driveFlagNodeHighlight();
+ expect(seen.get(a)).toEqual([]);
+ expect(seen.get(b)).toEqual(['render-root']);
+});
 it('opens a collapsed table criterion and reveals its flagged child only after the row renders',async()=>{
  const h=flagHost(),{c}=h,posts=[];
  c.reviewer.id='next';
- const session={mounted:true,expanded:new Set(),row:{pathKeys:['root']},view:{...h.view,conceptOccurrences:[],
+ const session={mounted:true,caseId:'next',expanded:new Set(),row:{pathKeys:['root']},view:{...h.view,conceptOccurrences:[],
   criterionOccurrences:[{gid:'render-root',collapsed:true,bodyConcepts:[{lib:'L',name:'A'}]}]}};
  c.decisionTable={suspended:false,sessions:new Map([['row',session]])};
  c.branchSessionCurrent=s=>s===session;
@@ -190,6 +235,9 @@ it('cancelling or changing the form or case link during the prompt cannot replac
 });
 it('selects the one listed case reaching the clicked terminal, keeps source in sync and preserves the tree viewport',()=>{
  const h=terminalHost(['next','missing']);
+ h.c.flagsList=[{}];
+ h.c.terminalFlagCounts=()=>{throw Error('No picker calculation for one case');};
+ h.c.anchorCtx={};h.c.treeTraversalEntries=()=>[];
  h.click();
  expect(h.calls).toEqual(['next']);
  expect(h.c.state.selection).toMatchObject({caseId:'next',routeId:'route'});
@@ -210,6 +258,42 @@ it('offers exact review titles once per case, keeps repeated occurrences and ign
  expect(h.messages.some(m=>m.scrollTo)).toBe(false);
  expect(h.sourceMessages.at(-1).scrollTo).toBe('next');
  expect(c.scrollSuppressPane).toBeUndefined();
+});
+it('marks just the linked Bleph margin example among the four cases at the same Met terminal',async()=>{
+ const demo=new URL('../../../examples/bleph-medical-validation/',import.meta.url);
+ const selected=resolveCelSuite(fileURLToPath(demo),'regression');
+ const cm=buildSuiteExecutionModel(projectCaseList(selected.suite,'default'));
+ const scenarioByCaseId=new Map(cm.scenarios.scenarios.map(sv=>[cm.caseIdByName[caseViewKey(sv.case)],sv]));
+ const {c,view}=terminalHost([...scenarioByCaseId.keys()]);
+ Object.assign(c,{executionRoutes,treeTraversal,resolveThisNode,scenarioByCaseId,crlStructure:cm.crlStructure,
+  runtimeRefIndex:buildRuntimeRefIndex(cm.crlStructure),crlMaps:undefined,routeCacheVersion:-1,routeCache:new Map(),traversalCache:undefined});
+ vm.runInContext(transformSync(['routesForCase','whenKeyResolver','treeTraversalEntries'].map(body).join('\n'),
+  {loader:'ts',target:'es2022'}).code,c);
+ const key=c.routesForCase('ptosis-mrd-met')[0].nodeKeys.at(-1);
+ c.conceptLayer=cm.conceptLayer;c.anchorCtx={decisions:cm.crlStructure,concepts:cm.conceptLayer,libraries:[]};
+ c.flagsList=[JSON.parse(readFileSync(new URL('src/medical-validation/flags/mv-ptosis-demo.json',demo),'utf8'))];
+ let offered;
+ c.vscode.window.showQuickPick=async rows=>{offered=rows;};
+ await c.chooseTerminalCase(view,key);
+ expect(offered).toHaveLength(4);
+ expect(offered.filter(row=>row.label.includes('⚑')).map(row=>row.label)).toEqual(['⚑ Saved ptosis-mrd-met']);
+});
+it('marks each distinct flagged input once across matching routes, without leaking helpers, cases or other terminals',async()=>{
+ const h=terminalHost(['case','next','empty']),{c}=h,route=c.routesForCase('case')[0];
+ c.conceptLayer=['A','B','C','D','Helper','KE'].map(name=>({lib:'L',name,hasLocalCode:name!=='Helper'}));
+ c.anchorCtx={decisions:[],concepts:c.conceptLayer,libraries:['L']};
+ const flag=(name,id=name,linked='case')=>({id,anchor:{scope:'concept',library:'L',name},
+  category:name==='KE'?'extraction':'validation',fields:linked?{'mv-case-id':linked}:{}});
+ c.flagsList=[flag('A'),flag('A','again'),flag('B','shared',null),flag('C'),flag('D'),flag('Helper'),flag('KE')];
+ const entry=(caseId,names,r=route)=>({caseId,route:r,operands:names.map(name=>({owner:'root',concept:['L',name]}))});
+ c.treeTraversalEntries=()=>[entry('case',['A','A','B','Helper','KE']),entry('case',['A','C']),
+  entry('case',['D'],{...route,nodeKeys:['root','other']}),entry('case',['D'],{...route,gaps:['gap']}),
+  entry('next',['A','B','C']),entry('empty',[])];
+ c.reviewer.cases[0].title=c.reviewer.cases[1].title='Duplicate';
+ h.click();await h.settled();
+ expect(h.calls[0].map(({label,description})=>[label,description])).toEqual([
+  ['⚑ ⚑ ⚑ Duplicate','case'],['⚑ Duplicate','next'],['Saved empty',undefined]]);
+ expect(h.calls.slice(1)).toEqual(['next']);
 });
 it('does not select an unrelated example, or replace work after a cancelled or superseded prompt',async()=>{
  const h=terminalHost(['missing']),{c}=h,before=c.state.selection;
@@ -424,12 +508,15 @@ it.skipIf(!browserExecutable)('a flag on a shared question scrolls to the specif
   await browser.evaluate('window.scrollTo(110,210)');
   await send({type:'flagHl',gen:1,gids:['first','second']});
   expect(await browser.evaluate('[scrollX,scrollY]')).toEqual([110,210]);
+  await send({type:'flagHl',gen:1,gids:['second'],reveal:true,revealOnly:true});
+  expect(await browser.evaluate('scrollX>110 && scrollY>210')).toBe(true);
+  expect(await browser.evaluate("document.querySelectorAll('.flag-current').length")).toBe(0);
   await send({type:'flagHl',gen:1,gids:[],reveal:true});
   expect(await browser.evaluate("document.querySelectorAll('.flag-current').length")).toBe(0);
   expect(await browser.evaluate("document.querySelector('.flag-drawer').textContent")).toBe('Flag details');
  }finally{await browser.close();}
 },30000);
-it.skipIf(!browserExecutable)('a late question gets its flag, yellow highlight and a single reveal without disturbing answers',async()=>{
+it.skipIf(!browserExecutable)('a late question gets a glowing flag and a single reveal without disturbing answers',async()=>{
  const browser=await browserFixture(`<!doctype html><style>${LFORMS_REVIEW_STYLE}</style>
  <div id="mount" style="padding:1800px 0"></div><script>
  window.q={linkId:'a',flags:{open:1,resolved:1,elsewhere:0,target:'click1'}};
@@ -445,7 +532,8 @@ it.skipIf(!browserExecutable)('a late question gets its flag, yellow highlight a
   await browser.until(()=>run("!!mount.querySelector('[data-flag-target]')"),'mounted flag target');
   await run(`window.flag=mount.querySelector('[data-question-review=flag]');window.heading=mount.querySelector('lhc-item-question');`);
   expect(await run('scrollY>0 && heading.getBoundingClientRect().bottom<=innerHeight')).toBe(true);
-  expect(await run('getComputedStyle(heading).backgroundColor')).toBe('rgb(255, 237, 145)');
+  expect(await run('getComputedStyle(heading).backgroundColor')).toBe('rgba(0, 0, 0, 0)');
+  expect(await run("getComputedStyle(flag.querySelector('svg')).filter")).toContain('drop-shadow');
   expect(await run("getComputedStyle(flag.querySelector('path')).fill")).not.toBe('none');
   expect(await run("flag.getAttribute('aria-label')")).toContain('1 open, 1 resolved');
   await run("scrollTo(0,0); update();flag.click();");
@@ -456,6 +544,7 @@ it.skipIf(!browserExecutable)('a late question gets its flag, yellow highlight a
   expect(await run("scrollY>0")).toBe(true);
   await run("q.flags={open:0,resolved:1,elsewhere:0};update()");
   expect(await run("[flag.dataset.flagState,!!mount.querySelector('[data-flag-target]')]")).toEqual(['resolved',false]);
+  expect(await run("getComputedStyle(flag.querySelector('svg')).filter")).toBe('none');
   await run("q.flags={open:0,resolved:0,elsewhere:1};update()");
   expect(await run("flag.title")).toContain('other cases');
   await run("delete q.flags;update();flag.click()");

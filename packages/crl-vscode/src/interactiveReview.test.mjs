@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {buildCRL,decisionSpine,emitCrlBundle,resolveCelImports,assembleConceptProjections,buildCrlStructure,buildGuardOutlines,nodeKey,conceptDeclRef} from '@smile-digital-health/crl';
 import {collectGuardDefines} from '../../crl/src/ast/guardDefines.ts';
 import {occurrenceByNodeKey,occurrenceKeyValue} from '@smile-digital-health/crl';
-import {questionReviewOwners,questionReviewPresentation,nativeReviewRoutes,reviewCasesForRoute} from './interactiveReview.ts';
+import {questionReviewOwners,questionReviewPresentation,nativeReviewRoutes,reviewCasesForRoute,terminalFlagCounts} from './interactiveReview.ts';
 import {criterionQuestionGroups,expandQuestionInputs,renderFlowPane} from './flowPaneHtml.ts';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -47,10 +47,19 @@ describe('interactive review source joins',()=>{
   ]};
   const render=(route=['when'])=>questionReviewPresentation(q,origins,undefined,{index:new Map(),flags,route:new Set(route)});
   expect(render().map(q=>q.flags)).toEqual([{open:1,resolved:0,elsewhere:0,target:'click'},{open:0,resolved:0,elsewhere:1}]);
+  flags.selectedCaseId='other';
+  expect(render()[0].flags.target).toBeUndefined();
+  flags.selectedCaseId='c';flags.target.passive=true;
+  expect(render()[0].flags).toMatchObject({target:'click',passive:true});
   flags.tree={anchors:{when:{scrollTo:'g'}},conceptOccurrences:[{lib:'L',name:'A',gid:'g'}]};
+  const counts=()=>terminalFlagCounts({...flags,records:[flags.records[1]]},
+   ['when','another-use'].map(owner=>({caseId:owner,operands:[{owner,concept:['L','A']}]})),
+   [{lib:'L',name:'A',hasLocalCode:true}]);
+  expect([...counts()]).toEqual([['when',1]]);
   expect(render()[0].flags.resolved).toBe(1);
   expect(render(['other'])[0].flags.resolved).toBe(0);
   flags.tree.conceptOccurrences.push({lib:'L',name:'B',gid:'g'});
+  expect(counts().size).toBe(0);
   expect(render()[0].flags.resolved).toBe(0);
   flags.caseId='other';
   expect(render()[0].flags).toEqual({open:0,resolved:0,elsewhere:1});

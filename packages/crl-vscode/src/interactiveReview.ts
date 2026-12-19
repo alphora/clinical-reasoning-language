@@ -1,6 +1,6 @@
 import { isOpen, MV_CASE_ID_FIELD, resolveAnchor, type MvFlag, type AnchorContext,
   decisionSpine,buildCRL,createPresentationCatalog,localCanonicalHandoffs, type LocalCanonicalReviewProjection,
-  type DefinitionOrigin, type CrlDecisionStructure, type CrlStructureNode, type ScenarioViewModel } from '@smile-digital-health/crl';
+  type DefinitionOrigin, type CrlConceptNode, type CrlDecisionStructure, type CrlStructureNode, type ScenarioViewModel } from '@smile-digital-health/crl';
 import { executionRoutes, type ExecutionRoute } from './executionRoutes';
 import { enumerateInteractiveNative, type Fhir } from './interactiveQuestionnaire';
 import type {WordingTarget} from './presentationProposal';
@@ -16,13 +16,13 @@ type QuestionFlags = {
   tree?: {anchors:Record<string,{scrollTo?:string}>;conceptOccurrences:readonly {gid:string;lib:string;name:string}[]};
   caseId?: string;
   selectedCaseId?: string;
-  target?: {id:string;token:string};
+  target?: {id:string;token:string;passive?:boolean};
 };
 
 // REFACTOR:grounded: a rolled-up tree badge can represent several inputs. Resolve
 // the flag itself, never assign a compound guard's flag to every question below it.
 export function questionFlagsByOwner(source:QuestionFlags,route?:ReadonlySet<string>) {
-  const result=new Map<string,MvFlag[]>();
+  const result=new Map<string,{flag:MvFlag;nodeKey?:string}[]>();
   for(const flag of source.records){
     if(flag.category!=='validation')continue;
     const hit=resolveAnchor(flag.anchor,source.anchors);
@@ -36,10 +36,32 @@ export function questionFlagsByOwner(source:QuestionFlags,route?:ReadonlySet<str
     if(!owner)continue;
     const key=identity(owner.lib,owner.name);
     const records=result.get(key)??[];
-    records.push(flag);
+    records.push({flag,nodeKey:hit.nodeKey});
     result.set(key,records);
   }
-  return (owner:QuestionOwner)=>result.get(identity(owner.library,owner.concept))??[];
+  return (owner:QuestionOwner,atNode?:string)=>(result.get(identity(owner.library,owner.concept))??[])
+    .filter(hit=>!atNode || !hit.nodeKey || hit.nodeKey===atNode).map(hit=>hit.flag);
+}
+
+// REFACTOR:grounded: the picker counts distinct source questions on the
+// executions reaching this terminal. A rolled-up badge or a second flag on
+// the same question must not add a mark to the row.
+export function terminalFlagCounts(source:QuestionFlags,entries:readonly TreeTraversal[],
+  concepts:readonly Pick<CrlConceptNode,'lib'|'name'|'hasLocalCode'>[]):Map<string,number> {
+  const inputs=new Set(concepts.filter(c=>c.hasLocalCode).map(c=>identity(c.lib,c.name)));
+  const lookup=questionFlagsByOwner(source);
+  const questions=new Map<string,Set<string>>();
+  for(const {caseId,operands} of entries){
+    for(const {owner,concept:[library,concept]} of operands){
+      const key=identity(library,concept);
+      if(!inputs.has(key) || questions.get(caseId)?.has(key))continue;
+      if(!lookup({library,concept},owner).some(({fields})=>!fields[MV_CASE_ID_FIELD] || fields[MV_CASE_ID_FIELD]===caseId))continue;
+      const matched=questions.get(caseId)??new Set<string>();
+      matched.add(key);
+      questions.set(caseId,matched);
+    }
+  }
+  return new Map([...questions].map(([id,keys])=>[id,keys.size]));
 }
 
 function questionFlagSummary(source:QuestionFlags,records:MvFlag[]):InteractiveQuestionControl['flags'] {
@@ -52,8 +74,11 @@ function questionFlagSummary(source:QuestionFlags,records:MvFlag[]):InteractiveQ
     else summary.resolved++;
     // A manual form may display the selected case's flag without inheriting
     // that case's answers or assigning new flags to the case.
-    if(flag.id===source.target?.id && (!linked || linked===(source.caseId??source.selectedCaseId)))
+    const focused='selectedCaseId' in source ? source.selectedCaseId : source.caseId;
+    if(flag.id===source.target?.id && (!linked || (linked===focused && (!source.caseId || source.caseId===linked)))){
       summary.target=source.target.token;
+      if(source.target.passive)summary.passive=true;
+    }
   }
   return summary;
 }

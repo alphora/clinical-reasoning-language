@@ -1545,9 +1545,9 @@ check("node-filter: the per-node message routes to openNodeFlags(gid); the start
 check("gold-link: driveFlagNodeHighlight posts the OPEN DRAWER's target gids (create OR action), mirroring the postFlagDrawer precedence, driven from the choke-point + driveFlagBadges re-drive", () => {
   const m = COCKPIT_SRC.match(/function driveFlagNodeHighlight\(\): void \{([\s\S]*?)\n  \}/);
   assert.ok(m, "driveFlagNodeHighlight body");
-  // disc 361: create draft wins (its target), else the action drawer's flag, else clear — MIRRORS the postFlagDrawer dispatcher.
-  assert.match(m[1], /const gids = flagDraft[\s\S]*?\?\s*gidsForTargetChoice\(flagDraft\.target\)[\s\S]*?:\s*flagActionView[\s\S]*?\?\s*gidsForFlag\(flagActionView\.flag\)[\s\S]*?:\s*\[\];/);
-  assert.match(m[1], /type: "flagHl", gen: tree\.gen, gids/);
+  assert.match(m[1], /flagDraft \? gidsForTargetChoice\(flagDraft\.target\) : flag && \(active \|\| revealTree\) \? gidsForFlag\(flag\) : \[\]/);
+  assert.match(m[1], /revealOnly:!active/);
+  assert.match(m[1], /type:'flagHl',gen:tree\.gen,gids,category/);
   // driven from postFlagDrawer (EVERY drawer mutation funnels there) + driveFlagBadges (re-render survival)
   assert.match(COCKPIT_SRC, /driveFlagNodeHighlight\(\); \/\/ disc 359\/361: EVERY drawer mutation \(create \+ action\) funnels here/);
   assert.match(COCKPIT_SRC, /driveFlagNodeHighlight\(\); \/\/ disc 359: a fresh render lost `\.flag-current`/);
@@ -1575,17 +1575,9 @@ check("gold-link: flagActionViewModel carries id + targetPresent (zero-placement
   assert.match(COCKPIT_SRC, /targetPresent: gidsForFlag\(flag\)\.length > 0,/);
 });
 
-check("gold-link CSS (revised 361): a GOLD HALO (drop-shadow glow) on the node's OWN `>rect`, shown on `.flag-current` — NOT a border recolour", () => {
-  // the gold link is now a drop-shadow HALO on the border rect (like `.node-focus`), leaving the border's own colour intact.
-  assert.match(FLOW_STYLE, /\.flag-current>rect\{filter:drop-shadow\(0 0 5px var\(--vscode-charts-yellow,#cca700\)\) drop-shadow\(0 0 2px var\(--vscode-charts-yellow,#cca700\)\)\}/);
-  // the halo NEVER recolours the base rect stroke (a separate visual axis — the operator's ask); the old ring mechanism is gone.
-  assert.ok(!/\.flag-current>rect\{[^}]*stroke:/.test(FLOW_STYLE), ".flag-current halo must not recolour the border stroke");
-  assert.ok(!/flow-flag-ring/.test(FLOW_STYLE), "the old gold RING mechanism is retired");
-  // disc 361 fix: a drawer-target node is ALSO `.node-focus` (the anchor) → a COMBINED rule (higher specificity than either
-  // single glow) so gold WINS with a white fringe still visible: gold core (doubled) + a wider white shadow behind it.
-  assert.match(FLOW_STYLE, /\.flow-row\.node-focus\.flag-current>rect\{filter:drop-shadow\(0 0 4px var\(--vscode-charts-yellow,#cca700\)\) drop-shadow\(0 0 4px var\(--vscode-charts-yellow,#cca700\)\) drop-shadow\(0 0 8px #ffffff\)\}/);
-  // THEME-ADAPTIVE: the combined fringe swaps white→black on light themes, mirroring `.node-focus`.
-  assert.match(FLOW_STYLE, /body\.vscode-light \.flow-row\.node-focus\.flag-current>rect[^{]*\{filter:drop-shadow\([^}]*drop-shadow\(0 0 8px #000000\)\}/);
+check("gold link targets a flag control independently of the node's focus and path overlays", () => {
+  assert.match(FLOW_STYLE,/\.flag-current>\.flow-flag-badge>\.flow-flag-control,\.flow-flag-authoring\.flag-current>rect\{filter:drop-shadow/);
+  assert.doesNotMatch(FLOW_STYLE,/\.flow-row\.node-focus\.flag-current>rect/);
 });
 
 check("drawer gold accent (disc 361): the GOLD header accent is on `.flag-drawer` (shared chrome) so BOTH the create + action drawers show it", () => {
@@ -1705,7 +1697,7 @@ check("edit: the message router + webview wire the edit intents (action-edit / e
   assert.match(SCRIPT, /querySelector\('\.flag-edit-drawer'\);if\(ed&&!ed\.hasAttribute\('data-dirty'\)\)\{ed\.setAttribute\('data-dirty','1'\);v\.postMessage\(\{type:'flagEditDirty'\}\)/);
 });
 check("edit: the gold node-link + view model — driveFlagNodeHighlight has an edit branch; the view model carries descriptionOnly", () => {
-  assert.match(COCKPIT_SRC, /: flagEditDraft\s*\n?\s*\?\s*gidsForFlag\(flagEditDraft\.flag\)/);
+  assert.match(COCKPIT_SRC, /function driveFlagNodeHighlight\(\): void \{[^}]*flagEditDraft\?\.flag\?\?flagActionView\?\.flag/);
   assert.match(COCKPIT_SRC, /descriptionOnly: flagDisplayNameOf\(flag\.tag\) === undefined,/);
 });
 

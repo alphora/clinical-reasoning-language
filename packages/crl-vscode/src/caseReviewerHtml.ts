@@ -2,12 +2,14 @@
 /// <reference lib="dom.iterable" />
 // REFACTOR:grounded: render policy text as text, with no case data in markup or inline handlers.
 import type { CaseExample, ReviewerView } from './caseReviewer';
+import { FLAG_GLOW, REVIEW_FLAG_STYLE, REVIEW_FLAG_TEMPLATE } from './reviewFlagIcon';
 
 function installCaseReviewer() {
   const api=(window as any).acquireVsCodeApi();
   const $=(id:string)=>document.getElementById(id)!;
   const search=$('search') as HTMLInputElement;
   const results=$('results'), rows=$('rows');
+  const flagFace=($('crl-review-flag') as HTMLTemplateElement).content;
   const resetList=$('reset-list') as HTMLButtonElement;
   let token='', current:string|undefined, timer:ReturnType<typeof setTimeout>|undefined, ticket=0;
   const send=(type:string,extra={})=>api.postMessage({type,token,...extra});
@@ -97,10 +99,10 @@ function installCaseReviewer() {
       const flags=cell(tr,'','flags');
       for(const flag of item.flags){
         const icon=document.createElement('button');
-        icon.textContent='⚑';
+        icon.append(flagFace.cloneNode(true));
         icon.className=flag.resolved?'resolved':'flag';
+        icon.dataset.flagState=flag.resolved?'resolved':'open';
         if(flag.id===view.openFlag){
-          tr.setAttribute('data-flag-target','');
           icon.setAttribute('aria-pressed','true');
         }
         icon.title=flag.description;
@@ -203,23 +205,22 @@ td,th{padding:2px 5px;border-bottom:1px solid var(--vscode-panel-border,#444)}
 tr{cursor:pointer}tr:hover{background:var(--vscode-list-hoverBackground,#292929)}
 tr[aria-current]{background:var(--vscode-list-activeSelectionBackground,#064973);color:var(--vscode-list-activeSelectionForeground,white)}
 tr[aria-current] td:first-child{box-shadow:inset 3px 0 var(--vscode-focusBorder,#079eef)}
-#rows[data-ad-hoc] tr[aria-current],#rows tr[aria-current][data-flag-target]{background:#ffe393;color:#362600}
-#rows[data-ad-hoc] tr[aria-current] td:first-child,#rows tr[aria-current][data-flag-target] td:first-child{box-shadow:inset 3px 0 #b87800}
+#rows[data-ad-hoc] tr[aria-current]{background:#ffe393;color:#362600}
+#rows[data-ad-hoc] tr[aria-current] td:first-child{box-shadow:inset 3px 0 #b87800}
 #rows[data-ad-hoc] tr[aria-current] .name::before{content:"Ad hoc · ";font-weight:bold}
-#rows tr[aria-current][data-flag-target]{background:#ffeb79;outline:1px solid #b87800;outline-offset:-1px}
-#rows tr[aria-current][data-flag-target] button[aria-pressed=true]{box-shadow:inset 0 -2px currentColor}
-#rows[data-ad-hoc] tr[aria-current] button:enabled:hover,#rows tr[aria-current][data-flag-target] button:enabled:hover{background:#f5ca62}
-#rows[data-ad-hoc] tr[aria-current] .flags .flag,#rows tr[aria-current][data-flag-target] .flags .flag{color:#784000}
-#rows[data-ad-hoc] tr[aria-current] .flags .resolved,#rows tr[aria-current][data-flag-target] .flags .resolved{color:#165632}
-#rows[data-ad-hoc] tr[aria-current] select,#rows tr[aria-current][data-flag-target] select{color:var(--vscode-dropdown-foreground,#eee)}
+#rows[data-ad-hoc] tr[aria-current] button:enabled:hover{background:#f5ca62}
+#rows[data-ad-hoc] tr[aria-current] select{color:var(--vscode-dropdown-foreground,#eee)}
+${REVIEW_FLAG_STYLE}
+#rows tr[aria-current] .flags button[aria-pressed=true] .flow-flag-control{${FLAG_GLOW}}
 select{width:100%;background:var(--vscode-dropdown-background,#333);color:var(--vscode-dropdown-foreground);padding:1px 4px}
 .name,.flags button,.remove{color:inherit;background:transparent}.name,.result{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.name{width:100%;display:block;text-align:left;padding-left:3px}
 .case-label{display:flex;align-items:center;gap:3px}.case-label .name{min-width:0}
 .origin{flex:0 0 14px;text-align:center;font-size:11px;line-height:1}.origin.added{font-size:17px;font-weight:600}
-.flags button{padding:0 3px;font-size:16px}.flags .flag{color:var(--vscode-editorWarning-foreground,#ffcc00)}.flags .resolved{color:var(--vscode-testing-iconPassed,#73c991)}
+.flags button{padding:0 2px;vertical-align:middle}
 .remove{padding:1px 3px}col:nth-child(2){width:15%}col:nth-child(3){width:14%}col:nth-child(4){width:94px}col:last-child{width:75px}#empty{text-align:center;padding:9px;margin:0}
 @media(max-width:460px){table{min-width:326px}td,th{padding-inline:3px}col:nth-child(4){width:84px}col:last-child{width:64px}}
 </style></head><body>
+${REVIEW_FLAG_TEMPLATE}
 <header><div id="find"><input type="search" id="search" placeholder="Search Case Examples" aria-label="Search Case Examples" autocomplete="off" aria-controls="results" aria-expanded="false"><div id="results" hidden></div></div>
 <fieldset aria-label="Result">${['Met','Unmet','All'].map(v=>'<button data-filter="outcome">'+v+'</button>').join('')}</fieldset>
 <fieldset aria-label="Review status">${['Open','Reviewed','All'].map(v=>'<button data-filter="review">'+v+'</button>').join('')}</fieldset>

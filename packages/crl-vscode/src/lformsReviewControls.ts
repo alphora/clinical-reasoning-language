@@ -1,11 +1,12 @@
 /// <reference lib="dom" />
 import type { CaseChange } from './caseAnswerChanges';
+import { FLAG_SHADOW } from './reviewFlagIcon';
 export interface QuestionGroupTag { path: {id:string;operator:'ALL OF'|'ANY OF';criterion:string}[]; routeOnly: boolean; result?:'true'|'false' }
 export interface InteractiveQuestionControl {
   linkId: string;
   reason?: string;
   groups?: QuestionGroupTag[];
-  flags?: {open:number;resolved:number;elsewhere:number;target?:string};
+  flags?: {open:number;resolved:number;elsewhere:number;target?:string;passive?:boolean};
 }
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
@@ -273,7 +274,7 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
       // the row while the flag drawer remains open. Scroll once per explicit open.
       const target=q.flags?.target;
       toolbar.toggleAttribute('data-flag-target',!!target);
-      if(target && target!==flagScroll.consumed && enabled() && heading.getClientRects().length){
+      if(target && !q.flags?.passive && target!==flagScroll.consumed && enabled() && heading.getClientRects().length){
         heading.scrollIntoView({block:'nearest',inline:'nearest'});
         flagScroll.consumed=target;
       }
@@ -342,8 +343,8 @@ lhc-item-question:has(>.crl-criterion-path.stepped){--step:min(14px,4vw);padding
 .crl-question-review-tools button[data-flag-state=resolved]{color:#146938}
 .crl-question-review-tools button[data-flag-state=elsewhere]{color:#5c6481}
 .crl-question-review-tools button[data-flag-state] path{fill:currentColor}
-lhc-item-question:has(>.crl-question-review-tools[data-flag-target]){background:#ffed91!important;color:#362600;box-shadow:inset 3px 0 #b87800;scroll-margin-block:12px}
-lhc-item-question:has(>.crl-question-review-tools[data-flag-target])>.lhc-de-label-button{background:transparent!important}
+.crl-question-review-tools button[data-question-review=flag][aria-pressed=true] svg{${FLAG_SHADOW}}
+lhc-item-question:has(>.crl-question-review-tools[data-flag-target]){scroll-margin-block:12px}
 .crl-question-review-tools button:focus-visible{outline:2px solid var(--vscode-focusBorder,#007fd4);outline-offset:1px}
 .crl-question-review-tools button:disabled{opacity:.45;cursor:default}
 .interactive-outcome{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

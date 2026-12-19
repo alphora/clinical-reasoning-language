@@ -35,12 +35,20 @@ const result={type:'result',token:1,evaluationId:'evaluation-1',questionnaire:q,
  // REFACTOR:grounded: use the mounted LForms item and normal review refresh.
  // The operator can inspect a flag without replacing the answer controls.
  const update=questions=>post({type:'review',token:1,evaluationId:'evaluation-1',review:{...review,questions}});
+ const flags=()=>evaluate(`[...document.querySelectorAll('[data-question-review="flag"]')].map(b=>{
+   const icon=getComputedStyle(b.querySelector('svg'));
+   return [b.dataset.flagState||'',getComputedStyle(b.querySelector('path')).fill!=='none',icon.filter.includes('drop-shadow'),
+     getComputedStyle(b.closest('lhc-item-question')).backgroundColor];
+ })`);
+ const initial=await flags();
  await update([{linkId:'a',flags:{open:1,resolved:0,elsewhere:0,target:'click'}},review.questions[1]]);
- assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-question-review="flag"]')].map(b=>[
-   b.dataset.flagState||'',getComputedStyle(b.querySelector('path')).fill!=='none',
-   getComputedStyle(b.closest('lhc-item-question')).backgroundColor==='rgb(255, 237, 145)'])`),
-   [['open',true,true],['',false,false]]);
+ assert.deepEqual(await flags(),[['open',true,true,initial[0][3]],['',false,false,initial[1][3]]]);
+ await evaluate(`window.flagScrollCount=0;document.querySelector('lhc-item-question').scrollIntoView=()=>window.flagScrollCount++`);
+ await update([{linkId:'a',flags:{open:0,resolved:1,elsewhere:0,target:'again',passive:true}},review.questions[1]]);
+ assert.deepEqual((await flags())[0],['resolved',true,true,initial[0][3]]);
+ assert.equal(await evaluate('window.flagScrollCount'),0);
  await update(review.questions);
+ assert.deepEqual(await flags(),initial);
  assert.equal(await evaluate(`document.querySelectorAll('[data-flag-target],[data-flag-state]').length`),0);
  for(const kind of ['focus','edit','flag'])await evaluate(`document.querySelector('[data-question-review="${kind}"]').click()`);
  assert.deepEqual(await evaluate(`sent.filter(m=>m.type==='questionReviewAction').map(m=>[m.action,m.linkId,m.evaluationId])`),[['focus','a','evaluation-1'],['edit','a','evaluation-1'],['flag','a','evaluation-1']]);

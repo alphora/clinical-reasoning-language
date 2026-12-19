@@ -18,7 +18,7 @@ import { summarizeFlagBadges } from './flagPlacement';
 import { createBranchQuestionnairePanel, nextQuestionnaireColumn } from "./branchQuestionnairePanel";
 import { createInteractiveQuestionnairePanel } from "./interactiveQuestionnairePanel";
 import type { QuestionReviewContext, InteractiveReviewContext, InteractiveReviewPresentation } from './interactiveQuestionnairePanel';
-import { questionReviewPresentation, questionReviewOwners, questionFlagsByOwner, nativeReviewRoutes, reviewCasesForRoute, interactiveQuestionWordingMatches, type QuestionOwner } from './interactiveReview';
+import { questionReviewPresentation, questionReviewOwners, questionFlagsByOwner, terminalFlagCounts, nativeReviewRoutes, reviewCasesForRoute, interactiveQuestionWordingMatches, type QuestionOwner } from './interactiveReview';
 import { traversalRouteNeighbors, type BranchIdentity } from "./branchNavigation";
 import { allRouteVerdictsApproved, summarizeBranchVerdict } from "./branchVerdict";
 import {installQuestionNodeFocus} from './questionNodeFocus';
@@ -892,6 +892,13 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       renderPane('questionnaire');syncQuestionnaireDefaults();
       cockpitAgentBridge.notifyChanged();
     }
+    // REFACTOR:grounded: ordinary case focus can restore an open flag's glow,
+    // but must not replay its click or rebuild an editor with unsaved changes.
+    if(flagFocus && !fromFlag){
+      flagFocus.revealTree=false;
+      flagFocus.passive=true;
+      driveFlagNodeHighlight();
+    }
     interactiveQuestionnaire.caseChanged();
   }
   function writeReviewerList(caseIds:readonly string[]) {
@@ -1042,7 +1049,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   let flagActionView: { flag: MvFlag; ver: number; cel: string | undefined } | undefined;
   // REFACTOR:grounded: keep one drawer identity across refresh, Edit, and a
   // newly loaded case. Each explicit click gets its own reveal, once per pane.
-  let flagFocus: {id:string;token:string;revealTree:boolean;nodeKey?:string} | undefined;
+  let flagFocus: {id:string;token:string;revealTree:boolean;nodeKey?:string;passive?:boolean} | undefined;
   // Todo 3 (disc 358): the EDIT form — the third `#flagDrawer` content mode (create → edit → view → empty). Carries the flag
   // being edited + the policy `cel` captured at open; NO `ver` (the typed form must SURVIVE a same-policy rebuild — the watcher/
   // refresh must not re-render it, so there's no ver to go stale; Save re-reads by id at write time — accept #1/#10). Mutually
@@ -2528,26 +2535,28 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
    *  consuming the click, including an expansion triggered by a case change. */
   function driveFlagNodeHighlight(): void {
     const tree = views.get("tree");
-    if (!tree) return; // no tree webview to highlight (the drawer lives in it; a fresh render starts classless + the ack re-drives)
+    if(!tree)return;
+    const flag=flagEditDraft?.flag??flagActionView?.flag;
+    const linked=flag?.fields[CASE_FIELD];
+    const active=!linked || reviewer.id===linked;
+    const category=flag?.category??'validation';
     const origin=flagDrawerSession?.view??tree;
     const reveal=flagFocus?.revealTree && origin.acked && origin.indexVersion===indexVersion;
     if(reveal)flagFocus!.revealTree=false;
     const preferred=flagFocus?.nodeKey && origin.anchors[flagFocus.nodeKey]?.scrollTo;
-    const gids = flagDraft
-      ? gidsForTargetChoice(flagDraft.target) // the create draft's target — "which node am I flagging?" while authoring (disc 361)
-      : flagEditDraft
-        ? gidsForFlag(flagEditDraft.flag) // Todo 3: the edit form's flag stays gold-linked while editing
-        : flagActionView
-          ? gidsForFlag(flagActionView.flag)
-          : []; // Todo 5 (D6): the bulk grid has no single target node → no gold link (falls through here, grid mode is mutually exclusive with the three above)
-    void tree.panel.webview.postMessage({ type: "flagHl", gen: tree.gen, gids, ...(reveal && origin===tree ? { reveal: true,preferred } : {}) });
+    // An explicit click can still reveal a valid question when its linked
+    // example is absent from the review list. Never light the wrong case.
+    const revealTree=reveal && origin===tree;
+    const gids=flagDraft ? gidsForTargetChoice(flagDraft.target) : flag && (active || revealTree) ? gidsForFlag(flag) : [];
+    void tree.panel.webview.postMessage({type:'flagHl',gen:tree.gen,gids,category,
+      ...(revealTree ? {reveal:true,preferred,revealOnly:!active} : {})});
     for(const session of decisionTable?.sessions.values()??[]){
-      const placed=flagDraft
-        ? gidsForTargetChoice(flagDraft.target,session.view)
-        : flagEditDraft?flagPlacementFor(session.view,[flagEditDraft.flag]).gids
-        : flagActionView?flagPlacementFor(session.view,[flagActionView.flag]).gids:[];
-      postBranch(session,{type:'flagHl',gen:session.view.gen,gids:placed,
-        ...(reveal&&flagDrawerSession===session?{reveal:true,preferred}:{})});
+      const matches=active && (!linked || session.caseId===linked);
+      const revealRow=reveal && flagDrawerSession===session;
+      const placed=flagDraft ? gidsForTargetChoice(flagDraft.target,session.view) :
+        flag && (matches || revealRow) ? flagPlacementFor(session.view,[flag]).gids : [];
+      postBranch(session,{type:'flagHl',gen:session.view.gen,gids:placed,category,
+        ...(revealRow?{reveal:true,preferred,revealOnly:!matches}:{})});
     }
   }
 
@@ -3159,8 +3168,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       if(titles.has(row.title))duplicates.add(row.title);
       titles.add(row.title);
     }
+    const counts=rows.length>1 && flagsList.length ? terminalFlagCounts({records:flagsList,anchors:anchorCtx,tree},
+      treeTraversalEntries().filter(entry=>reachesTerminal(entry.route,key)),conceptLayer) : undefined;
     const choice=rows.length===1 ? rows[0] : await vscode.window.showQuickPick(
-      rows.map(({id,title})=>({id,label:title,description:duplicates.has(title) ? id : undefined})),
+      rows.map(({id,title})=>({id,label:'⚑ '.repeat(counts?.get(id)??0)+title,description:duplicates.has(title) ? id : undefined})),
       {placeHolder:'Choose a case from Case Reviewer'});
     if(!choice || !current())return;
     if(form.adHoc && choice.id!==reviewer.id){
@@ -7555,7 +7566,9 @@ const COCKPIT_WEBVIEW_BODY =
   // A target wider than the visible strip is left-aligned; revealing never changes zoom.
   `else if(m.type==='flagHl'){if(m.gen!==gen)return;` +
   `for(const fe of root.querySelectorAll('.flag-current'))fe.classList.remove('flag-current');` +
-  `var flagTarget=null,flagVisible=[];for(const id of (m.gids||[])){const el=document.getElementById(id);if(el){el.classList.add('flag-current');if(el.getClientRects().length){flagVisible.push(el);if(!flagTarget)flagTarget=el;}}}` +
+  `var flagTarget=null,flagVisible=[];for(const id of (m.gids||[])){const el=document.getElementById(id);if(el){` +
+  `if(!m.revealOnly){if(m.category==='extraction')el.querySelector(':scope > .flow-flag-badge > .flow-flag-authoring')?.classList.add('flag-current');else el.classList.add('flag-current');}` +
+  `if(el.getClientRects().length){flagVisible.push(el);if(!flagTarget)flagTarget=el;}}}` +
   `var preferredFlag=flagVisible.find(el=>el.id===m.preferred);if(preferredFlag){flagTarget=preferredFlag;flagVisible=[preferredFlag];}` +
   `if(m.reveal===true){document.querySelector('.flag-target-note')?.remove();if(!flagTarget&&(m.gids||[]).some(id=>document.getElementById(id))&&root.classList.contains('flow-has-pin')){const panel=document.querySelector('.flag-drawer');if(panel){const note=document.createElement('p');note.className='flag-target-note';note.setAttribute('role','status');note.textContent='This flag is on another result. Unpin the current result to see it.';panel.prepend(note);}}}` +
   `if(m.reveal===true&&flagTarget){const panel=document.querySelector('.flag-drawer'),right=panel?panel.getBoundingClientRect().left:document.documentElement.clientWidth,alreadyVisible=flagVisible.some(el=>{const r=el.getBoundingClientRect();return r.left>=12&&r.right<=right-12&&r.top>=0&&r.bottom<=window.innerHeight;});if(!alreadyVisible){flagTarget.scrollIntoView({block:'center',inline:'center'});const rect=flagTarget.getBoundingClientRect(),left=Math.max(12,(right-rect.width)/2);document.scrollingElement.scrollLeft+=rect.left-left;}}}` +
