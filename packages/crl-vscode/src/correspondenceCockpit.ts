@@ -4492,7 +4492,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
           branchQuestionnaire.close();
         } finally {
           pinnedCards = undefined;
-          flagsByGid = new Map(); // A reopened tree starts at generation 1 and must not reuse old node IDs.
+          flagsByGid = new Map(); // Todo 2 (disc 357): drop the node→flags map — a reopened tree resets `gen` to 1, so a stale `g1_` bucket must not survive
           flagAnchor = undefined;
           snapshotCapture.settleEmpty();
           clearFlagDraft("disposed"); // #210: settle any pending prompt even if a child fails to close.
