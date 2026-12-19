@@ -6,7 +6,7 @@ Select a row in **Case Reviewer** to follow its path in the tree, see the cited 
 
 You can also click an end node in the tree. If one case on your review list reaches that node, it opens directly. When several cases reach it, choose a case by its name in Case Reviewer. The list reveals the case even if a filter hid it. Use **Search Case Examples** to add other cases. If you have ad hoc answers, switching cases asks before replacing them.
 
-Expand **U** in the tree to see the uncertainty check and its groups in the questionnaire. Collapse it to hide those groups. This leaves your answers and other groups in place.
+Expand **U** in the tree to see the uncertainty check. The questionnaire shows its groups where it can draw a clear guide. Collapse **U** to hide those groups. This leaves your answers and other groups in place.
 
 A **◆** marks a default case. A **+** marks a case added through search or a flag. Hover over either icon to see its meaning. **Remove** asks for confirmation when you remove a default case. You can remove an added case in one click. A case with a linked flag stays on the list.
 
@@ -21,6 +21,8 @@ Use the **target** beside a question to show its component in the tree. The tree
 Select **ALL OF** or **ANY OF** in the questionnaire to highlight its labels and connecting lines. Select it again to clear the highlight. Clearing a parent also clears the groups inside it. The Decision Tree has its own independent highlights.
 
 Dashed branches lead to the questions in each group. When unrelated questions intervene, the label appears again beside the next member. Selecting either label highlights both occurrences. A question can belong to several groups. Hover over a label to see which criterion it belongs to.
+
+When the same question appears in several branches under one top-level **ALL OF** or **ANY OF**, the questionnaire omits the guide for that whole group, including its nested groups. Use the **target** beside the question to inspect the branches in the Decision Tree. Independent groups keep their guides.
 
 Green means the condition that owns the group evaluated true. Red means it evaluated false. Either type of group can have either color. When the result is unknown, the highlight stays neutral. After you edit an answer, labels that depended on the previous route disappear until the new route is known.
 

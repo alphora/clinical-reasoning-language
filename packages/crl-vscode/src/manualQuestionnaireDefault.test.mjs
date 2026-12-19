@@ -60,15 +60,54 @@ it.skipIf(!browserExecutable)('real LForms shows only actual members, preserves 
   expect(await b.evaluate("getComputedStyle(document.querySelector('.crl-criterion-group[data-group-highlight]')).borderTopColor")).toBe('rgb(197, 49, 53)');
   await b.evaluate("document.querySelectorAll('.crl-criterion-group')[0].click();document.querySelectorAll('.crl-criterion-group')[0].click()");
   expect((await lit()).some(Boolean)).toBe(false);
-  const overlap=id=>[{path:[step('root'),step(id)],routeOnly:true},{path:[step('root'),step('other')],routeOnly:true}];
+  // REFACTOR:grounded: a shared selector in 34 alternatives cannot stand in
+  // for 34 branches. Keep the unrelated pair of questions and its highlight.
+  const alternative=id=>({path:[step('alternatives','ANY OF'),step(id)],routeOnly:true});
+  const selector=Array.from({length:34},(_,i)=>alternative('choice'+i));
+  const pair={path:[step('pair')],routeOnly:true,result:'true'};
+  const linked=questions.map(({linkId},i)=>({linkId,groups:i===1||i===2?[pair]:[]}));
+  const show=questions=>send({type:'review',review:{...review,questions}});
+  await show(linked);
+  await b.evaluate("document.querySelector('[data-group-key=pair] button').click()");
+  const expanded=linked.map(q=>({...q,groups:[...q.groups]}));
+  expanded[0].groups=selector;
+  expanded[1].groups.push(selector[0]);
+  expanded[3].groups.push(selector[1]);
+  const partial=[...expanded.slice(1),{linkId:'not-mounted',groups:selector}];
+  for(const controls of [expanded,[...expanded].reverse(),partial]){
+   await show(controls);
+   expect(await labels()).toEqual(['ALL OF']);
+   expect(await lit()).toEqual([false,true,true,false,false]);
+   expect(await b.evaluate("[...document.querySelectorAll('.crl-criterion-segment')].map(n=>n.classList.contains('end'))"))
+    .toEqual([false,true]);
+   expect(await b.evaluate("document.querySelectorAll('[data-group-key=alternatives]').length")).toBe(0);
+   expect(await b.evaluate("document.querySelectorAll('.crl-criterion-path').length")).toBe(2);
+  }
+  await show(expanded);
+  const focusHelp=()=>b.evaluate("document.querySelector('[data-question-review=focus]').getAttribute('aria-description')");
+  expect(await focusHelp()).toBe('Some groups are shown only in the Decision Tree.');
+  expect(await b.evaluate("document.querySelectorAll('[data-question-review=flag]').length")).toBe(5);
+  await show(linked);
+  expect(await focusHelp()).toBeNull();
+  expect(await lit()).toEqual([false,true,true,false,false]);
+
+  // Same label, different operator identity. Rebuild handlers in a grid too.
+  const chain=id=>[{path:[step('root'),step(id)],routeOnly:true}];
   await b.evaluate("document.querySelector('lhc-item').parentElement.style.display='grid'");
-  questions.forEach((q,i)=>q.groups=i?[]:overlap('first'));
-  await send({type:'review',review});expect(await labels()).toHaveLength(3);
-  questions[0].groups=overlap('second');
+  questions.forEach((q,i)=>q.groups=i?[]:chain('first'));
+  await send({type:'review',review});expect(await labels()).toHaveLength(2);
+  questions[0].groups=chain('second');
   await send({type:'review',review});
   await b.evaluate("document.querySelectorAll('.crl-criterion-group')[1].click()");
   expect(await b.evaluate("document.querySelector('[aria-pressed=true]').dataset.groupKey")).toBe('second');
   expect(await b.evaluate("document.querySelector('[aria-pressed=true]').dataset.groupHighlight")).toBe('neutral');
+  questions[0].groups.push({path:[step('root')],routeOnly:true});
+  await send({type:'review',review});
+  expect(await labels()).toEqual([]);
+  questions[0].groups=chain('second');
+  await send({type:'review',review});
+  expect(await labels()).toHaveLength(2);
+  expect(await b.evaluate("document.querySelectorAll('.crl-criterion-group[aria-pressed=true]').length")).toBe(0);
   questions[4].groups=[{path:[step('structural','ANY OF')],routeOnly:false,result:'true'}];
   await send({type:'review',review});
   await b.evaluate("document.querySelector('[data-group-key=structural]').click()");

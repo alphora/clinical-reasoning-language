@@ -61,13 +61,7 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
     pending = false;
     if (stopped) return;
     // A U disclosure changes group membership without replacing the mounted answers.
-    const next=typeof source==='function'?source():source;
-    if (next!==questions) {
-      questions=next;
-      for (const id of active) {
-        if (!questions.some(q=>q.groups?.some(g=>g.path.some(p=>p.id===id)))) active.delete(id);
-      }
-    }
+    questions=typeof source==='function'?source():source;
     const items = Array.from(mount.querySelectorAll<HTMLElement>('lhc-item'));
     const matches = new Map(questions.map(q => {
       const prefix = 'item-' + q.linkId + '/';
@@ -78,12 +72,31 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
       const linkId = identities.get(toolbar), nodes = linkId === undefined ? undefined : matches.get(linkId);
       if (!nodes || nodes.length !== 1 || nodes[0] !== node) { remove(toolbar); owned.delete(node); }
     }
-    type Row={q:InteractiveQuestionControl;heading:HTMLElement;groups:QuestionGroupTag[];path:QuestionGroupTag['path']};
+    type Row={q:InteractiveQuestionControl;heading:HTMLElement;groups:QuestionGroupTag[];path:QuestionGroupTag['path'];treeOnly:boolean};
     const rows = new Map<Element,Row>();
     const current=routeCurrent();
     if(wasCurrent && !current)active.clear();
     wasCurrent=current;
-    for (const q of questions) {
+    // REFACTOR:grounded: one form row cannot represent several branches of
+    // the same operator. Hide that whole guide, including its other rows.
+    // Check all eligible questions before painting, even during a partial mount.
+    const treeOnlyRoots=new Set<string>();
+    const eligible=questions.map(q=>{
+      const groups=q.reason ? [] : q.groups?.filter(g=>g.path.length && (!g.routeOnly || current)) ?? [];
+      const seen=new Set<string>();
+      for(const {path} of groups){
+        const root=path[0].id;
+        if(seen.has(root))treeOnlyRoots.add(root);
+        seen.add(root);
+      }
+      return {q,groups};
+    });
+    const hiddenHighlights=new Set(active);
+    for (const {q,groups:all} of eligible) {
+      const groups=all.filter(g=>!treeOnlyRoots.has(g.path[0].id));
+      if(hiddenHighlights.size){
+        for(const {path} of groups)for(const step of path)hiddenHighlights.delete(step.id);
+      }
       const nodes = matches.get(q.linkId)!;
       // Repeated DOM occurrences cannot be addressed by linkId alone.
       if (nodes.length !== 1) continue;
@@ -91,9 +104,9 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
       const label = doc.getElementById('label-' + node.id.slice(5));
       const heading = label?.closest<HTMLElement>('lhc-item-question');
       if (!heading || heading.closest('lhc-item') !== node) continue;
-      const groups = q.reason ? [] : q.groups?.filter(g=>g.path.length && (!g.routeOnly || current)) ?? [];
-      rows.set(node,{q,heading,groups,path:[]});
+      rows.set(node,{q,heading,groups,path:[],treeOnly:groups.length!==all.length});
     }
+    for(const id of hiddenHighlights)active.delete(id);
     // An independent tag beside a chain must not make it look like a nested group.
     // Only join an unambiguous path through adjacent, vertically stacked questions.
     const sibling = (node: Element|null) => node ? rows.get(node) : undefined;
@@ -104,10 +117,12 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
       if (row.groups.length===1) row.path=row.groups[0].path;
       else if (joined.length===1 && row.groups.length===2 && row.groups.every(g=>g.path.length===1)) row.path=joined[0].path;
     }
-    // Trace each guide back from its last branch. A parent connects to a
-    // nested label once, even when that child spans many consecutive items.
+    // REFACTOR:grounded: walk back from the last rendered branch in DOM order.
+    // The next sibling's visible step must already be known, even after a redraw.
     const steps=new Map<Element,{start:boolean;branch:boolean;end:boolean;visible:boolean}[]>();
-    for (const [node,{path}] of [...rows].reverse()) {
+    for (let index=items.length-1;index>=0;index--) {
+      const node=items[index],path=rows.get(node)?.path;
+      if(!path)continue;
       const before=sibling(node.previousElementSibling)?.path, next=node.nextElementSibling;
       steps.set(node,path.map((g,i)=>{
         const start=before?.[i]?.id!==g.id;
@@ -126,7 +141,7 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
         }
         continue;
       }
-      const {q,heading,groups,path}=row;
+      const {q,heading,groups,path,treeOnly}=row;
       let toolbar = owned.get(node);
       if (!toolbar || !heading.contains(toolbar)) {
         if (toolbar) remove(toolbar);
@@ -163,6 +178,7 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
       // Use the rendered neighbors so a redraw or edit can move the first label.
       const describe=(steps:QuestionGroupTag['path'])=>steps.map(p=>p.operator+' — '+p.criterion).join(' › ');
       const help=groups.map(g=>describe(g.path)).join('\n');
+      const focusHelp=treeOnly ? [help,'Some groups are shown only in the Decision Tree.'].filter(Boolean).join('\n') : help;
       const segments=steps.get(node)!;
       const prior=heading.querySelector<HTMLElement>(':scope > .crl-criterion-path');
       const signature=JSON.stringify([groups,path,segments]);
@@ -281,7 +297,7 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
         const disabled = !enabled() || !!q.reason;
         if (button.disabled !== disabled) button.disabled = disabled;
         const kind=button.dataset.questionReview as keyof typeof labels;
-        button.title = q.reason ?? labels[kind]+(kind==='focus' && help?'\n'+help:'');
+        button.title = q.reason ?? labels[kind]+(kind==='focus' && focusHelp?'\n'+focusHelp:'');
         if(kind==='flag'){
           const counts=q.flags;
           if(counts){
@@ -294,7 +310,7 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
           button.setAttribute('aria-pressed',String(!!target));
         }
         if (kind==='focus') {
-          if (help) button.setAttribute('aria-description',help);
+          if (focusHelp) button.setAttribute('aria-description',focusHelp);
           else button.removeAttribute('aria-description');
         }
       }
