@@ -15,6 +15,7 @@ vi.mock("node:fs", async original => {
 });
 import { produceResults, produceRegressionResults, inspectNativeRuntime } from "../produce";
 import { readSuiteResult } from "../readSuiteResult";
+import * as suites from "../../cel/suite";
 import { listPublicationOptions, verifyRegressionResults } from "../verifiedRegression";
 import { nativeResultsCurrent } from "../current";
 import { ENGINE_JAR_SOURCE } from "../spawn";
@@ -185,8 +186,39 @@ it("verifies staged pairs with original identity and distinguishes independent r
   expect(readSuiteResult(root, checked.index.cases.get("a")!.compartmentDir, digest).q).toBeUndefined();
   put("tests/results/questionnaire-manifest-regression.json", JSON.stringify({ ...result.manifest,
     provenance: {...result.manifest.provenance, crlVersion: "older-version"} }));
-  expect(readSuiteResult(root, checked.index.cases.get("b")!.compartmentDir, digest)).toMatchObject({stale:true});
+  // REFACTOR:grounded: the producing toolchain matters at qualification, never when displaying saved answers.
+  const compartment = checked.index.cases.get("b")!.compartmentDir;
+  expect(verifyRegressionResults(root).ok).toBe(false);
+  expect(readSuiteResult(root, compartment, digest).qr).toEqual(b.qr);
+  expect(readSuiteResult(root, compartment, "another policy")).toMatchObject({stale:true});
   expect(verifyRegressionResults(root, {crlVersion:"older-version"}).ok).toBe(true);
+  // The selection can change between recognizing list mode and opening the inventory.
+  const previous = suites.resolveCelSuite(root);
+  put("src/cel/mv/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["a"] }));
+  const routing = vi.spyOn(suites, "resolveCelSuite").mockReturnValueOnce(previous);
+  try {
+    expect(readSuiteResult(root, compartment, digest).qr).toBeUndefined();
+  } finally {
+    routing.mockRestore();
+  }
+  const saved = result.manifest;
+  const aRow = saved.cases.find(row => row.caseId === "a")!;
+  const bRow = saved.cases.find(row => row.caseId === "b")!;
+  function replaceRows(...cases: unknown[]) {
+    put("tests/results/questionnaire-manifest-regression.json", JSON.stringify({
+      ...saved, provenance: { ...saved.provenance, producerJarSha256: "old", runtimeSha256: null }, cases
+    }));
+  }
+  put("src/cel/mv/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["a", "b"] }));
+  replaceRows({...aRow,compartmentDir:compartment},bRow);
+  expect(readSuiteResult(root, compartment, digest).qr).toEqual(b.qr);
+  replaceRows(null, aRow, aRow, bRow);
+  expect(readSuiteResult(root, compartment, digest).qr).toEqual(b.qr);
+  for (const rows of [[aRow], [bRow,bRow], [{...bRow,inputSha256:"incorrect"}],
+      [{...bRow,artifacts:aRow.artifacts}], [{...bRow,artifacts:[]}], [{...bRow,state:"failed"}]]) {
+    replaceRows(...rows);
+    expect(readSuiteResult(root, compartment, digest).qr).toBeUndefined();
+  }
   put("tests/results/questionnaire-manifest-regression.json", JSON.stringify(result.manifest));
   put("tests/results/questionnaire-manifest-mv.json", "stale legacy manifest");
   expect(verifyRegressionResults(root)).toMatchObject({ ok:false, reason:expect.stringContaining("Unexpected saved") });

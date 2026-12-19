@@ -6,11 +6,12 @@ import { dirname, join } from "node:path";
 import { editSelectedCases } from "../editSelectedCases";
 import { saveFlag, removeFlag } from "../../flags/mvFlagStore";
 import { resolveCelSuite } from "../suite";
-import { verifyRegressionResults, type RegressionCaseIndex } from "../../results/verifiedRegression";
+import { openSavedCases } from "../../results/savedCases";
 
-vi.mock("../../results/verifiedRegression", () => ({ verifyRegressionResults: vi.fn() }));
-const verified = { ok: true as const, index: { eligible: new Set(["left","right"]) } as RegressionCaseIndex };
-const check = vi.mocked(verifyRegressionResults);
+vi.mock("../../results/savedCases", () => ({ openSavedCases: vi.fn() }));
+// REFACTOR:grounded: only new IDs need saved results.
+const verified = { eligible: new Set(["left","right"]) } as ReturnType<typeof openSavedCases>;
+const check = vi.mocked(openSavedCases);
 const add = { expectedCaseIds: ["left"], caseIds: ["left","right"] };
 let root: string, selected: string, baseline: string, history: string, lock: string;
 function put(name: string, text: string) {
@@ -89,8 +90,9 @@ it("refuses simultaneous, stale and externally replaced selections",()=>{
   const winner=readFileSync(selected);
   expect(editSelectedCases(root,add)).toMatchObject({ok:false,code:"conflict"});
   expect(readFileSync(selected)).toEqual(winner);
+  writeFileSync(selected,list("left"));
   check.mockImplementationOnce(()=>{writeFileSync(selected,list("right"));return verified;});
-  expect(editSelectedCases(root,{expectedCaseIds:add.caseIds,caseIds:["left"]})).toMatchObject({ok:false,code:"conflict"});
+  expect(editSelectedCases(root,add)).toMatchObject({ok:false,code:"conflict"});
   expect(readFileSync(selected,"utf8")).toBe(list("right"));
   expect(existsSync(lock)).toBe(false);
 });
@@ -131,7 +133,7 @@ it("refuses unknown, duplicate, empty, oversize, no-form and unverified cases wi
   for(const id of ["absent","control"]){
     expect(editSelectedCases(root,{...add,caseIds:[id]})).toMatchObject({ok:false,code:"ineligible"});
   }
-  check.mockReturnValueOnce({ok:false,reason:"Missing pair for left"});
+  check.mockImplementationOnce(()=>{throw Error("Missing saved results");});
   expect(editSelectedCases(root,add)).toMatchObject({ok:false,code:"unverified"});
   expect(readFileSync(selected,"utf8")).toBe(list("left"));
   expect(existsSync(lock)).toBe(false);

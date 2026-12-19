@@ -4,7 +4,7 @@ import { closeSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync, wr
 import { join } from "node:path";
 import { canonicalizeFsPath } from "../imports/paths";
 import { writeFileAtomic } from "../provenance/writeFileAtomic";
-import { verifyRegressionResults } from "../results/verifiedRegression";
+import { openSavedCases } from "../results/savedCases";
 import { CASE_LIST_BYTES, parseCaseList, readCaseLists } from "./caseLists";
 import { resolveCelSuite } from "./suite";
 import { readFlagCaseRequirements } from "../flags/mvFlagStore";
@@ -66,10 +66,18 @@ export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): 
     // REFACTOR:grounded: the policy can change after a row is shown but before its edit acquires the lock.
     if (baseline && !same(before.default, baseline)) return refuse("conflict", "The default cases changed. Reload the list before editing.");
     const prior = readFileSync(file);
-    const verified = verifyRegressionResults(projectRoot);
-    if (!verified.ok) return refuse("unverified", verified.reason);
-    for (const id of desired) {
-      if (!verified.index.eligible.has(id)) return refuse("ineligible", "No verified questionnaire for case " + id);
+    // REFACTOR:grounded: validate additions under the lock. A missing pair must not trap a case on the list.
+    const priorIds = new Set(expected);
+    const additions = desired.filter(id => !priorIds.has(id));
+    if (additions.length) {
+      const full = resolveCelSuite(projectRoot, "regression");
+      if (!full.ok) return refuse("unverified", full.diagnostics.map(d => d.message).join("\n"));
+      try {
+        const saved = openSavedCases(full.suite);
+        for (const id of additions) {
+          if (!saved.eligible.has(id)) return refuse("ineligible", "No saved questionnaire for case " + id);
+        }
+      } catch (error) { return refuse("unverified", String(error)); }
     }
     const current = readCaseLists(mv);
     if (!ownsLock() || readFileSync(lock, "utf8") !== token || !current ||

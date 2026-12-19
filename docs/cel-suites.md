@@ -55,9 +55,10 @@ if (!result.ok) throw Error(result.reason);
 ```
 
 To remove a case, filter it out of the desired list. To reorder cases, pass
-their IDs in the new order. The list must retain at least one case. Every
-case must have a verified saved questionnaire. The API checks the existing
-inventory and both lists before saving. It preserves unchanged bytes on a
+their IDs in the new order. The list must retain at least one case. The
+API checks both lists and requires a matching saved questionnaire and
+response for each addition. You can remove or keep a case with missing
+answers while reviewing other cases. It preserves unchanged bytes on a
 no-op. It never generates results, changes the baseline or deletes history.
 A case with a linked flag stays selected, even after approval or resolution.
 Deleting the final flag releases that requirement. Baseline and manually added
@@ -146,12 +147,9 @@ It checks an external runtime SHA-256 only when supplied as `pins.runtimeSha256`
 Use a prior independent runtime observation, as described in
 [native evidence](native-batch-evidence.md). The SDK result reports
 `index.runtimeVerified` separately from file consistency.
-Readiness and the default reader use the installed SDK version and bundled
-engine pin. With another version, use the matching SDK to open the original
-run or supply independently known pins to the verifier. List-based readers
-report stale results and withhold forms on failed verification. Use one
-verified index per snapshot to load examples by ID. Keep any additional
-presentation help in the view so stored resource bytes stay intact.
+Readiness and the verifier use the installed SDK version and bundled
+engine pin by default. For a different producing version, qualify with the
+matching SDK or supply independently known pins.
 
 On success, `index.eligible` contains the IDs with a complete bound form
 and response. `index.load(caseId)` verifies the requested pair again as
@@ -159,6 +157,19 @@ it reads it. A no-questionnaire control stays in the inventory, outside
 both review lists. A failed, degraded or ambiguous result, a missing
 response, or a listed control blocks staging. Reconcile those cases before
 delivery. Changing the selected list does not require a new native run.
+
+## Reading saved cases in Medical Validation
+
+Use `resolveCelSuite(policyRoot, "regression")` and pass its successful
+`suite` to `openSavedCases`. Call `load(caseId)` with the frozen ID to read
+the saved Questionnaire and QuestionnaireResponse. A case must match its
+local policy, inputs and patient. The reader checks only that pair's paths,
+hashes and references. A missing, ambiguous or damaged pair affects that
+case alone. A missing manifest or a different policy affects the whole set.
+
+Opening a form needs no matching producer version, Java installation or
+new evaluation. Use the strict verifier above for delivery decisions.
+Keep presentation help in the view so stored resource bytes stay intact.
 
 ## Legacy policies without either list
 

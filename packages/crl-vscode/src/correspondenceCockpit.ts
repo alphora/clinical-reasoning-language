@@ -493,6 +493,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   const interactiveQuestionnaire = createInteractiveQuestionnairePanel(context, unrenderableQuestionnaireFeatures,interactivePublication,interactivePanelChanged,
     {describe:describeInteractiveReview,question:interactiveQuestionAction,verdict:interactiveVerdict,invalidated:invalidateInteractiveEdit},
     {defaults:{describe:()=>{const value=questionnaireDefaultContext();return {label:value.scenario?caseDisplayName(value.scenario.case.name):undefined,reason:value.reason};},
+      usesSavedForms:()=>!!reviewLists,
       reviewerCase:()=>mode==='medical-validation'?reviewer.id:undefined,
       savedResult:id=>reviewExamples.find(row=>row.id===id)?.result,load:loadQuestionnaireDefault},
       adHocCase:id=>reviewer.adHocCase(id),
@@ -843,7 +844,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   context.subscriptions.push(reviewer);
   let reviewExamples:CaseExample[]=[], searchInventory:ReturnType<typeof reviewerInventory>|undefined;
   let reviewerTarget:string|undefined;
-  function reviewerInventory():{examples:CaseExample[];eligible:ReadonlySet<string>} {
+  function reviewerInventory():{examples:CaseExample[];eligible:Pick<ReadonlySet<string>,'has'>} {
     if(!currentCel || mode!=='medical-validation')throw Error('Open Medical Validation first.');
     if(!reviewLists)return {examples:reviewExamples,eligible:new Set(reviewExamples.map(row=>row.id))};
     if(searchInventory)return searchInventory;
@@ -854,9 +855,16 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(!models)throw Error('No cases found.');
     const examples=models.scenarios.scenarios.flatMap(s=>s.case.caseId?[caseExample(s.case.caseId,s)]:[]);
     // Search all examples even when no verified answer pairs have been installed.
-    // Only the verified set may be offered for addition. The SDK rechecks on write.
-    let eligible:ReadonlySet<string>;
-    try { eligible=savedDefaults.inventory(full.suite).index.eligible; }
+    // REFACTOR:grounded: cache offers only until the watcher fires. The SDK rechecks additions on write.
+    let eligible:Pick<ReadonlySet<string>,'has'>;
+    try {
+      const saved=savedDefaults.inventory(full.suite).index;
+      const offers=new Map<string,boolean>();
+      eligible={has(id){
+        if(!offers.has(id))offers.set(id,saved.eligible.has(id));
+        return offers.get(id)!;
+      }};
+    }
     catch { eligible=new Set<string>(); }
     return searchInventory={examples,eligible};
   }
@@ -4805,6 +4813,11 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
           }catch{ /* The normal reload path reports any unreadable sidecar. */ }
         }
         savedDefaults.invalidate();searchInventory=undefined;
+        // REFACTOR:grounded: saved defaults check the live pair by ID, including during a pending load.
+        if(reviewLists && /[\\/]tests[\\/]results[\\/]/i.test(uri.fsPath)){
+          interactiveQuestionnaire.caseChanged();
+          return;
+        }
         ++questionnaireDefaultRevision;
         if (/[\\/]src[\\/]cel[\\/]/i.test(uri.fsPath)) ++mvRevision;
         if(/\.crl$|[\\/]package\.json$|[\\/]src[\\/](cql|fhir)[\\/]/i.test(uri.fsPath)){markDefinitionsUnverified();renderTreeChrome();}

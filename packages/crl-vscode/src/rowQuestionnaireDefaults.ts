@@ -1,6 +1,6 @@
 // REFACTOR:grounded: the case owns its facts and, for list policies, the pair generated with those facts.
-import {resolveCelSuite,emitCelSuite,buildProducerInputs,verifyRegressionResults,suiteResultsManifestPath,
-  type RegressionCaseIndex,type ScenarioViewModel,type CaseLists,type CelSuite} from '@smile-digital-health/crl';
+import {resolveCelSuite,emitCelSuite,buildProducerInputs,openSavedCases,suiteResultsManifestPath,
+  type ScenarioViewModel,type CaseLists,type CelSuite} from '@smile-digital-health/crl';
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -10,6 +10,7 @@ export interface SavedDefault {
   q:Fhir;
   qr:Fhir;
   planId:string;
+  sourceSha256:string;
   executionSha256:string;
   /** Verify the loaded case independently of other cases entering or leaving review. */
   matches:()=>boolean;
@@ -25,8 +26,7 @@ function resultStamp({projectRoot:root,files}:CelSuite):string {
   const digest=createHash('sha256');
   // A frozen ID can survive a change to its facts. Include the physical sources even
   // when an edit races the VS Code watcher or leaves the lists and manifest unchanged.
-  const paths=new Set(['package.json','src/cel/mv/default.json',
-    suiteResultsManifestPath("regression")].map(file=>join(root,file)));
+  const paths=new Set(['package.json','src/cel/mv/default.json'].map(file=>join(root,file)));
   for(const file of files) {
     paths.add(file.path);
     if(!file.graph.resolvedLibraryPaths?.size)throw Error("Cannot check the policy sources for "+file.sourceFile);
@@ -39,17 +39,15 @@ function resultStamp({projectRoot:root,files}:CelSuite):string {
   return digest.digest('hex');
 }
 
-/** Reuse only a fully verified snapshot. The watcher invalidates this object before debouncing the UI. */
+/** Reuse the manifest and definition snapshot. Each load checks its own saved pair. The watcher invalidates this object before debouncing the UI. */
 export class SavedRowDefaults {
-  private cache?: {root:string; stamp:string; index:RegressionCaseIndex};
+  private cache?: {root:string; stamp:string; index:ReturnType<typeof openSavedCases>};
   invalidate(){ this.cache=undefined; }
-  // REFACTOR:grounded: search and form loading share one verified inventory per snapshot.
+  // REFACTOR:grounded: search and form loading share a snapshot, never a global eligibility verdict.
   inventory(suite:CelSuite) {
     const root=suite.projectRoot,stamp=resultStamp(suite);
-    if(this.cache?.root!==root || this.cache.stamp!==stamp) {
-      const checked=verifyRegressionResults(root);
-      if(!checked.ok)throw Error(checked.reason);
-      this.cache={root,stamp,index:checked.index};
+    if(this.cache?.root!==root || this.cache.stamp!==stamp || !this.cache.index.current()) {
+      this.cache={root,stamp,index:openSavedCases(suite)};
     }
     return this.cache;
   }
@@ -64,10 +62,10 @@ export class SavedRowDefaults {
     if(!existsSync(join(root,suiteResultsManifestPath("regression")))) {
       throw Error('Install the verified regression results before opening this saved form.');
     }
-    const snapshot=this.inventory(selected.suite), {index,stamp}=snapshot;
-    const input=index.cases.get(id);
-    if(!input || input.sourceFile!==scenario.case.sourceFile || input.caseName!==scenario.case.name ||
-        input.compartmentDir!==scenario.compartmentDir || !index.eligible.has(id)) {
+    const {index,stamp}=this.inventory(selected.suite);
+    const {input,q,qr,identity}=index.load(id);
+    if(input.sourceFile!==scenario.case.sourceFile || input.caseName!==scenario.case.name ||
+        input.compartmentDir!==scenario.compartmentDir) {
       throw Error("The saved form does not match the selected case.");
     }
     const matches=()=>{
@@ -76,12 +74,13 @@ export class SavedRowDefaults {
         // without touching any of the original files.
         const latest=resolveCelSuite(root,"regression");
         if(!latest.ok || !latest.suite.caseLists?.selected.includes(id) || resultStamp(latest.suite)!==stamp)return false;
-        index.load(id);
-        return true;
+        // REFACTOR:grounded: a valid replacement for this pair retires the old answers.
+        return this.inventory(latest.suite).index.load(id).identity===identity;
       } catch {return false;}
     };
-    const saved:SavedDefault={...index.load(id),planId:index.planDefinitionId,executionSha256:index.executionDefinitionClosureSha256,matches};
-    return {initial:initialState(input),saved,current:()=>this.cache===snapshot && matches()};
+    const saved:SavedDefault={q,qr,planId:index.planDefinitionId,sourceSha256:index.definitionClosureSha256,
+      executionSha256:index.executionDefinitionClosureSha256,matches};
+    return {initial:initialState(input),saved,current:matches};
   }
 }
 

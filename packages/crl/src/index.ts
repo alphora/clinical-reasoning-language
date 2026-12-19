@@ -687,6 +687,8 @@ export { caseViewKey } from "./cre/viewModel";
 // REFACTOR:grounded (MV/KE): explicit KE application uses the existing native producer, without MV lifecycle writes.
 export { inspectNativeRuntime, type RuntimeProbeRequest, type RuntimeProbeOutcome, type ExpectedRuntimeContext, produceRegressionResults, produceResults, type ProduceRequest, type ProduceOutcome } from "./results/produce";
 export { nativeResultsCurrent } from './results/current';
+// REFACTOR:grounded: independent saved form reader for MV.
+export { openSavedCases } from "./results/savedCases";
 export { verifyRegressionResults, listPublicationOptions, type RegressionCaseIndex, type RegressionCheck, type RegressionPins } from "./results/verifiedRegression";
 export type { SavedPair } from "./results/retry";
 export { emitCelSuite } from './cel/suiteEmit';

@@ -1,7 +1,7 @@
 // REFACTOR:grounded: exercise the actual panel host's retained-form and current-definition restart contract.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,dirname,relative} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
@@ -25,7 +25,7 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
  }
  const c=vm.createContext({join,randomUUID,InteractiveSession:Session,caseAnswerComparison,
   nativeInteractiveRunner:()=>({cleanupSafe:()=>cleanupSafe}),require:()=>{if(failAdapter)throw Error('Adapter unavailable');return {applySession:()=>{}};},
-  prepareInteractivePolicy:()=>{if(failPrepare)throw Error('Invalid current definitions');return {definitions:{revision},definitionOrigins:[{kind:'CaseFeature',canonical:'urn:answer'}],planId:'plan',executionDefinitionClosureSha256:'digest',initialStates,warnings:[]};},
+  prepareInteractivePolicy:()=>{if(failPrepare)throw Error('Invalid current definitions');return {definitions:{revision},definitionOrigins:[{kind:'CaseFeature',canonical:'urn:answer'}],planId:'plan',executionDefinitionClosureSha256:'digest',localReview:options?.localReview,initialStates,warnings:[]};},
   interactiveQuestionnaireDependencies:()=>({}),interactiveQuestionnaireHtml:()=>'<main>Actual HTML tested separately</main>',nextQuestionnaireColumn:()=>2,
   vscode:{window:{createWebviewPanel:makePanel,setStatusBarMessage:m=>status.push(m)},Uri:{joinPath:()=>({})}}});
  vm.runInContext(transformSync(body,{loader:'ts',target:'es2022'}).code,c);
@@ -62,23 +62,50 @@ test('a policy hold acknowledges concurrent actions without starting work or cle
  assert.equal(f.messages.at(-1).available,true);
  assert(!f.sessions.some(s=>s.evaluated));
 });
+// REFACTOR:grounded: exercise the actual result watcher while a form is waiting on cleanup.
+test('an unrelated result write leaves a pending saved case active',async()=>{
+ const host=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8');
+ const start=host.indexOf('const onFs = (uri:vscode.Uri)');
+ const end=host.indexOf('watcher.onDidCreate(onFs)',start);
+ assert(start>0 && end>start);
+ let valid=true,rebuilt=false,invalidations=0;
+ const f=fixture(undefined,{defaults:{usesSavedForms:()=>true,reviewerCase:()=> 'one',savedResult:()=> 'Met',
+   describe:()=>({label:'One'}),load:()=>({caseId:'one',initial:defaultState,current:()=>valid && !rebuilt && ctx.questionnaireDefaultRevision===1,
+     saved:{planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,q:{resourceType:'Questionnaire'},qr:{}}})}});
+ const ctx=vm.createContext({dirname,relative,src:join('example','src'),mvSidecarPath:undefined,reviewLists:{selected:['one','two']},
+   savedDefaults:{invalidate(){++invalidations;}},searchInventory:{},questionnaireDefaultRevision:1,
+   interactiveQuestionnaire:f.api,scheduleRebuild(){rebuilt=true;}});
+ vm.runInContext(transformSync(host.slice(start,end)+'\nglobalThis.notify=onFs;',{loader:'ts',target:'es2022'}).code,ctx);
+ f.api.open('owner.cel');await f.receive({type:'ready'});
+ await new Promise(resolve=>setImmediate(resolve));
+ ctx.notify({fsPath:join('example','tests','results','fhir','two.json')});
+ assert.equal(invalidations,1);assert.equal(ctx.searchInventory,undefined);assert.equal(rebuilt,false);
+ f.finishCleanup();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.messages.at(-1).savedResult,'Met');
+ valid=false;
+ ctx.notify({fsPath:join('example','tests','results','questionnaire-manifest-regression.json')});
+ assert.equal(f.messages.at(-1).type,'savedCaseInvalid');
+});
+
 // @kit mv-case-authoring:saved-default
-for (const mode of ['valid','changed','wrong digest']) test('saved Default checks identity after cleanup and makes no clinical call: '+mode, async()=>{
- const saved={planId:'plan',matches:()=>true,executionSha256:mode==='wrong digest'?'different':'digest',
+// REFACTOR:grounded: only live actions require a working engine.
+for (const mode of ['valid','changed','wrong digest','wrong target','unsafe cleanup']) test('saved Default checks identity after cleanup and makes no clinical call: '+mode, async()=>{
+ const saved={planId:'plan',matches:()=>true,sourceSha256:mode==='wrong target'?'other-target':'digest',executionSha256:mode==='wrong digest'?'different':'digest',
   q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:case'}};
  let current=true;
- const f=fixture(undefined,{defaults:{describe:()=>({label:'Case'}),load:()=>({initial:defaultState,saved,current:()=>current})}});
+ const f=fixture(undefined,{localReview:mode==='wrong target'?{sourceDefinitionClosureSha256:'prior-target'}:undefined,defaults:{describe:()=>({label:'Case'}),load:()=>({initial:defaultState,saved,current:()=>current})}});
  f.api.open('owner.cel');await f.receive({type:'ready'});
+ if(mode==='unsafe cleanup')f.cleanupSafe(false);
  const work=f.receive({type:'default',token:f.token()});
  await new Promise(resolve=>setImmediate(resolve));if(mode==='changed')current=false;
  f.finishCleanup();await work;
  const last=f.messages.at(-1);assert.equal(f.sessions.some(s=>s.evaluated),false);
- if (mode==='valid') {assert.equal(last.savedForm,true);assert.equal(last.response,saved.qr);assert.equal(last.activities.length,0);}
+ if (mode==='valid' || mode==='unsafe cleanup') {assert.equal(last.savedForm,true);assert.equal(last.response,saved.qr);assert.equal(last.activities.length,0);}
  else {assert.equal(last.type,'error');assert.equal(f.messages.some(m=>m.type==='result'),false);}
 });
 for(const change of ['before','during','after']) test('checks saved case identity '+change+' Continue independently of tree focus',async()=>{
  let valid=true,focused=true,verdicts=0;
- const saved={planId:'plan',executionSha256:'digest',matches:()=>valid,
+ const saved={planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,
   q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:case'}};
  const f=fixture({describe:()=>({questions:[],outcomes:[]}),verdict:()=>verdicts++},
    {defaults:{describe:()=>({label:'Case'}),load:()=>({initial:defaultState,saved,current:()=>focused&&valid})}});
@@ -217,7 +244,8 @@ test('a definition revision arriving during native cleanup keeps the retained fo
 });
 
 test('failed preparation or unsafe native cleanup preserves the old form and reports why Restart failed',async()=>{
- const f=fixture();f.api.open('policy.cel');await f.receive({type:'ready'});f.api.definitionsChanged('policy.cel');
+ const f=fixture(undefined,{defaults:{usesSavedForms:()=>false,reviewerCase:()=>undefined,describe:()=>({})}});
+ f.api.open('policy.cel');await f.receive({type:'ready'});f.api.definitionsChanged('policy.cel');
  f.failPrepare(true);await f.receive({type:'restart',token:f.token()});assert.equal(f.messages.at(-1).type,'restartError');assert.equal(f.sessions.length,1);
  f.failPrepare(false);f.cleanupSafe(false);f.finishCleanup();await f.receive({type:'restart',token:f.token()});
  assert.match(f.messages.at(-1).message,/cleanup was not confirmed/);assert.equal(f.sessions.length,1);
@@ -275,11 +303,13 @@ test('same-policy relaunch preserves definition comparison and reconciles an exh
  c.loadReviewSidecar(true);assert.equal(c.currentDefinitions.digest,'abc');
  c.loadReviewSidecar(false);assert.equal(c.currentDefinitions.digest,undefined);
  let id='one',valid=true;
- const f=fixture(undefined,{defaults:{reviewerCase:()=>id,savedResult:()=> 'Met',describe:()=>({label:'One'}),load:()=>({
+ const f=fixture(undefined,{defaults:{usesSavedForms:()=>true,reviewerCase:()=>id,savedResult:()=> 'Met',describe:()=>({label:'One'}),load:()=>({
   caseId:'one',initial:defaultState,current:()=>true,
-  saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,q:{resourceType:'Questionnaire'},qr:{}}})}});
+  saved:{planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,q:{resourceType:'Questionnaire'},qr:{}}})}});
+ f.failAdapter(true);
  f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await new Promise(resolve=>setImmediate(resolve));
  const result=f.messages.at(-1);assert.equal(result.savedResult,'Met');
+ assert.equal(f.sessions.some(s=>s.evaluated),false);
  f.api.caseAvailability(true);assert.equal(f.messages.at(-1),result,'unrelated list changes keep the verified form');
  valid=false;f.api.caseAvailability(true);
  assert.equal(f.messages.at(-1).type,'savedCaseInvalid');assert.equal(f.messages.at(-1).evaluationId,result.evaluationId);
@@ -290,7 +320,7 @@ test('same-policy relaunch preserves definition comparison and reconciles an exh
 
 for(const action of ['failed','cancelled','interrupted','rollback','new result'])test('saved result ownership after '+action,async()=>{
  let valid=true,result='Met';
- const saved={planId:'plan',executionSha256:'digest',matches:()=>valid,
+ const saved={planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,
   q:{resourceType:'Questionnaire'},qr:{resourceType:'QuestionnaireResponse'}};
  let failDefault=false;
  const f=fixture(undefined,{defaults:{reviewerCase:()=> 'one',savedResult:id=>id==='one'?result:undefined,describe:()=>({}),load:()=>{
@@ -319,7 +349,7 @@ for(const label of ['Met',undefined]) for(const refresh of [true,false])
 test(`case comparison skips an invalidated mount (result ${label}, refresh ${refresh})`,async()=>{
  let selected='a',valid=true;
  const f=fixture(undefined,{defaults:{reviewerCase:()=>selected,savedResult:id=>id==='a'?undefined:id==='b'?label:'Met',describe:()=>({}),
-   load:()=>({caseId:selected,initial:defaultState,current:()=>true,saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,
+   load:()=>({caseId:selected,initial:defaultState,current:()=>true,saved:{planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,
      q:{resourceType:'Questionnaire',item:[{linkId:'1',type:'boolean',definition:'urn:q'}]},
      qr:{item:[{linkId:'1',answer:[{valueBoolean:selected!=='a'}]}]}}})}});
  const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -343,7 +373,7 @@ test('ad hoc row styling is tied to the current review, separate from saved verd
  let valid=true;
  const modes=[];
  const f=fixture(undefined,{adHocCase:id=>modes.push(id),defaults:{reviewerCase:()=> 'one',savedResult:()=> 'Met',describe:()=>({}),
-   load:()=>({caseId:'one',initial:defaultState,current:()=>true,saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,
+   load:()=>({caseId:'one',initial:defaultState,current:()=>true,saved:{planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,
      q:{resourceType:'Questionnaire'},qr:{resourceType:'QuestionnaireResponse'}}})}});
  f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await new Promise(resolve=>setImmediate(resolve));
  const saved=f.messages.at(-1);
@@ -371,7 +401,7 @@ test('saved results allow only a verified single-case verdict until answers or o
  const verdicts=[];
  const f=fixture({describe:()=>({questions:[],outcomes:[{label:'To do'}]}),verdict:(ctx,index)=>verdicts.push([ctx.caseId,index])},
   {defaults:{reviewerCase:()=>selected,savedResult:()=> 'Met',describe:()=>({label:'Case'}),load:()=>({caseId:selected,initial:defaultState,current:()=>true,
-    saved:{planId:'plan',executionSha256:'digest',matches:()=>valid,q:{resourceType:'Questionnaire'},qr:{}}})}});
+    saved:{planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,q:{resourceType:'Questionnaire'},qr:{}}})}});
  f.api.open('owner.cel');f.finishCleanup();await f.receive({type:'ready'});await new Promise(resolve=>setImmediate(resolve));
  const result=f.messages.at(-1);
  assert.equal(result.savedResult,'Met');assert.equal(result.activities.length,0);
@@ -391,7 +421,7 @@ test('saved results allow only a verified single-case verdict until answers or o
 test('automatic saved case switch supersedes a pending load and preserves edits across an identical focus',async()=>{
  let selected='alpha',requests=[];
  const saved=id=>({caseId:id,initial:{...defaultState,id:'row-default:'+id,label:id},current:()=>id===selected,
-  saved:{planId:'plan',executionSha256:'digest',matches:()=>true,q:{resourceType:'Questionnaire',url:'urn:'+id},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:'+id}}});
+  saved:{planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>true,q:{resourceType:'Questionnaire',url:'urn:'+id},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:'+id}}});
  const f=fixture(undefined,{defaults:{reviewerCase:()=>selected,describe:()=>({label:selected}),
   load:()=>new Promise(resolve=>requests.push(resolve))}});
  f.api.open('owner.cel');await f.receive({type:'ready'});const first=f.token();
@@ -420,7 +450,7 @@ test('failed automatic switch clears the previous case and never evaluates a sav
  let id='alpha';
  const f=fixture(undefined,{defaults:{reviewerCase:()=>id,describe:()=>({label:id}),load:()=>{
    if(id==='beta')throw Error('Missing verified pair');
-   return {caseId:id,initial:defaultState,current:()=>true,saved:{matches:()=>true,planId:'plan',executionSha256:'digest',q:{resourceType:'Questionnaire'},qr:{}}};
+   return {caseId:id,initial:defaultState,current:()=>true,saved:{matches:()=>true,planId:'plan',sourceSha256:'digest',executionSha256:'digest',q:{resourceType:'Questionnaire'},qr:{}}};
  }}});
  f.finishCleanup();f.api.open('policy.cel');await f.receive({type:'ready'});await new Promise(r=>setImmediate(r));
  assert.equal(f.messages.at(-1).type,'result');
@@ -436,7 +466,7 @@ for(const early of [false,true])test('interrupted automatic load retries after r
   const captured=version;
   loaded.push(captured);
   return {caseId:'beta',initial:defaultState,current:()=>version===captured,saved:{
-   planId:'plan',executionSha256:'digest',matches:()=>true,
+   planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>true,
    q:{resourceType:'Questionnaire',url:'urn:beta:'+captured},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:beta:'+captured}}};
  }}});
  f.api.open('owner.cel');await f.receive({type:'ready'});
@@ -461,7 +491,7 @@ test('availability after opening and restarting loads the reviewer case on the n
  const f=fixture(undefined,{defaults:{reviewerCase:()=>'case',describe:()=>({label:'Selected row'}),load:()=>{
    loads++;
    return {caseId:'case',initial:defaultState,current:()=>true,saved:{matches:()=>true,planId:'plan',
-     executionSha256:'digest',q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse'}}};
+     sourceSha256:'digest',executionSha256:'digest',q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse'}}};
  }}});
  f.api.open('owner.cel');f.finishCleanup();
  f.api.caseAvailability(false);

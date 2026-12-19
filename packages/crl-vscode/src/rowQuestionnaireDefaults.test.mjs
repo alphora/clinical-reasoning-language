@@ -1,7 +1,8 @@
 // REFACTOR:grounded: list policies use saved pairs. Legacy CEL still supplies live defaults.
 import {it,expect} from 'vitest';
 import {resolve,join} from 'node:path';
-import {cpSync,mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {cpSync,mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {resolveCelSuite,buildSuiteExecutionModel,emitCelSuite,buildProducerInputs,editSelectedCases} from '@smile-digital-health/crl';
 import {SavedRowDefaults,rowQuestionnaireDefaults} from './rowQuestionnaireDefaults';
@@ -54,6 +55,51 @@ it('opens two saved Bleph cases and adds a control from the other file without a
  expect(editSelectedCases(policy,{expectedCaseIds:order,caseIds:ids})).toMatchObject({ok:true});
  expect(resolveCelSuite(policy).suite.caseLists.selected).toEqual(ids);
  expect(readFileSync(baseline,'utf8')).toBe(bytes);
+},90000);
+
+// REFACTOR:grounded: real artifacts and list edits, including a replacement that is itself valid.
+it('isolates damaged answers while binding the displayed answers to the current case',t=>{
+ const {copy,policy}=isolated(t);
+ copy('src/cel');copy('tests/results');
+ const manifest=join(policy,'tests/results/questionnaire-manifest-regression.json');
+ const data=JSON.parse(readFileSync(manifest,'utf8'));
+ const keep='upper-pseudo-mrd-met', damaged='ptosis-mrd-met', extra='mixed-session-upper-met';
+ const current=resolveCelSuite(policy).suite;
+ const rows=buildSuiteExecutionModel(current).scenarios.scenarios;
+ const row=id=>rows.find(s=>s.case.caseId===id);
+ const qr=id=>data.cases.find(c=>c.caseId===id).artifacts.find(a=>a.resourceType==='QuestionnaireResponse');
+ const forms=new SavedRowDefaults();
+ const opened=forms.load(policy,row(keep),current.caseLists);
+ const ids=current.caseLists.selected;
+ expect(ids).toContain(damaged);
+ rmSync(join(policy,qr(damaged).path));
+ expect(()=>forms.load(policy,row(damaged),current.caseLists)).toThrow(/missing|damaged/);
+ data.provenance.crlVersion='previous';
+ data.cases.push(null);
+ writeFileSync(manifest,JSON.stringify(data));
+ forms.invalidate();
+ expect(opened.current()).toBe(true);
+ const change=(expectedCaseIds,caseIds)=>editSelectedCases(policy,{expectedCaseIds,caseIds});
+ const next=[...ids,extra], removed=next.filter(id=>id!==damaged);
+ expect(change(ids,next)).toMatchObject({ok:true});
+ expect(change(next,removed)).toMatchObject({ok:true});
+ expect(change(removed,next)).toMatchObject({ok:false,code:'ineligible'});
+ expect(opened.saved.matches()).toBe(true);
+ const artifact=qr(keep), path=join(policy,artifact.path);
+ const update=qr=>{
+   const text=JSON.stringify(qr);
+   writeFileSync(path,text);
+   artifact.sha256=createHash('sha256').update(text).digest('hex');
+   writeFileSync(manifest,JSON.stringify(data));
+ };
+ const refreshed=()=>forms.load(policy,row(keep),resolveCelSuite(policy).suite.caseLists);
+ update({...opened.saved.qr,authored:'2026-10-15'});
+ expect(opened.saved.matches()).toBe(false);
+ expect(refreshed().saved.qr.authored).toBe('2026-10-15');
+ update({...opened.saved.qr,subject:{reference:'Patient/someone-else'}});
+ expect(refreshed).toThrow(/mismatched/);
+ update({...opened.saved.qr,questionnaire:'urn:wrong'});
+ expect(refreshed).toThrow(/mismatched/);
 },90000);
 
 it('loads one legacy Bleph row with exact patient/facts, pinned clock and no fabricated request',t=>{

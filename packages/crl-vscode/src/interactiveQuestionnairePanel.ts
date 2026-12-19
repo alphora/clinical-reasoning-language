@@ -39,6 +39,7 @@ interface LoadedDefault {caseId?:string;initial:NonNullable<InteractiveSession['
 export interface InteractivePanelOptions {
   defaults?: {
     reviewerCase?():string|undefined;
+    usesSavedForms?():boolean;
     savedResult?(id:string):string|undefined;
     describe(cel:string): {label?:string;reason?:string};
     load(cel:string): LoadedDefault | Promise<LoadedDefault>;
@@ -63,7 +64,8 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
   let candidate:InteractiveSession|undefined,cleanup:Promise<void>=Promise.resolve();
   let runner:ReturnType<typeof nativeInteractiveRunner>|undefined;
   const getRunner=()=>{if(!runner){const adapter=require(join(context.extensionPath,'dist','apply-session.js')) as {applySession:NativeApply};runner=nativeInteractiveRunner(adapter.applySession);}return runner;};
-  const newSession=(prepared:ReturnType<typeof prepareInteractivePolicy>)=>{const native=getRunner();return new InteractiveSession(prepared.definitions,prepared.planId,async(request,signal)=>withLocalCanonicalResults(await native(request,signal),prepared.planId,prepared.localReview));};
+  // REFACTOR:grounded: adopting an existing pair needs no native adapter. Load it for live execution.
+  const newSession=(prepared:ReturnType<typeof prepareInteractivePolicy>)=>new InteractiveSession(prepared.definitions,prepared.planId,async(request,signal)=>withLocalCanonicalResults(await getRunner()(request,signal),prepared.planId,prepared.localReview));
   const drain=()=>{const owned=[session,candidate].filter((s):s is InteractiveSession=>!!s);for(const s of owned)s.cancel();candidate=undefined;cleanup=Promise.all([cleanup,...owned.map(s=>s.cancelAndWait())]).then(()=>{});return cleanup;};
   const close = () => { if(current)setAssessment(false); reviewHooks?.invalidated?.(); followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;markStale=undefined;++token;void drain();session = undefined; const old = current; current = undefined; owner = undefined; old?.dispose(); if(old)onOpenChanged(); };
   context.subscriptions.push({ dispose: close });
@@ -198,6 +200,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           states = prepared.initialStates;
           selected = states[0];
           // Keep the prebuilt standalone adapter's asset paths; do not bundle another native runtime.
+          if(!options.defaults?.usesSavedForms?.())getRunner();
           session = newSession(prepared);
           if (selected) session.reset(selected);
           if(casesAvailable && options.defaults?.reviewerCase?.()){followCase?.();return;}
@@ -218,7 +221,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
             // Prepare the replacement before disturbing the retained form; await old native cleanup.
             const prepared=prepareInteractivePolicy(cel,publication(cel),true),selectedId=selected?.id;
             await drain();
-            if(!getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
+            if(!options.defaults?.usesSavedForms?.() && !getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
             if(current!==panel || owner!==cel || token!==restartToken)return;
             states=prepared.initialStates;selected=states.find(s=>s.id===selectedId)??states[0];
             preparedPolicy=prepared;savedOrigin=undefined;reviewContext=undefined;formCase=undefined;observedCase=undefined;invalidate();
@@ -324,14 +327,16 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           const loaded=await options.defaults.load(cel);
           if(current!==panel||token!==mine||candidate!==active)return;
           if(expected && loaded.caseId!==expected)throw Error('The selected case changed. Select Default to retry.');
-          if(loaded.saved && (loaded.saved.planId!==preparedPolicy.planId ||
+          // REFACTOR:grounded: two local handoffs can execute the same projection with different targets.
+          const source=preparedPolicy.localReview?.sourceDefinitionClosureSha256 ?? preparedPolicy.executionDefinitionClosureSha256;
+          if(loaded.saved && (loaded.saved.planId!==preparedPolicy.planId || loaded.saved.sourceSha256!==source ||
               !preparedPolicy.executionDefinitionClosureSha256 || loaded.saved.executionSha256!==preparedPolicy.executionDefinitionClosureSha256)) {
             throw Error('The saved questionnaire uses different policy definitions. Reopen the current policy.');
           }
           active.resetWithDefaults(loaded.initial,new Set(preparedPolicy.definitionOrigins.filter(o=>o.kind==='CaseFeature').map(o=>o.canonical.split('|')[0])));
           await Promise.all([cleanup,previous.cancelAndWait()]);
           if(current!==panel||token!==mine||candidate!==active)return;
-          if(!getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
+          if(!loaded.saved && !getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
           if(!loaded.current())throw new Error('The selected row changed. Select Default again to load that row.');
           const result=loaded.saved ? active.adoptSavedForm(loaded.saved.q,loaded.saved.qr) : await active.evaluate();
           if(current!==panel||token!==mine||candidate!==active||!result)return;

@@ -14,7 +14,7 @@ export interface ReviewerHost {
   flag(id:string,flag:MvFlag['id']):Promise<void>;
   edit(id:string,add:boolean):void;
   resetList(caseIds:readonly string[]):void;
-  inventory():{examples:CaseExample[];eligible:ReadonlySet<string>};
+  inventory():{examples:CaseExample[];eligible:Pick<ReadonlySet<string>,'has'>};
   layout():void;
 }
 
@@ -79,8 +79,10 @@ export function createCaseReviewer(host:ReviewerHost) {
       const {examples,eligible}=host.inventory();
       const selected=new Set(all.map(row=>row.id));
       const items=findExamples(examples,query).map(({id,title,description,result})=>{
-        if(eligible.has(id)||selected.has(id))offers.add(id);
-        return {id,title,description,result,selected:selected.has(id),available:eligible.has(id)};
+        // REFACTOR:grounded: only ask for the matching row once.
+        const available=eligible.has(id);
+        if(available||selected.has(id))offers.add(id);
+        return {id,title,description,result,selected:selected.has(id),available};
       });
       post({type:'matches',token,seq,items});
     }catch(error){post({type:'matches',token,seq,items:[],reason:String(error)});}

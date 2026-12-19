@@ -8,7 +8,7 @@ import { digest } from "./runtimeFingerprint";
 import { readRetry, readVerifiedPair, validNoForm, type SavedPair } from "./retry";
 import { emitResultDefinitionClosure, type DefinitionPublicationOptions } from "./definitionClosure";
 import { ENGINE_JAR_SOURCE } from "./spawn";
-import { suiteResultsManifestPath, type ProducerCaseEntry } from "./manifest";
+import { suiteResultsManifestPath, type ProducerCaseEntry, type ProducerManifest } from "./manifest";
 
 export interface RegressionPins {
   /** Directory containing tests/results. Omit to read the installed policy. */
@@ -67,6 +67,20 @@ function assertExactFiles(root: string, expected: Set<string>): void {
   if (expected.size) throw new Error("Missing saved result: " + expected.values().next().value);
 }
 
+// REFACTOR:grounded: a local handoff retains its source target even when execution substitutes a terminal.
+export function regressionDefinitions(suite: CelSuite, p: ProducerManifest["provenance"]) {
+  if (!suite.policyPath) throw new Error("Missing policy for the saved questionnaire.");
+  const closure = emitResultDefinitionClosure(suite.policyPath, listPublicationOptions(suite.projectRoot), "mv");
+  if (!closure.emitted.success || !closure.definitionClosureSha256 || closure.definitionClosureSha256 !== p.definitionClosureSha256 ||
+      JSON.stringify(closure.projection) !== JSON.stringify(p.localReview)) throw new Error("The policy definitions have changed since the regression run.");
+  const roots = closure.definitions.filter(r => r.resourceType === "PlanDefinition" &&
+    (r.type as { coding?: { code?: string }[] })?.coding?.some(c => c.code === "workflow-definition"));
+  if (roots.length !== 1 || !roots[0].id) throw new Error("Cannot identify the regression PlanDefinition.");
+  return { planDefinitionId: String(roots[0].id),
+    definitionClosureSha256: closure.projection?.sourceDefinitionClosureSha256 ?? closure.definitionClosureSha256,
+    executionDefinitionClosureSha256: closure.definitionClosureSha256 };
+}
+
 function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseIndex {
   if (!suite.caseLists || !suite.policyPath) throw new Error("Expected a complete regression inventory and both MV lists.");
   const root = pins.resultsRoot ?? suite.projectRoot;
@@ -82,13 +96,8 @@ function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseI
       !/^[a-f0-9]{64}$/.test(p.runtimeSha256!) || (pins.runtimeSha256 !== undefined && p.runtimeSha256 !== pins.runtimeSha256)) {
     throw new Error("The producer, engine or runtime does not match the requested regression run.");
   }
-  const closure = emitResultDefinitionClosure(suite.policyPath, listPublicationOptions(suite.projectRoot), "mv");
-  if (!closure.emitted.success || !closure.definitionClosureSha256 || closure.definitionClosureSha256 !== p.definitionClosureSha256 ||
-      JSON.stringify(closure.projection) !== JSON.stringify(p.localReview)) throw new Error("The policy definitions have changed since the regression run.");
-  const roots = closure.definitions.filter(r => r.resourceType === "PlanDefinition" &&
-    (r.type as { coding?: { code?: string }[] })?.coding?.some(c => c.code === "workflow-definition"));
-  if (roots.length !== 1 || !roots[0].id) throw new Error("Cannot identify the regression PlanDefinition.");
-  const planDefinitionId = String(roots[0].id);
+  const definitions = regressionDefinitions(suite, p);
+  const { planDefinitionId } = definitions;
   const emitted = emitCelSuite(suite, clock).result;
   const built = buildProducerInputs(emitted);
   const errors = [...emitted.diagnostics.filter(d => d.severity === "error"), ...built.diagnostics];
@@ -128,7 +137,6 @@ function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseI
     for (const id of suite.caseLists[name]) if (!eligible.has(id)) throw new Error(`${name}.json contains case "${id}" without a reviewable form.`);
   }
   return { inputClock: p.inputClock, manifestPath: join(root, suiteResultsManifestPath("regression")),
-    definitionClosureSha256: closure.projection?.sourceDefinitionClosureSha256 ?? closure.definitionClosureSha256,
-    executionDefinitionClosureSha256: closure.definitionClosureSha256, planDefinitionId, runtimeVerified: pins.runtimeSha256 !== undefined,
+    ...definitions, runtimeVerified: pins.runtimeSha256 !== undefined,
     cases, eligible, load };
 }

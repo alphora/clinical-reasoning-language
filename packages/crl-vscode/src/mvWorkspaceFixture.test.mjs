@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve, dirname, join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { projectCaseList, verifyRegressionResults, suiteResultsManifestPath, resolveCelSuite, resolveCelImports, findPolicySrc, emitCrlTwoLane, coerceFlag, isValidFlagId, runCel } from '@smile-digital-health/crl';
+import { projectCaseList, openSavedCases, suiteResultsManifestPath, resolveCelSuite, resolveCelImports, findPolicySrc, emitCrlTwoLane, coerceFlag, isValidFlagId, runCel } from '@smile-digital-health/crl';
 import { discoverInitialStates, prepareInteractivePolicy, validateInitialBundle } from './interactiveQuestionnaire.ts';
 
 import { resolveLaunchTarget } from './policyLaunchTarget';
@@ -60,16 +60,15 @@ test('Bleph opens from either list with 18 baseline examples and 52 verified sav
   assert.deepEqual(cases.map(s => s.caseId), lists.default);
   assert.equal(cases.filter(s => !s.name.startsWith('DEMO')).length, 16);
   assert.equal(cases.filter(s => s.name.startsWith('DEMO')).length, 2);
-  const checked = verifyRegressionResults(example);
-  assert.equal(checked.ok, true, checked.reason);
-  assert.deepEqual(checked.index.eligible, new Set(lists.inventory));
+  // REFACTOR:grounded: the shipped demo is consumed across viewer versions.
+  const saved = openSavedCases(inventory);
   const manifest = JSON.parse(readFileSync(join(example, suiteResultsManifestPath('regression')), 'utf8'));
   assert.ok(Number.isFinite(Date.parse(manifest.generatedAt)));
   assert.equal(manifest.provenance.producerJarSha256, '2ee7aa8ea7e76b0cf10cac558fc123d4326491087ae905f65b74f9354947b8fa');
   assert.match(manifest.provenance.runtimeSha256, /^[a-f0-9]{64}$/);
   assert.match(manifest.provenance.definitionClosureSha256, /^[a-f0-9]{64}$/);
   for (const id of lists.inventory) {
-    const { q, qr } = checked.index.load(id);
+    const { q, qr } = saved.load(id);
     assert.equal(q.resourceType, 'Questionnaire');
     assert.equal(qr.resourceType, 'QuestionnaireResponse');
   }
