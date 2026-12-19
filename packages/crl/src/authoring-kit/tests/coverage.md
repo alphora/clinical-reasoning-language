@@ -1,3 +1,19 @@
+## 6.4.63 maintenance review, schema 2.55
+
+REFACTOR:grounded. Reviewed the interval from 16dde79347a2d23032b44eeb443153f1b63a80bc
+through eadaa0ccbd52120f696b35b006ac9c9d3006b229 and the release changes.
+The stamped content remains c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e.
+The previous audit and ledger describe the same authoring content.
+Spaces receipt 468e82fa confirms 6.4.62 for all three sandboxes targeted by
+this release-notes export. Production and staging are outside this rollout.
+
+| Changes and checks | Disposition |
+|---|---|
+| Case Reviewer, flag workflow, cockpit, decision table, review icon and navigation tests | Linked-case focus, flag badges, picker counts and cancellation are review controls. They add no authored form, case ID or decision syntax. |
+| Interactive review, manual defaults and browser harness | Operator guides follow displayed order and omit ambiguous groupings. Flags identify the current case. Evaluation and question ownership are unchanged. |
+| CRE publication and decision table fixtures | Six test injections now intercept the evaluation projection. The verdict paint fixture supplies the closed flag drawer state. Authored examples, expected decisions and publication behavior are unchanged. |
+| Release metadata, notes, example manifest and explicit flag-linking utility | The utility operates on existing named cases and flag records outside authoring. No CEL example or list is created. The SDK, both MCP help surfaces and the kit stamp retain the existing contract. |
+
 ## Opt-in complete System URI limit, schema 2.55
 
 REFACTOR:grounded. Baseline 6d2502f064e4ad026486907b99885c60e6ddcfb1, schema 2.54,

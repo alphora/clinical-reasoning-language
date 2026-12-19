@@ -1,8 +1,26 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.62.
+Updates since CRL 6.4.41 through 6.4.63.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.63 — Find flagged questions during review
+
+### Follow a flag across the review
+
+Open a flag from Case Reviewer, the Decision Tree or the FHIR Questionnaire\. Look for the gold glow on the matching flag in each view\. If the linked case is in Case Reviewer, opening the flag selects it\. Its glow disappears when you switch cases and returns when you come back\.
+
+![A black flag in a gold circle marks the question about the upper eyelid measurement\. An ALL OF bracket connects it to the photograph question below\.](flagged-question.png)
+
+A yellow flag marks a question with an existing flag\. The black flag on gold shows which one you opened\.
+
+### Find a case from the tree
+
+When several cases reach the same end node, the case picker shows a yellow flag for each distinct flagged question on a case’s path\. Type flagged in the picker to narrow the list\.
+
+### Read related questions together
+
+ALL OF and ANY OF guides connect related questions in the order they appear\. When a question belongs to several paths and a single guide would be misleading, use the Decision Tree to see the full logic\.
 
 ## 6.4.62 — Medical Validation maintenance
 

@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "celLibrary": "regression",
   "useCase": "prior-auth",
-  "generatedAt": "2026-12-18T13:22:24.440Z",
+  "generatedAt": "2026-12-19T14:11:39.440Z",
   "provenance": {
-    "crlVersion": "6.4.62",
+    "crlVersion": "6.4.63",
     "producerJarSha256": "2ee7aa8ea7e76b0cf10cac558fc123d4326491087ae905f65b74f9354947b8fa",
-    "inputClock": "2026-12-18T13:22:19.890Z",
-    "runtimeSha256": "5f8d50c302b92fa8ac07b590a127dbb679a7ad9609c7c5ca28f43d2d22616479",
+    "inputClock": "2026-12-19T14:11:25.581Z",
+    "runtimeSha256": "af8181fd4a53321d63e90e70c8ef17a15552deeceeffef6df333a23d47ee5172",
     "definitionClosureSha256": "2ff145c70b13f9cd525b01c4d0c43fe6fc7347311508440c3e90a91b694d6a9c"
   },
   "cases": [
@@ -32,7 +32,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-missing-procedure",
       "inputSha256": "a48b1d33a98f6409ca1fb51b060a65f4a5225d39c90543343b6160d6d92fbc77",
-      "producedAt": "2026-12-18T13:22:51.877Z"
+      "producedAt": "2026-12-19T14:12:21.428Z"
     },
     {
       "caseName": "upper — missing cosmetic",
@@ -55,7 +55,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-missing-cosmetic",
       "inputSha256": "b0f9ac2f6396d75dbca709212a0eda9a67d1568f1da594407d81e76311a54ce4",
-      "producedAt": "2026-12-18T13:22:53.633Z"
+      "producedAt": "2026-12-19T14:12:24.927Z"
     },
     {
       "caseName": "upper — missing complaint",
@@ -78,7 +78,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-missing-complaint",
       "inputSha256": "a866d6224e9717e7aac0a7b2b9ae10d91ef27a1653b3d2cf99315a80713f7b81",
-      "producedAt": "2026-12-18T13:22:54.711Z"
+      "producedAt": "2026-12-19T14:12:28.572Z"
     },
     {
       "caseName": "upper — missing necessity",
@@ -101,7 +101,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-missing-necessity",
       "inputSha256": "cd86f7d773ea7d305a2c062926be81ad0892fb530dc5f38170bf9ec97878eaa9",
-      "producedAt": "2026-12-18T13:22:56.474Z"
+      "producedAt": "2026-12-19T14:12:32.719Z"
     },
     {
       "caseName": "upper — missing skin",
@@ -124,7 +124,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-missing-skin",
       "inputSha256": "c8c66de531a20014d78980fe4a370cdf0287a94169f2d951ef10553d0c6cd737",
-      "producedAt": "2026-12-18T13:22:57.635Z"
+      "producedAt": "2026-12-19T14:12:36.353Z"
     },
     {
       "caseName": "upper — missing upperPhotos",
@@ -147,7 +147,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-missing-upperPhotos",
       "inputSha256": "1971a098afebe1f459afa497ada55aecfb0fa2cb94d19540678ade74b3e46060",
-      "producedAt": "2026-12-18T13:22:58.739Z"
+      "producedAt": "2026-12-19T14:12:40.088Z"
     },
     {
       "caseName": "ptosis — missing procedure",
@@ -170,7 +170,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-missing-procedure",
       "inputSha256": "2ce0b37795b3f2dffb7e1203f23b1b57cb0dbab70660fc01804d19b1065db5f8",
-      "producedAt": "2026-12-18T13:22:59.766Z"
+      "producedAt": "2026-12-19T14:12:43.560Z"
     },
     {
       "caseName": "ptosis — missing cosmetic",
@@ -193,7 +193,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-missing-cosmetic",
       "inputSha256": "d7278047b93588fa0aee3f240ceb275d8269127769e507a93e31acaceb359bfd",
-      "producedAt": "2026-12-18T13:23:00.806Z"
+      "producedAt": "2026-12-19T14:12:46.823Z"
     },
     {
       "caseName": "ptosis — missing complaint",
@@ -216,7 +216,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-missing-complaint",
       "inputSha256": "e0eb30554c0d1144556ad4e4223864305e3da9c230f3eb06d9eab67781e2bf8d",
-      "producedAt": "2026-12-18T13:23:02.712Z"
+      "producedAt": "2026-12-19T14:12:50.315Z"
     },
     {
       "caseName": "ptosis — missing necessity",
@@ -239,7 +239,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-missing-necessity",
       "inputSha256": "8c0a0747c1ae1d975dc08abc3592d77ff6fb3e8f87a30ed7e3a3e216382d81b0",
-      "producedAt": "2026-12-18T13:23:03.547Z"
+      "producedAt": "2026-12-19T14:12:53.789Z"
     },
     {
       "caseName": "ptosis — missing mrd",
@@ -262,7 +262,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-missing-mrd",
       "inputSha256": "235a589b41109010f1c265e6b03fe8c9e4b7a26d2ee90c1c4ff609dddded4a66",
-      "producedAt": "2026-12-18T13:23:04.678Z"
+      "producedAt": "2026-12-19T14:12:58.430Z"
     },
     {
       "caseName": "ptosis — missing ptosisPhotos",
@@ -285,7 +285,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-missing-ptosisPhotos",
       "inputSha256": "b75592c7389b77921458dd05fcf310f10c8601272180fe33f3a904b403f099c3",
-      "producedAt": "2026-12-18T13:23:05.736Z"
+      "producedAt": "2026-12-19T14:13:02.268Z"
     },
     {
       "caseName": "Upper assessment ignores positive ptosis evidence",
@@ -308,7 +308,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-irrelevant-ptosis-positive",
       "inputSha256": "c536b493110d314a122da23ff183eac8f5197bf8dcc18cac1c87e4297aa39f9b",
-      "producedAt": "2026-12-18T13:23:06.694Z"
+      "producedAt": "2026-12-19T14:13:07.162Z"
     },
     {
       "caseName": "Upper assessment ignores negative ptosis evidence",
@@ -331,7 +331,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-irrelevant-ptosis-negative",
       "inputSha256": "b73a3e45a7f0ff4eb0548b8bc7cff51dd8a72c4d3ea174d766578110cf9b618a",
-      "producedAt": "2026-12-18T13:23:08.141Z"
+      "producedAt": "2026-12-19T14:13:11.155Z"
     },
     {
       "caseName": "Ptosis assessment ignores positive skin evidence",
@@ -354,7 +354,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-irrelevant-skin-positive",
       "inputSha256": "1a5901d44330df7ba77ae327531e3607d14700cb87b655dac7ad0630af1e9055",
-      "producedAt": "2026-12-18T13:23:09.193Z"
+      "producedAt": "2026-12-19T14:13:14.471Z"
     },
     {
       "caseName": "Ptosis assessment ignores negative skin evidence",
@@ -377,7 +377,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-irrelevant-skin-negative",
       "inputSha256": "a7eb410b84f053de08d63d926fb8216bae76067cf6efe7e2e6fd0f98b095e2a3",
-      "producedAt": "2026-12-18T13:23:10.113Z"
+      "producedAt": "2026-12-19T14:13:17.756Z"
     },
     {
       "caseName": "Ptosis findings do not replace upper skin findings",
@@ -400,7 +400,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-ptosis-evidence-no-substitute",
       "inputSha256": "49ba24b2c2a7a243ea9ff6e942291105924543810e5bed0889128e4ce317f78c",
-      "producedAt": "2026-12-18T13:23:11.048Z"
+      "producedAt": "2026-12-19T14:13:21.096Z"
     },
     {
       "caseName": "Skin findings do not replace true-lid MRD",
@@ -423,7 +423,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-skin-evidence-no-substitute",
       "inputSha256": "890886fecddd2db5e3fb28217087f02d46f64bcac20d694fa4274b65541c3661",
-      "producedAt": "2026-12-18T13:23:12.198Z"
+      "producedAt": "2026-12-19T14:13:24.690Z"
     },
     {
       "caseName": "Functional correction also improves appearance",
@@ -446,7 +446,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "functional-incidental-appearance-met",
       "inputSha256": "a81afc0f850038497ac1fbc8e0d2aa0463dda1c1046abcedb522108f9c7dba07",
-      "producedAt": "2026-12-18T13:23:13.188Z"
+      "producedAt": "2026-12-19T14:13:27.891Z"
     },
     {
       "caseName": "Mixed session — independently necessary upper procedure",
@@ -469,7 +469,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "mixed-session-upper-met",
       "inputSha256": "6fa432a059070986b3a39c73e6972619c80242801e70802453f12395d5f86b9f",
-      "producedAt": "2026-12-18T13:23:14.098Z"
+      "producedAt": "2026-12-19T14:13:30.884Z"
     },
     {
       "caseName": "Mixed session — additional solely cosmetic ptosis procedure",
@@ -492,7 +492,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "mixed-session-ptosis-cosmetic-unmet",
       "inputSha256": "3118f914b868395870435fb246e2498e53c0b0671c5aee9222860abd3346898f",
-      "producedAt": "2026-12-18T13:23:15.070Z"
+      "producedAt": "2026-12-19T14:13:33.833Z"
     },
     {
       "caseName": "Negative skin finding with photographs unanswered",
@@ -515,7 +515,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-negative-finding-photo-unanswered",
       "inputSha256": "5fef3e8d8eb100e19fdf57eea941714bb32be0b6fa9942d77ae30a16e1f5012a",
-      "producedAt": "2026-12-18T13:23:16.193Z"
+      "producedAt": "2026-12-19T14:13:36.228Z"
     },
     {
       "caseName": "Most recent skin finding qualifies",
@@ -538,7 +538,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-latest-finding-met",
       "inputSha256": "897adc384680e3642e66c7d5cba630408a726913fb2db4330218d63836e7fcd2",
-      "producedAt": "2026-12-18T13:23:17.116Z"
+      "producedAt": "2026-12-19T14:13:38.250Z"
     },
     {
       "caseName": "Most recent skin finding does not qualify",
@@ -561,7 +561,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "upper-latest-finding-unmet",
       "inputSha256": "964c0d228495b5c23a83ee37ac4aa894732fcf875181079fb041bc0619f0a44b",
-      "producedAt": "2026-12-18T13:23:18.018Z"
+      "producedAt": "2026-12-19T14:13:40.617Z"
     },
     {
       "caseName": "Most recent true-margin finding does not qualify",
@@ -584,7 +584,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "ptosis-latest-mrd-unmet",
       "inputSha256": "40b350a972f52c373985d28bc7332701a0b10c4e00b2d1a376ca62298b79627b",
-      "producedAt": "2026-12-18T13:23:19.065Z"
+      "producedAt": "2026-12-19T14:13:42.791Z"
     },
     {
       "caseName": "Cosmetic purpose resolves before procedure selection",
@@ -607,7 +607,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "cosmetic-procedure-unanswered",
       "inputSha256": "8e627d47010ed78649ce0562d3e59cb9a3b76a9525406af6627bdbe92dce26f1",
-      "producedAt": "2026-12-18T13:23:20.431Z"
+      "producedAt": "2026-12-19T14:13:44.599Z"
     },
     {
       "caseName": "Cosmetic exclusion wins with otherwise qualifying evidence",
@@ -630,7 +630,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "cosmetic-full-evidence-unmet",
       "inputSha256": "1b926fa36fb0a4edfc633442a1ba6413cd5e2031b889b2d9e8bb218578408681",
-      "producedAt": "2026-12-18T13:23:21.279Z"
+      "producedAt": "2026-12-19T14:13:46.705Z"
     },
     {
       "caseName": "Negative functional complaint with necessity and procedure unanswered",
@@ -653,7 +653,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "common-negative-sibling-unanswered",
       "inputSha256": "4eb41865bd3cfa11ec52005a7b837932822192e3d16fb814611f59a848539ab3",
-      "producedAt": "2026-12-18T13:23:22.128Z"
+      "producedAt": "2026-12-19T14:13:48.309Z"
     },
     {
       "caseName": "Unanswered functional necessity pauses before negative skin evidence",
@@ -676,7 +676,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "common-unanswered-later-negative",
       "inputSha256": "821a59d79cac12f174c9a6564e3f4e1ee99608da3500fd403148dd37e3f736f4",
-      "producedAt": "2026-12-18T13:23:22.943Z"
+      "producedAt": "2026-12-19T14:13:49.974Z"
     },
     {
       "caseName": "Unanswered cosmetic purpose pauses before negative clinical evidence",
@@ -699,7 +699,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "cosmetic-unanswered-later-negative",
       "inputSha256": "f772f6b09b304e1554f597e98d1647630eb79659327ce264ab5c166448098255",
-      "producedAt": "2026-12-18T13:23:24.150Z"
+      "producedAt": "2026-12-19T14:13:52.054Z"
     },
     {
       "caseName": "DEMO — upper guard also checks the skin answer",
@@ -722,7 +722,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "demo-upper-skin-uncertainty-unmet",
       "inputSha256": "486f71afeae888ec92e072fd950edb5a5849da81ab26e07fa8734e3423f7339d",
-      "producedAt": "2026-12-18T13:23:25.100Z"
+      "producedAt": "2026-12-19T14:13:53.784Z"
     },
     {
       "caseName": "DEMO — uncertain No complaint fails before the guard",
@@ -745,7 +745,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "demo-upper-uncertain-no-complaint",
       "inputSha256": "0f4f80687b4e8e6cf7bc70fb5691ec31a5723d5bd99326db515e4785bc3bae4d",
-      "producedAt": "2026-12-18T13:23:25.964Z"
+      "producedAt": "2026-12-19T14:13:55.265Z"
     },
     {
       "caseName": "DEMO — uncertain No skin fails before the guard",
@@ -768,7 +768,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "demo-upper-uncertain-no-skin",
       "inputSha256": "9c137ee70508b66d6359c91ece1a24d698652fd0599803220df38aa8944b8db3",
-      "producedAt": "2026-12-18T13:23:26.803Z"
+      "producedAt": "2026-12-19T14:13:57.438Z"
     },
     {
       "caseName": "DEMO — missing complaint still pauses before uncertainty",
@@ -791,7 +791,7 @@
       "sourceFile": "src/cel/regression/medical-validation.cel",
       "caseId": "demo-upper-missing-complaint-pause",
       "inputSha256": "72f84fbd598b65e300193a23fb44cb3c34bfeff529dcbc66258c70d48387e210",
-      "producedAt": "2026-12-18T13:23:28.116Z"
+      "producedAt": "2026-12-19T14:13:59.083Z"
     },
     {
       "caseName": "Upper blepharoplasty — pseudo-MRD 2.0 mm or less",
@@ -814,7 +814,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-pseudo-mrd-met",
       "inputSha256": "d351f689e32259ad38e8f44d1b7364be8200e681e64f42d78b8c62d232fed1d4",
-      "producedAt": "2026-12-18T13:23:29.348Z"
+      "producedAt": "2026-12-19T14:14:00.697Z"
     },
     {
       "caseName": "Upper blepharoplasty — side-gaze obstruction",
@@ -837,7 +837,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-side-gaze-met",
       "inputSha256": "0956479d68614eb7db6959966b277d8ba366f0afcf801804cd5e23e59885c62a",
-      "producedAt": "2026-12-18T13:23:30.413Z"
+      "producedAt": "2026-12-19T14:14:02.178Z"
     },
     {
       "caseName": "Upper blepharoplasty — another affected daily activity",
@@ -860,7 +860,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-other-activity-met",
       "inputSha256": "6c991f5593a0c27d228ec2844978bec615dbf69a6c3eb1d36c8113ae838c3552",
-      "producedAt": "2026-12-18T13:23:31.546Z"
+      "producedAt": "2026-12-19T14:14:03.940Z"
     },
     {
       "caseName": "Ptosis repair — actual-margin MRD 2.0 mm or less",
@@ -883,7 +883,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-mrd-met",
       "inputSha256": "a58e6ff845b5b56de90ff05cc5597845e5ddeed975b373dab245ab3b28864790",
-      "producedAt": "2026-12-18T13:23:32.886Z"
+      "producedAt": "2026-12-19T14:14:05.562Z"
     },
     {
       "caseName": "Ptosis repair — visual interference with driving",
@@ -906,7 +906,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-driving-met",
       "inputSha256": "1f1a019860c58d064390dbee19154fcd524fbea4bda7c06a66cff6a76f6596f5",
-      "producedAt": "2026-12-18T13:23:33.723Z"
+      "producedAt": "2026-12-19T14:14:07.493Z"
     },
     {
       "caseName": "Ptosis repair — another affected daily activity",
@@ -929,7 +929,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-other-activity-met",
       "inputSha256": "9d7ed802b3d6f84fdeaeb378de7cd698741dc5f4a71898836435727dfc6ea014",
-      "producedAt": "2026-12-18T13:23:34.614Z"
+      "producedAt": "2026-12-19T14:14:09.605Z"
     },
     {
       "caseName": "upper procedure — solely cosmetic",
@@ -952,7 +952,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-cosmetic-unmet",
       "inputSha256": "515271d62dd3a8eaf633562c697962fc34866b0805debedf455b373fe40f8c1f",
-      "producedAt": "2026-12-18T13:23:35.394Z"
+      "producedAt": "2026-12-19T14:14:11.676Z"
     },
     {
       "caseName": "upper procedure — no documented functional complaint",
@@ -975,7 +975,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-complaint-unmet",
       "inputSha256": "c25bb3a01857ccef1ec96b929ee6574286f2e7aa8c61f7ea230f441b7f2d9c72",
-      "producedAt": "2026-12-18T13:23:36.604Z"
+      "producedAt": "2026-12-19T14:14:13.466Z"
     },
     {
       "caseName": "upper procedure — individual necessity not established",
@@ -998,7 +998,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-necessity-unmet",
       "inputSha256": "950ab31c3883c8a1c25669feaf9c6ea1a85fdc40381ba423973059176fcac1f5",
-      "producedAt": "2026-12-18T13:23:37.559Z"
+      "producedAt": "2026-12-19T14:14:15.229Z"
     },
     {
       "caseName": "ptosis procedure — solely cosmetic",
@@ -1021,7 +1021,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-cosmetic-unmet",
       "inputSha256": "3c71bf7741a0e73899fc4539851e633b5a49b9dee64e7c1f85ea143d3f338c7a",
-      "producedAt": "2026-12-18T13:23:38.414Z"
+      "producedAt": "2026-12-19T14:14:17.348Z"
     },
     {
       "caseName": "ptosis procedure — no documented functional complaint",
@@ -1044,7 +1044,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-complaint-unmet",
       "inputSha256": "016f764cc7f578384a80c99e3de802c0ce794e8785278b9fd16a9cfc2a1134e3",
-      "producedAt": "2026-12-18T13:23:39.353Z"
+      "producedAt": "2026-12-19T14:14:19.501Z"
     },
     {
       "caseName": "ptosis procedure — individual necessity not established",
@@ -1067,7 +1067,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-necessity-unmet",
       "inputSha256": "325331ab5d4b93f98f97c9c5bc175fe9e33a49879b18e3c35500c3fad5053def",
-      "producedAt": "2026-12-18T13:23:40.539Z"
+      "producedAt": "2026-12-19T14:14:21.060Z"
     },
     {
       "caseName": "Upper blepharoplasty — neither qualifying skin finding",
@@ -1090,7 +1090,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-skin-unmet",
       "inputSha256": "1021487ac72edc917c47b05cd21d22a863ece94c7c6db20102c54b4ab31289d8",
-      "producedAt": "2026-12-18T13:23:41.599Z"
+      "producedAt": "2026-12-19T14:14:23.260Z"
     },
     {
       "caseName": "Upper blepharoplasty — required photographs not documented",
@@ -1113,7 +1113,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "upper-photos-unmet",
       "inputSha256": "cfbdd92b84275fd192ee6da84d3c8de47bba835a4b33a66185e17055dfd2cd36",
-      "producedAt": "2026-12-18T13:23:42.796Z"
+      "producedAt": "2026-12-19T14:14:25.094Z"
     },
     {
       "caseName": "Ptosis repair — actual-margin MRD exceeds 2.0 mm",
@@ -1136,7 +1136,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-mrd-unmet",
       "inputSha256": "91a203d2bcc6b437959a607b2311d2ef8558737c4dfa2d613086f06f15d3e127",
-      "producedAt": "2026-12-18T13:23:44.063Z"
+      "producedAt": "2026-12-19T14:14:27.049Z"
     },
     {
       "caseName": "Ptosis repair — required photographs not documented",
@@ -1159,7 +1159,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "ptosis-photos-unmet",
       "inputSha256": "33c8cc18022ce488cf3cb1a43d01ca0ff33939ff687a4368bd0bd7eb5e99e5ef",
-      "producedAt": "2026-12-18T13:23:44.999Z"
+      "producedAt": "2026-12-19T14:14:29.260Z"
     },
     {
       "caseName": "DEMO — upper branch rejects an uncertain qualifying complaint",
@@ -1182,7 +1182,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "demo-upper-uncertainty-unmet",
       "inputSha256": "dd877c8f3598fbf5ff514454aaa2b1024d389d6b81d48c01d14b352a9ad52183",
-      "producedAt": "2026-12-18T13:23:46.352Z"
+      "producedAt": "2026-12-19T14:14:31.449Z"
     },
     {
       "caseName": "DEMO — ptosis branch has no uncertainty guard",
@@ -1205,7 +1205,7 @@
       "sourceFile": "src/cel/regression/mv/medical-validation.cel",
       "caseId": "demo-ptosis-unguarded-met",
       "inputSha256": "0f0134d5060d41b6df3ab44cbbc5c0d2481d6f16a08f71a2788b40ac2a01572e",
-      "producedAt": "2026-12-18T13:23:46.539Z"
+      "producedAt": "2026-12-19T14:14:34.120Z"
     }
   ]
 }
