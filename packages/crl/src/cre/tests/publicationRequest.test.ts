@@ -34,7 +34,7 @@ decision "D": first:
 fact "P": - defined by "Patient".
 case "Case": - subject is "P". - result is "D" is "${expected}".
 `);
-    const graph = resolveCelImports(cel), emitted = celEmission.emitCelToFhir(graph);
+    const graph = resolveCelImports(cel), emitted = celEmission.projectCasesForEvaluation(graph);
     expect(emitted.diagnostics.filter(d => d.severity === "error")).toEqual([]);
     const c = emitted.emittedCases[0], patient = c.resources.find(r => r.resourceType === "Patient")!;
     for (const [i, value] of values.entries()) {
@@ -42,8 +42,12 @@ case "Case": - subject is "P". - result is "D" is "${expected}".
         [type === "MedicationRequest" ? "medicationCodeableConcept" : "code"]: { coding: [{ system: "urn:request", code: "covered" }] }, authoredOn: "2026-01-01", ...value };
       c.resources.push({ resourceType: type, id: body.id, outputPath: `${type}/${body.id}.json`, body });
     }
-    const spy = vi.spyOn(celEmission, "emitCelToFhir").mockReturnValue(emitted);
-    try { return runCel(graph).runs[0]; } finally { spy.mockRestore(); }
+    const spy = vi.spyOn(celEmission, "projectCasesForEvaluation").mockReturnValue(emitted);
+    try {
+      const run = runCel(graph).runs[0];
+      expect(spy).toHaveBeenCalled();
+      return run;
+    } finally { spy.mockRestore(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

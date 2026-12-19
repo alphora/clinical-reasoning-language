@@ -48,7 +48,7 @@ case "Case": - subject is "P". - result is "D" is ${expected === "pause" ? "paus
 `,
     );
     const graph = resolveCelImports(cel),
-      emitted = celEmission.emitCelToFhir(graph);
+      emitted = celEmission.projectCasesForEvaluation(graph);
     expect(emitted.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     const c = emitted.emittedCases[0],
       patient = c.resources.find((r) => r.resourceType === "Patient")!;
@@ -60,9 +60,11 @@ case "Case": - subject is "P". - result is "D" is ${expected === "pause" ? "paus
         outputPath: `Observation/${resource.id}.json`,
         body: { subject: { reference: `Patient/${patient.id}` }, ...resource },
       });
-    const spy = vi.spyOn(celEmission, "emitCelToFhir").mockReturnValue(emitted);
+    const spy = vi.spyOn(celEmission, "projectCasesForEvaluation").mockReturnValue(emitted);
     try {
-      return runCel(graph).runs[0];
+      const run = runCel(graph).runs[0];
+      expect(spy).toHaveBeenCalled();
+      return run;
     } finally {
       spy.mockRestore();
     }

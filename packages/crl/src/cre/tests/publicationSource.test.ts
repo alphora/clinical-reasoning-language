@@ -43,13 +43,18 @@ ${references.map((ref) => `- fact is "${ref}"${ref === "Request" && modifiers.in
     expect(emission.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     // Boundary injection: these forms are not authored by CEL, whose writer emits relative Patient refs.
     if (alterSubject !== undefined) {
-      const supplied = structuredClone(emission);
-      for (const c of supplied.emittedCases) for (const r of c.resources) if (r.resourceType === "ServiceRequest") {
-        const subject = r.body.subject as { reference: string };
-        r.body.subject = { reference: alterSubject(subject.reference) };
-      }
-      const spy = vi.spyOn(celEmission, "emitCelToFhir").mockReturnValue(supplied);
-      try { return { run: runCel(graph).runs[0], emission: supplied }; } finally { spy.mockRestore(); }
+      const supplied = celEmission.projectCasesForEvaluation(graph);
+      expect(supplied.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const requests = supplied.emittedCases.flatMap(c => c.resources).filter(r => r.resourceType === "ServiceRequest");
+      expect(requests).toHaveLength(1);
+      const subject = requests[0].body.subject as { reference: string };
+      requests[0].body.subject = { reference: alterSubject(subject.reference) };
+      const spy = vi.spyOn(celEmission, "projectCasesForEvaluation").mockReturnValue(supplied);
+      try {
+        const run = runCel(graph).runs[0];
+        expect(spy).toHaveBeenCalled();
+        return { run, emission: supplied };
+      } finally { spy.mockRestore(); }
     }
     return { run: runCel(graph).runs[0], emission };
   } finally { rmSync(directory, { recursive: true, force: true }); }

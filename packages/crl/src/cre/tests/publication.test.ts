@@ -118,8 +118,8 @@ describe("CRE selected Boolean publication", () => {
   });
 
   it("retains two distinct failing publication identities while deduplicating each replay", () => {
-    const original = celEmission.emitCelToFhir;
-    const spy = vi.spyOn(celEmission, "emitCelToFhir").mockImplementation((...args) => {
+    const original = celEmission.projectCasesForEvaluation;
+    const spy = vi.spyOn(celEmission, "projectCasesForEvaluation").mockImplementation((...args) => {
       const emitted = original(...args);
       // Exercise the raw adapter with the same carrier violation on two independently
       // named publications; CEL itself correctly refuses to author this malformed value.
@@ -132,6 +132,7 @@ describe("CRE selected Boolean publication", () => {
         .replace('concept "Answer"', 'concept "Second"').replace('`answer`', '`second`');
       const decision = `decision "D":\nall:\n- when "Answer" then recommend activity "Approve".\n- when "Second" then recommend activity "Approve".\n- when "Answer" then recommend activity "Approve".`;
       const { run } = evaluate(fact("A", "true") + fact("B", "true").replace('"Publication"."Answer"', '"Publication"."Second"'), ["A", "B"], decision, second);
+      expect(spy).toHaveBeenCalled();
       expect(run.status).toBe("error");
       expect(run.produced).toEqual([]);
       expect(run.trace).toHaveLength(3);
@@ -880,8 +881,8 @@ describe("CRE selected-datum membership production", () => {
   // CEL authors one Coding here. Supply the same raw multi-Coding input used in the pinned
   // native C3 measurement at the CEL/FHIR boundary, retaining the emitted option system.
   function withConflictingProcedure<T>(body: () => T): T {
-    const original = celEmission.emitCelToFhir;
-    const spy = vi.spyOn(celEmission, "emitCelToFhir").mockImplementation((...args) => {
+    const original = celEmission.projectCasesForEvaluation;
+    const spy = vi.spyOn(celEmission, "projectCasesForEvaluation").mockImplementation((...args) => {
       const emitted = original(...args);
       for (const testCase of emitted.emittedCases) for (const resource of testCase.resources) {
         const value = resource.body.valueCodeableConcept as { coding?: { system?: string; code?: string }[] } | undefined;
@@ -890,7 +891,11 @@ describe("CRE selected-datum membership production", () => {
       }
       return emitted;
     });
-    try { return body(); } finally { spy.mockRestore(); }
+    try {
+      const result = body();
+      expect(spy).toHaveBeenCalled();
+      return result;
+    } finally { spy.mockRestore(); }
   }
 
   const photoPolicy = membershipPolicy + '\nconcept "Photo":\n- shape is Record.\n- type is Observation.\n- value type is boolean.\n- code is `photo`.\n- shape reduction is most recent.\n';

@@ -17,7 +17,7 @@ function evaluate(gender: string | undefined, answer?: string | null, lastUpdate
     writeFileSync(file, `library "Cases". covers "Patient Gender".
 fact "P": - defined by "Patient".
 case "Case": - subject is "P". - result is "D" is "Met".`);
-    const graph = resolveCelImports(file), emitted = celEmission.emitCelToFhir(graph);
+    const graph = resolveCelImports(file), emitted = celEmission.projectCasesForEvaluation(graph);
     expect(emitted.diagnostics.filter(d => d.severity === "error")).toEqual([]);
     const c = emitted.emittedCases[0], patient = c.resources.find(r => r.resourceType === "Patient")!;
     Object.assign(patient.body, { ...(gender === undefined ? {} : { gender }), meta: lastUpdated === null ? {} : { lastUpdated } });
@@ -26,8 +26,12 @@ case "Case": - subject is "P". - result is "D" is "Met".`);
       code: { coding: [{ system: "http://example.org/CodeSystem/patient-gender-local", code: "gender" }] },
       effectiveDateTime: "2026-02-01T00:00:00Z", ...(answer === null ? {} : { valueCodeableConcept: { coding: [{ system: "urn:synthetic:answers", code: answer }] } }),
     } });
-    const spy = vi.spyOn(celEmission, "emitCelToFhir").mockReturnValue(emitted);
-    try { return runCel(graph).runs[0]; } finally { spy.mockRestore(); }
+    const spy = vi.spyOn(celEmission, "projectCasesForEvaluation").mockReturnValue(emitted);
+    try {
+      const run = runCel(graph).runs[0];
+      expect(spy).toHaveBeenCalled();
+      return run;
+    } finally { spy.mockRestore(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 describe("CRE supplied Patient gender", () => {
