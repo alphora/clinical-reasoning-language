@@ -26,6 +26,13 @@ Choose **Met** and set review status to **All** to compare the three upper bleph
 
 **Flags** beside **Nautilus log** opens both demo flags. The KE flag concerns the policy. The MV flag belongs to **Ptosis repair — actual-margin MRD 2.0 mm or less**. Hover over its flag in the case row to read the note, then click it to review. Approving it changes the open count and keeps the case link. Saved example verdicts in `review-samples/` are separate from active review state.
 
+## Test flag navigation in F5
+
+1. Set both Case Reviewer filters to **All**. Select an upper blepharoplasty case.
+2. Close any open flag drawer. Click the **+** in the Tree four times from 100% to reach 207%. Drag the background until the ptosis questions are offscreen.
+3. In Case Reviewer, click the flag beside **Ptosis repair — actual-margin MRD 2.0 mm or less**. The row should become selected and the Tree should bring the flag on **Ptosis Margin Requirement Met** into view beside the drawer.
+4. Pan away and click the same flag again. It should come back into view. Click the case name to go to the **Met** result instead.
+
 ## Try the new tree displays
 
 Use the development build and set both filters to **All** for these examples.

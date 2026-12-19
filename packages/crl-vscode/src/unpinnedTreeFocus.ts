@@ -5,6 +5,8 @@ export type FocusTruth = 'true' | 'false' | 'unknown';
 export interface FocusNode {
   parent: string;
   owner: string;
+  /** A nested criterion or INPUT can carry a flag without being a selectable anchor. */
+  containerGid?: string;
   outline: boolean;
   terminal: boolean;
   choice: boolean;

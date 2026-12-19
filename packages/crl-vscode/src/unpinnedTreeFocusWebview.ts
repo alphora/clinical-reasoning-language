@@ -105,7 +105,16 @@ export function installUnpinnedTreeFocus(root: HTMLElement, bridge: { postMessag
     show(message: UnpinnedFocusMessage) {
       if(message.gen!==generation() || pinned())return;
       selected=message;refresh();
-      if(message.reveal)root.querySelector('.tree-focus-selected')?.scrollIntoView({block:'center',inline:'center'});
+      if(message.reveal){
+        const target=root.querySelector('.tree-focus-selected');
+        target?.scrollIntoView({block:'center',inline:'center'});
+        const drawer=doc.querySelector('.flag-drawer');
+        if(target && drawer && doc.scrollingElement){
+          const label=target.querySelector(':scope > [data-flow-label]')??target;
+          const rect=label.getBoundingClientRect();
+          doc.scrollingElement.scrollLeft+=(rect.left+rect.right-drawer.getBoundingClientRect().left)/2;
+        }
+      }
       const pending=pendingFocus;pendingFocus=undefined;
       if(pending?.gen===message.gen && pending.token===message.token && pending.key===message.key){
         const node=Array.from(root.querySelectorAll<SVGGElement>('[data-flow-key]')).find(n=>n.dataset.flowKey===pending.key);

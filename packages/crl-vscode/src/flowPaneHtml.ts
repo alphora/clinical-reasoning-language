@@ -1150,8 +1150,9 @@ export function renderFlowPane(
   const parents = new Map<string, string>();
   for (const n of all) for (const child of n.children) parents.set(child.nodeKey, n.nodeKey);
   const byNodeKey = new Map(all.map(n=>[n.nodeKey,n]));
-  const focusNodes = Object.fromEntries(all.map(n => [n.nodeKey, {
+  const focusNodes = Object.fromEntries(all.map((n,i) => [n.nodeKey, {
     parent: parents.get(n.nodeKey) ?? '', owner: n.topWhenKey ?? n.nodeKey,
+    ...(n.inputRow || n.critRow ? {containerGid:`${prefix}flow${i}`} : {}),
     outline: !!n.outline, terminal: n.kind === 'action' && !n.useDecision,
     choice: n.outlineRow === 'option',
     criterion: !!(n.criterionCollapse || n.critRow),

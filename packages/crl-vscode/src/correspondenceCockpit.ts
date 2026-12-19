@@ -601,20 +601,27 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const {map,changed}=setAllReviewState(reviewByCaseId,latest.caseIds,pick.state);
     if(changed && persistMv(map,notesByCaseId)){renderPane('worklist');renderTreeChrome();driveDoneOverlay();cockpitAgentBridge.notifyChanged();}
   }
-  function interactiveWordingTarget(view:PaneView,key:string,owner:QuestionOwner):WordingTarget|undefined{
+  function questionCriteria(view:PaneView,key:string):string[]{
+    const criteria:string[]=[],visited=new Set<string>();
+    for(let parent=key;parent&&!visited.has(parent);parent=view.focusNodes?.[parent]?.parent??''){
+      visited.add(parent);
+      const occurrence=view.criterionOccurrences.find(o=>o.occurrenceKey===parent);
+      if(occurrence)criteria.unshift(occurrence.name);
+    }
+    return criteria;
+  }
+  function interactiveWordingTarget(view:PaneView,key:string,owner:QuestionOwner,criteria=questionCriteria(view,key)):WordingTarget|undefined{
     const source=wordingSources.get(owner.library);if(!source)return;
     const ownerKey=view.focusNodes?.[key]?.owner??key;
     const contains=(nodes:CrlStructureNode[]):boolean=>nodes.some(n=>n.nodeKey===ownerKey||contains(n.children));
     const decision=crlStructure.find(d=>d.nodeKey===ownerKey||contains(d.children));
-    const criteria:string[]=[];let parent=key;const visited=new Set<string>();
-    while(parent&&!visited.has(parent)){visited.add(parent);const occurrence=view.criterionOccurrences.find(o=>o.occurrenceKey===parent);if(occurrence)criteria.unshift(occurrence.name);parent=view.focusNodes?.[parent]?.parent??'';}
     return resolveSourceWordingTarget(source,owner.concept,decision?.lib===owner.library?{decision:decision.decision,criteria:new Set(criteria)}:undefined);
   }
   async function interactiveQuestionTarget(ctx:QuestionReviewContext,owner:QuestionOwner) {
     const version=indexVersion,revision=mvRevision;
     if(!interactiveContextCurrent(ctx,version,revision))throw new Error('This question no longer belongs to the current Medical Validation form.');
     const sessions=decisionTable&&!decisionTable.suspended?decisionTable.visible.map(id=>decisionTable!.sessions.get(id)!):[undefined];
-    const options:{view:PaneView;session:BranchSession|undefined;gid:string;key:string;label:string;description:string}[]=[];
+    const options:{view:PaneView;session:BranchSession|undefined;gen:number;gid:string;key:string;routeOwner:string}[]=[];
     const expansions:{session:BranchSession|undefined;before:Set<string>;next:Set<string>}[]=[];
     const restore=(picked?:typeof options[number])=>{
       if(currentCel!==ctx.cel)return;
@@ -631,18 +638,39 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       if(next.size!==expanded.size){expansions.push({session,before:expanded,next});if(session){session.expanded=next;renderBranchSession(session);}else{expandedGuardWhens=next;renderPane('tree');}}
       for(const occurrence of view.conceptOccurrences.filter(o=>o.lib===owner.library&&o.name===owner.concept)){
         const key=Object.keys(view.anchors).find(key=>view.anchors[key].segmentIds.includes(occurrence.gid));
-        const routeOwner=key&&(view.focusNodes?.[key]?.owner??key);
-        if(key&&(!session||session.row.pathKeys.includes(routeOwner!))){
-          const wording=interactiveWordingTarget(view,key,owner);
-          options.push({view,session,gid:occurrence.flagGid??occurrence.gid,key,label:owner.concept,description:[session?`Row ${String(session.index+1n)} — ${session.row.label}`:key,wording?.scopeLabel,wording?.questionText].filter(Boolean).join(' — ')});
+        if(!key)continue;
+        const routeOwner=view.focusNodes?.[key]?.owner??key;
+        if(!session||session.row.pathKeys.includes(routeOwner)){
+          options.push({view,session,gen:view.gen,gid:occurrence.flagGid??occurrence.gid,key,routeOwner});
         }
       }
     }
     if(!options.length){restore();throw new Error('This question has no visible tree occurrence in the current view. Close or change the table to show its branch.');}
     let picked:typeof options[number]|undefined;
-    try{picked=options.length===1?options[0]:await vscode.window.showQuickPick(options,{placeHolder:'Choose the question occurrence in the tree'});}finally{restore(picked);}
+    try{
+      if(options.length===1)picked=options[0];
+      else {
+        // REFACTOR:grounded: choose a tree occurrence, even when several review
+        // cases share it. The names identify the branch without changing the form.
+        const cases=reviewer.cases.map(({id,title})=>({id,title,keys:new Set(routesForCase(id).flatMap(route=>route.nodeKeys))}));
+        const choices=options.map((option,i)=>{
+          const {view,key,session,routeOwner}=option;
+          const matches=cases.filter(row=>session ? session.row.cases.some(entry=>entry.caseId===row.id) : row.keys.has(routeOwner));
+          const current=matches.find(row=>row.id===(ctx.caseId??reviewer.id));
+          const first=current??matches.find(row=>row.id===session?.caseId)??matches[0];
+          const criteria=questionCriteria(view,key);
+          const wording=interactiveWordingTarget(view,key,owner,criteria);
+          const context=criteria.at(-1)??view.focusNodes?.[routeOwner]?.concept?.[1];
+          const branch=session ? `Row ${session.index+1n} · Occurrence ${i+1}` : `Branch ${i+1}`;
+          return {option,label:first?.title??owner.concept,
+            description:[branch,current&&'Current case',matches.length>1&&`${matches.length} cases`].filter(Boolean).join(' · '),
+            detail:[context??wording?.questionText,wording?.scopeLabel].filter(Boolean).join(' · ')};
+        });
+        picked=(await vscode.window.showQuickPick(choices,{placeHolder:'Choose the question occurrence in the tree',matchOnDescription:true,matchOnDetail:true}))?.option;
+      }
+    }finally{restore(picked);}
     if(!picked)return;
-    if(!interactiveContextCurrent(ctx,version,revision)||(picked.session?!branchSessionCurrent(picked.session):views.get('tree')!==picked.view))throw new Error('The question view changed. Choose its occurrence again.');
+    if(picked.gen!==picked.view.gen||!interactiveContextCurrent(ctx,version,revision)||(picked.session?!branchSessionCurrent(picked.session):views.get('tree')!==picked.view))throw new Error('The question view changed. Choose its occurrence again.');
     return picked;
   }
   async function interactiveQuestionAction(ctx:InteractiveReviewContext,action:'focus'|'edit'|'flag',linkId:string):Promise<void> {
@@ -1952,15 +1980,25 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     await navigateToFlag(flag,current,origin);
   }
 
+  // REFACTOR:grounded: nested criteria and INPUT groups can carry rolled-up
+  // flags even though the containers aren't selectable anchors.
+  function keysForBadges(pane:PaneView,gids:string[]){
+    const ids=new Set(gids);
+    const matches=Object.keys(pane.anchors).filter(key=>ids.has(pane.anchors[key].scrollTo));
+    if(matches.length<ids.size)for(const [key,node] of Object.entries(pane.focusNodes??{})){
+      if(node.containerGid && ids.has(node.containerGid))matches.push(key);
+    }
+    return matches;
+  }
   function visibleFlagSession(flag:MvFlag,formCaseId?:string) {
     if(!decisionTable || decisionTable.suspended)return;
     // The form identifies the row to reveal, without giving a shared flag a case.
     const caseId=flag.fields[CASE_FIELD] || formCaseId;
     return decisionTable.visible.map(id=>decisionTable!.sessions.get(id)!).find(session=>{
       if(caseId && session.caseId!==caseId)return false;
-      const gids=new Set(flagPlacementFor(session.view,[flag]).gids),path=new Set(session.row.pathKeys);
-      return Object.entries(session.view.anchors).some(([key,anchor])=>gids.has(anchor.scrollTo)&&
-        (path.has(key)||path.has(session.view.focusNodes?.[key]?.owner??'')));
+      const path=new Set(session.row.pathKeys);
+      return keysForBadges(session.view,flagPlacementFor(session.view,[flag]).gids)
+        .some(key=>path.has(key)||path.has(session.view.focusNodes?.[key]?.owner??''));
     });
   }
 
@@ -2552,16 +2590,17 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const origin=flagDrawerSession?.view??tree;
     const reveal=flagFocus?.revealTree && origin.acked && origin.indexVersion===indexVersion;
     if(reveal)flagFocus!.revealTree=false;
-    const preferred=flagFocus?.nodeKey && origin.anchors[flagFocus.nodeKey]?.scrollTo;
+    const key=flagFocus?.nodeKey;
+    const preferred=key && (origin.anchors[key]?.scrollTo??origin.focusNodes?.[key]?.containerGid);
     // An explicit click can still reveal a valid question when its linked
     // example is absent from the review list. Never light the wrong case.
-    const revealTree=reveal && origin===tree;
+    const revealTree=reveal && origin===tree && (!key || !!preferred);
     const gids=flagDraft ? gidsForTargetChoice(flagDraft.target) : flag && (active || revealTree) ? gidsForFlag(flag) : [];
     void tree.panel.webview.postMessage({type:'flagHl',gen:tree.gen,gids,category,
       ...(revealTree ? {reveal:true,preferred,revealOnly:!active} : {})});
     for(const session of decisionTable?.sessions.values()??[]){
       const matches=active && (!linked || session.caseId===linked);
-      const revealRow=reveal && flagDrawerSession===session;
+      const revealRow=reveal && flagDrawerSession===session && (!key || !!preferred);
       const placed=flagDraft ? gidsForTargetChoice(flagDraft.target,session.view) :
         flag && (matches || revealRow) ? flagPlacementFor(session.view,[flag]).gids : [];
       postBranch(session,{type:'flagHl',gen:session.view.gen,gids:placed,category,
@@ -5778,7 +5817,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const tree=views.get('tree');
     if(!tree)return;
     const origin=session?.view??tree;
-    const clicked=gid && Object.keys(origin.anchors).find(key=>origin.anchors[key].scrollTo===gid);
+    // Keep the stable key before case selection replaces the SVG.
+    const clicked=gid && keysForBadges(origin,[gid])[0];
     if(!session && decisionTable&&!decisionTable.suspended)suspendDecisionTable();
     // The case can have multiple terminals. Its default scroll must never win
     // over the condition the user asked to see.
@@ -5791,7 +5831,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const hit=resolveAnchor(flag.anchor,anchorCtx);
     const concept=hit.state==='live' && hit.concept;
     const branch=flagDrawerSession,view=branch?.view??tree;
-    const keys=branch?.row.pathKeys??(linked && routesForCase(linked.id).flatMap(r=>r.nodeKeys));
+    const routes=linked && !branch && !pinnedCards ? routesForCase(linked.id) : undefined;
+    const keys=branch?.row.pathKeys??routes?.flatMap(r=>r.nodeKeys);
     // A collapsed criterion can carry the flag on behalf of its child. Expand
     // only the current row and resolve the child against the new render.
     if(concept && (branch || !pinnedCards)){
@@ -5803,12 +5844,22 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
         else{expandedGuardWhens=next;renderPane('tree');}
       }
     }
-    const targets=concept ? new Set(view.conceptOccurrences.filter(o=>
-      o.lib===concept.lib && o.name===concept.name).map(o=>o.flagGid??o.gid)) : undefined;
-    const preferred=clicked && (!targets || targets.has(view.anchors[clicked]?.scrollTo)) ? clicked :
-      targets && keys?.length ? Object.keys(view.anchors).find(key=>
-        keys.includes(view.focusNodes?.[key]?.owner??key) && targets.has(view.anchors[key].scrollTo)) : undefined;
-    flagFocus={id:flag.id,token:randomUUID(),revealTree:true,nodeKey:preferred};
+    const targets=keysForBadges(view,flagPlacementFor(view,[flag]).gids)
+      .filter(key=>!keys || keys.includes(view.focusNodes?.[key]?.owner??key));
+    const inClickedGroup=(key:string)=>{
+      for(let cursor=key;cursor;cursor=view.focusNodes?.[cursor]?.parent??''){
+        if(cursor===clicked)return true;
+      }
+      return false;
+    };
+    // Prefer the clicked copy only when it belongs to this case. A policy-wide
+    // flag or an absent question has no question target on that route.
+    const specific=concept || (hit.state==='live' && hit.nodeKey);
+    const target=(clicked && targets.find(inClickedGroup)) || (specific && keys ? targets[0] : undefined);
+    const route=routes?.length===1 ? routes[0] : undefined;
+    const result=route?.terminalKind==='produced' && !route.gaps.length ? route.nodeKeys.at(-1) : undefined;
+    const preferred=target??result;
+    flagFocus={id:flag.id,token:randomUUID(),revealTree:!!preferred || !routes,nodeKey:preferred};
     tree.panel.reveal(undefined,true);
     flagChangeSummaries.clear();
     openFlagActionView(flag,indexVersion,currentCel);
@@ -7595,15 +7646,34 @@ const COCKPIT_WEBVIEW_BODY =
   // Status and authoring markers are painted together without rebuilding the tree.
   `else if(m.type==='flagBadges'){if(m.gen!==gen)return;(${paintFlagBadges.toString()})(document,m);}` +
   // Explicit flag opens reveal the chosen occurrence. Edits and refreshes keep the viewport.
-  // A target wider than the visible strip is left-aligned; revealing never changes zoom.
+  // A case result can be a scroll destination without being marked as a flagged node.
   `else if(m.type==='flagHl'){if(m.gen!==gen)return;` +
   `for(const fe of root.querySelectorAll('.flag-current'))fe.classList.remove('flag-current');` +
   `var flagTarget=null,flagVisible=[];for(const id of (m.gids||[])){const el=document.getElementById(id);if(el){` +
   `if(!m.revealOnly){if(m.category==='extraction')el.querySelector(':scope > .flow-flag-badge > .flow-flag-authoring')?.classList.add('flag-current');else el.classList.add('flag-current');}` +
   `if(el.getClientRects().length){flagVisible.push(el);if(!flagTarget)flagTarget=el;}}}` +
-  `var preferredFlag=flagVisible.find(el=>el.id===m.preferred);if(preferredFlag){flagTarget=preferredFlag;flagVisible=[preferredFlag];}` +
+  `if(m.preferred){
+    const preferredFlag=flagVisible.find(el=>el.id===m.preferred)??document.getElementById(m.preferred);
+    flagTarget=preferredFlag?.getClientRects().length?preferredFlag:null;
+    flagVisible=flagTarget?[flagTarget]:[];
+  }` +
   `if(m.reveal===true){document.querySelector('.flag-target-note')?.remove();if(!flagTarget&&(m.gids||[]).some(id=>document.getElementById(id))&&root.classList.contains('flow-has-pin')){const panel=document.querySelector('.flag-drawer');if(panel){const note=document.createElement('p');note.className='flag-target-note';note.setAttribute('role','status');note.textContent='This flag is on another result. Unpin the current result to see it.';panel.prepend(note);}}}` +
-  `if(m.reveal===true&&flagTarget){const panel=document.querySelector('.flag-drawer'),right=panel?panel.getBoundingClientRect().left:document.documentElement.clientWidth,alreadyVisible=flagVisible.some(el=>{const r=el.getBoundingClientRect();return r.left>=12&&r.right<=right-12&&r.top>=0&&r.bottom<=window.innerHeight;});if(!alreadyVisible){flagTarget.scrollIntoView({block:'center',inline:'center'});const rect=flagTarget.getBoundingClientRect(),left=Math.max(12,(right-rect.width)/2);document.scrollingElement.scrollLeft+=rect.left-left;}}}` +
+  `if(m.reveal===true&&flagTarget){
+    const panel=document.querySelector('.flag-drawer'),right=panel?panel.getBoundingClientRect().left:document.documentElement.clientWidth;
+    const bounds=el=>{
+      const rect=el.getBoundingClientRect();
+      if(el.id===m.preferred && !(m.gids||[]).includes(el.id))return el.querySelector(':scope > [data-flow-label]')?.getBoundingClientRect()??rect;
+      if(rect.width<=right-24||!el.classList.contains('has-flag'))return rect;
+      const control=el.querySelector(':scope > .flow-flag-badge > '+(m.category==='extraction'?'.flow-flag-authoring':'.flow-flag-control'));
+      return control?.getClientRects().length?control.getBoundingClientRect():rect;
+    };
+    const alreadyVisible=flagVisible.some(el=>{const r=bounds(el);return r.left>=12&&r.right<=right-12&&r.top>=0&&r.bottom<=window.innerHeight;});
+    if(!alreadyVisible){
+      flagTarget.scrollIntoView({block:'center',inline:'center'});
+      const rect=bounds(flagTarget),left=Math.max(12,(right-rect.width)/2);
+      document.scrollingElement.scrollLeft+=rect.left-left;
+    }
+  }}` +
   // #224 ii.3 Slice 2b: the model-level criterion VERDICT chips. Bulk-CLEAR the 4 crit-* classes off every criterion gid
   // (a verdict change must un-paint prior state), then add `crit-<state>` per byState. `unreviewed` gids are in allGids but
   // no byState list → they end bare. Gen-guarded + class-toggle only (no re-render), the flagBadges idiom.

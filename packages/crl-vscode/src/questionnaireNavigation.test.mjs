@@ -124,7 +124,7 @@ function flagHost(){
    if(reveal&&this.id!=='next'&&id==='check'){this.id='next';c.focusReviewCase('next',undefined,true);}
   }}
  });
- vm.runInContext(transformSync(['flagNavigationGuard','openReviewerFlag','openNodeFlags','navigateToFlag','interactiveQuestionScope',
+ vm.runInContext(transformSync(['flagNavigationGuard','openReviewerFlag','openNodeFlags','keysForBadges','navigateToFlag','interactiveQuestionScope',
   'openFlagActionView','postFlagDrawer','closeFlagActionView','flagPlacementFor','gidsForFlag','driveFlagNodeHighlight']
   .map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
  return {...h,shows,forms,flag,open:()=>c.openReviewerFlag('next','check')};
@@ -220,11 +220,54 @@ it('a same-case flag supersedes the terminal scroll already queued by a prior ca
  expect(h.messages.some(m=>m.type==='flagHl'&&m.reveal)).toBe(true);
  expect(h.messages.some(m=>m.type==='unpinnedTreeFocus'&&m.reveal)).toBe(false);
 });
-it('opens an unplaced flag without guessing another tree node',async()=>{
+it('follows the linked route even when the user clicked a visible copy on a different branch',async()=>{
+ const h=flagHost(),{c,view}=h;
+ view.anchors.other={scrollTo:'wrong',segmentIds:['wrong']};
+ view.conceptOccurrences.unshift({gid:'wrong',lib:'L',name:'A'});
+ await c.navigateToFlag(h.flag,c.flagNavigationGuard(),undefined,'wrong');h.ack();
+ expect(h.messages.filter(m=>m.type==='flagHl'&&m.reveal)).toMatchObject([{preferred:'render-root'}]);
+ expect(c.reviewer.id).toBe('next');
+});
+it('follows the child of the second clicked group after expansion regenerates both copies',async()=>{
+ const h=flagHost(),{c,view}=h;
+ view.focusNodes.second={owner:'root',parent:'root',containerGid:'closed'};
+ const render=c.renderPane;
+ c.renderPane=()=>{
+  render();
+  view.anchors.a={scrollTo:'first-child',segmentIds:['first-child']};
+  view.anchors.b={scrollTo:'second-child',segmentIds:['second-child']};
+  view.focusNodes.second.containerGid='expanded';
+  view.focusNodes.a={owner:'root',parent:'first'};
+  view.focusNodes.b={owner:'root',parent:'second'};
+  view.conceptOccurrences=['first-child','second-child'].map(gid=>({gid,lib:'L',name:'A'}));
+ };
+ await c.navigateToFlag(h.flag,c.flagNavigationGuard(),undefined,'closed');
+ h.ack();c.driveFlagNodeHighlight();
+ expect(h.messages.filter(m=>m.type==='flagHl'&&m.reveal)).toMatchObject([{preferred:'second-child'}]);
+});
+it('falls back to the case result for an unplaced flag without marking the terminal as flagged',async()=>{
  const h=flagHost();h.view.conceptOccurrences=[];
  await h.open();h.ack();
  expect(h.c.flagActionView.flag.id).toBe('check');
  expect(h.messages.filter(m=>m.type==='flagHl').every(m=>!m.gids.length)).toBe(true);
+ const reveals=()=>h.messages.filter(m=>m.type==='flagHl'&&m.reveal);
+ expect(reveals()).toMatchObject([{preferred:'render-terminal'}]);
+ h.c.unpinnedFocus=undefined;
+ h.c.interactiveQuestionnaire.assessment={adHoc:true};
+ h.c.interactiveQuestionnaire.caseChanged=()=>{throw Error('Same case must keep manual answers');};
+ await h.open();h.c.driveFlagNodeHighlight();
+ expect(reveals()).toMatchObject([{preferred:'render-terminal'},{preferred:'render-terminal'}]);
+ expect(h.messages.some(m=>m.type==='unpinnedTreeFocus'&&m.reveal)).toBe(false);
+});
+it('does not jump to another case when a linked flag has no matching target or unique complete route',async()=>{
+ const h=flagHost();
+ h.c.reviewer.id='next';
+ const route={terminalKind:'produced',nodeKeys:['different','terminal'],gaps:[]};
+ for(const routes of [[],[route,route],[{...route,gaps:['missing']}]]) {
+  h.c.routesForCase=()=>routes;
+  await h.open();
+ }
+ expect(h.messages.some(m=>m.type==='flagHl'&&m.reveal)).toBe(false);
 });
 it('cancelling or changing the form or case link during the prompt cannot replace ad hoc answers',async()=>{
  for(const change of ['cancel','link','form','dirty']){
@@ -495,6 +538,11 @@ it.skipIf(!browserExecutable)('Case Reviewer brings the exact terminal into view
   await browser.evaluate('window.scrollTo(130,240)');
   h.c.postTreeFocus();await send(h.messages.at(-1));
   expect(await browser.evaluate('[scrollX,scrollY]')).toEqual([130,240]);
+  await browser.evaluate(`document.getElementById('render-terminal').innerHTML='<rect x="3000" y="2000" width="348" height="80"/><text data-flow-label="Met" x="3174" y="2040" text-anchor="middle">Met</text>'`);
+  await send({type:'flagDrawer',html:'<aside class="flag-drawer" style="position:fixed;left:126px;right:0;top:0;bottom:0">Flag</aside>'});
+  h.select('next');await send(h.messages.findLast(m=>m.type==='unpinnedTreeFocus'));
+  expect(await browser.evaluate(`(() => {const r=document.querySelector('#render-terminal text').getBoundingClientRect();
+   return r.width>0 && r.left>=0 && r.right<=126;})()`)).toBe(true);
  }finally{await browser.close();}
 },30000);
 for(const action of ['terminal expansion','same-policy refresh'])it.skipIf(!browserExecutable)(`${action} preserves real browser pan through render, ACK and queued host highlight`,async()=>{
@@ -530,6 +578,9 @@ it.skipIf(!browserExecutable)('a flag on a shared question scrolls to the specif
   await send({type:'flagHl',gen:1,gids:['second'],reveal:true,revealOnly:true});
   expect(await browser.evaluate('scrollX>110 && scrollY>210')).toBe(true);
   expect(await browser.evaluate("document.querySelectorAll('.flag-current').length")).toBe(0);
+  await browser.evaluate('window.scrollTo(0,0)');
+  await send({type:'flagHl',gen:1,gids:[],preferred:'second',reveal:true});
+  expect(await browser.evaluate("scrollX>110 && scrollY>210 && !document.querySelector('.flag-current')")).toBe(true);
   await send({type:'flagHl',gen:1,gids:[],reveal:true});
   expect(await browser.evaluate("document.querySelectorAll('.flag-current').length")).toBe(0);
   expect(await browser.evaluate("document.querySelector('.flag-drawer').textContent")).toBe('Flag details');
