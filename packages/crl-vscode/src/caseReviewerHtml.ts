@@ -203,15 +203,15 @@ td,th{padding:2px 5px;border-bottom:1px solid var(--vscode-panel-border,#444)}
 tr{cursor:pointer}tr:hover{background:var(--vscode-list-hoverBackground,#292929)}
 tr[aria-current]{background:var(--vscode-list-activeSelectionBackground,#064973);color:var(--vscode-list-activeSelectionForeground,white)}
 tr[aria-current] td:first-child{box-shadow:inset 3px 0 var(--vscode-focusBorder,#079eef)}
-#rows[data-ad-hoc] tr[aria-current],#rows tr[data-flag-target]{background:#ffe393;color:#362600}
-#rows[data-ad-hoc] tr[aria-current] td:first-child,#rows tr[data-flag-target] td:first-child{box-shadow:inset 3px 0 #b87800}
+#rows[data-ad-hoc] tr[aria-current],#rows tr[aria-current][data-flag-target]{background:#ffe393;color:#362600}
+#rows[data-ad-hoc] tr[aria-current] td:first-child,#rows tr[aria-current][data-flag-target] td:first-child{box-shadow:inset 3px 0 #b87800}
 #rows[data-ad-hoc] tr[aria-current] .name::before{content:"Ad hoc · ";font-weight:bold}
-#rows tr[data-flag-target]{background:#ffeb79;outline:1px solid #b87800;outline-offset:-1px}
-#rows tr[data-flag-target] button[aria-pressed=true]{box-shadow:inset 0 -2px currentColor}
-#rows[data-ad-hoc] tr[aria-current] button:enabled:hover,#rows tr[data-flag-target] button:enabled:hover{background:#f5ca62}
-#rows[data-ad-hoc] tr[aria-current] .flags .flag,#rows tr[data-flag-target] .flags .flag{color:#784000}
-#rows[data-ad-hoc] tr[aria-current] .flags .resolved,#rows tr[data-flag-target] .flags .resolved{color:#165632}
-#rows[data-ad-hoc] tr[aria-current] select,#rows tr[data-flag-target] select{color:var(--vscode-dropdown-foreground,#eee)}
+#rows tr[aria-current][data-flag-target]{background:#ffeb79;outline:1px solid #b87800;outline-offset:-1px}
+#rows tr[aria-current][data-flag-target] button[aria-pressed=true]{box-shadow:inset 0 -2px currentColor}
+#rows[data-ad-hoc] tr[aria-current] button:enabled:hover,#rows tr[aria-current][data-flag-target] button:enabled:hover{background:#f5ca62}
+#rows[data-ad-hoc] tr[aria-current] .flags .flag,#rows tr[aria-current][data-flag-target] .flags .flag{color:#784000}
+#rows[data-ad-hoc] tr[aria-current] .flags .resolved,#rows tr[aria-current][data-flag-target] .flags .resolved{color:#165632}
+#rows[data-ad-hoc] tr[aria-current] select,#rows tr[aria-current][data-flag-target] select{color:var(--vscode-dropdown-foreground,#eee)}
 select{width:100%;background:var(--vscode-dropdown-background,#333);color:var(--vscode-dropdown-foreground);padding:1px 4px}
 .name,.flags button,.remove{color:inherit;background:transparent}.name,.result{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.name{width:100%;display:block;text-align:left;padding-left:3px}
 .case-label{display:flex;align-items:center;gap:3px}.case-label .name{min-width:0}

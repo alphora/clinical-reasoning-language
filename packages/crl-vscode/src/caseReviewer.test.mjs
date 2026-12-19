@@ -290,7 +290,20 @@ it.skipIf(!browserExecutable)('runs the real grid with keyboard search, safe pol
     expect(await run('sent.at(-1)')).toMatchObject({type:'flag',id:'a-one',flag:'check'});
     await post({type:'view',token:'a',view:{...view,openFlag:'check'},reveal:true});
     expect(await run("document.querySelector('tr[data-flag-target] .flag').getAttribute('aria-pressed')")).toBe('true');
-    expect(await run("getComputedStyle(document.querySelector('tr[data-flag-target]')).backgroundColor")).toBe('rgb(255, 235, 121)');
+    const flagStyle=()=>run(`(() => {
+      const row=document.querySelector('tr[data-flag-target]'),style=getComputedStyle(row);
+      return [style.backgroundColor,style.outlineStyle,getComputedStyle(row.querySelector('.flag')).boxShadow];
+    })()`);
+    const highlighted=await flagStyle();
+    expect(highlighted[0]).toBe('rgb(255, 235, 121)');
+    // A row click sends a focus update. Tree navigation can redraw the entire grid.
+    // Both must release the old highlight even while the flag drawer stays open.
+    await post({type:'focus',token:'a',focus:'b'});
+    expect(await flagStyle()).toEqual(['rgba(0, 0, 0, 0)','none','none']);
+    await post({type:'view',token:'a',view:{...view,openFlag:'check',focus:'b'}});
+    expect(await flagStyle()).toEqual(['rgba(0, 0, 0, 0)','none','none']);
+    await post({type:'focus',token:'a',focus:view.focus});
+    expect(await flagStyle()).toEqual(highlighted);
     await post({type:'view',token:'a',view});
     expect(await run("document.querySelectorAll('tr[data-flag-target]').length")).toBe(0);
     await run("const v=document.querySelector('select');v.value='pass';v.dispatchEvent(new Event('change'))");
