@@ -220,6 +220,42 @@ test('opening Result moves the existing FHIR pane after it, while row updates pr
  h.manualClose();h.set(h.b,'panel');assert.deepEqual(h.moves,[[4,true],[4,true]]);
 });
 
+for(const table of [false,true])test('closing a tree with '+(table?'a decision table':'a focused case')+' releases its drawer and allows reopening',()=>{
+ const h=host(['ensurePane','clearTreeFocus','closeDecisionTable','renderTreeChrome'],`
+ const views=new Map(),events=[],mode='medical-validation';
+ let disclosureFocus,pinnedCards,focusedBranchSession,branchQuestionnaireOwner,flagAnchor,flagsByGid;
+ let unpinnedFocus=deps.table?undefined:{},decisionTable=deps.table?{sessions:new Map([['a',{coordinatorKey:'row-a'}]])}:undefined;
+ const vscode={window:{createWebviewPanel(){
+   let disposed=false;
+   const webview={onDidReceiveMessage(fn){panel.receive=fn;return {dispose(){events.push('listener')}}},postMessage(){}};
+   const panel={
+     get webview(){if(disposed)throw Error('Webview is disposed');return webview},
+     get viewColumn(){if(disposed)throw Error('Webview is disposed');return 2},
+     onDidDispose(fn){panel.closed=fn},
+     dispose(){if(!disposed){disposed=true;panel.closed()}}
+   };
+   return panel;
+ }}};
+ const cockpitViewType=p=>p,paneTitle=p=>p,columnFor=()=>2,shellHtml=()=>'',onWebviewMessage=()=>events.push('message');
+ const coord={setPaneCapability(){},disposePane:key=>events.push(key)},buildTreeChromeHtml=()=>'';
+ const reviewer={open(){},dispose(){events.push('reviewer');renderTreeChrome()}},cockpitAgentBridge={notifyChanged(){}};
+ const branchQuestionnaire={close(){}},snapshotCapture={settleEmpty:()=>events.push('snapshot')},syncQuestionnaireDefaults=()=>{};
+ const clearFlagDraft=reason=>events.push(reason);
+ `,`return {open:()=>ensurePane('tree').panel,events,views,get focus(){return unpinnedFocus}};`,{table});
+ const first=h.open();
+ first.dispose();
+ assert(!h.views.has('tree'));
+ assert.equal(h.focus,undefined);
+ assert.deepEqual(h.events.slice(0,2),['listener','tree']);
+ assert.deepEqual(h.events.slice(2).sort(),['reviewer','disposed','snapshot',...(table?['row-a','snapshot']:[])].sort());
+ const next=h.open();
+ assert.notEqual(next,first);
+ first.receive({type:'flagActionClose'});
+ next.receive({type:'flagActionClose'});
+ assert.equal(h.events.filter(x=>x==='message').length,1);
+ assert.equal(h.open(),next);
+});
+
 function sourcePaneHost(options={}){
  return host(['toggleQuestionnairePane','openLeftOfTree','focusTreeForHighlightedSource','ensurePane'],`
  let mode='medical-validation',currentCel='policy',indexVersion=1,cockpitDisposed=false,highlightedSourceOpening=false;

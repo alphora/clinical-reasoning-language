@@ -4461,17 +4461,19 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     panel.webview.html = shellHtml(pane, panel.webview.cspSource);
     coord.setPaneCapability(pane, "renderable"); // all panes render + receive reveals (the tree flowchart lit up in T3)
     const disposables: vscode.Disposable[] = [
-      panel.webview.onDidReceiveMessage((m) => onWebviewMessage(pane, m)),
+      panel.webview.onDidReceiveMessage((m) => {
+        if (views.get(pane)?.panel === panel) onWebviewMessage(pane, m);
+      }),
     ];
     v = { panel, gen: 0, indexVersion: 0, acked: false, anchors: {}, reveals: {}, leafConcepts: {}, conceptOccurrences: [], criterionOccurrences: [], flaggableGids: [], disposables };
     views.set(pane, v);
     panel.onDidDispose(() => {
-      if (pane === "tree") disclosureFocus = undefined;
-      if (pane === 'tree') { closeDecisionTable();clearTreeFocus();reviewer.dispose(); }
       for (const d of disposables) d.dispose();
       if (views.get(pane) !== v) return;
-      coord.disposePane(pane);
+      // VS Code has already disposed this panel. Unregister it before child
+      // cleanup can post a focus change or ask the tree to refresh its toolbar.
       views.delete(pane);
+      coord.disposePane(pane);
 
       if(pane==='source'||pane==='questionnaire') {
         dispatch({type:'setPaneVisible',pane,visible:false});
@@ -4482,12 +4484,20 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       // #211: the flag drawer lives in the tree pane's own region — if that pane is torn down mid-draft, drop the host
       // draft too (else `flagDraft` lingers invisible + uncommittable; a fresh tree panel wouldn't re-show it).
       if (pane === "tree") {
-        branchQuestionnaire.close();pinnedCards=undefined;
-        clearFlagDraft("disposed"); // #210 (disc 239): drop the draft + SETTLE any pending agent elicitation (else it hangs)
-        flagsByGid = new Map(); // Todo 2 (disc 357): drop the node→flags map — a reopened tree resets `gen` to 1, so a stale `g1_` bucket must not survive
-        flagAnchor = undefined; // #210 Todo C: drop the anchor too — a reopened tree must not resurrect a stale target (B6)
-        snapshotCapture.settleEmpty(); // #(tree-snapshot): a capture in flight against this pane must settle now (no 3s hang)
-        cockpitAgentBridge.notifyChanged(); // the tree pane closed → the agent can't perceive/flag; update the chip
+        disclosureFocus = undefined;
+        try {
+          closeDecisionTable();
+          clearTreeFocus();
+          reviewer.dispose();
+          branchQuestionnaire.close();
+        } finally {
+          pinnedCards = undefined;
+          flagsByGid = new Map(); // A reopened tree starts at generation 1 and must not reuse old node IDs.
+          flagAnchor = undefined;
+          snapshotCapture.settleEmpty();
+          clearFlagDraft("disposed"); // #210: settle any pending prompt even if a child fails to close.
+          cockpitAgentBridge.notifyChanged();
+        }
       }
     });
     // #210 Todo C: a tree pane (re)opened without a click still changes perceivability — refresh the chip off the new state.
