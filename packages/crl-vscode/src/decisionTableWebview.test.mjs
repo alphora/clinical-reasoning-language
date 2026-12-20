@@ -40,24 +40,24 @@ test.skipIf(!browserExecutable)('case focus preserves the gold flag without chan
   await focus(key);
   const paint=()=>run(`(()=>{
     const n=document.getElementById(${JSON.stringify(gid)}),css=s=>getComputedStyle(n.querySelector(s));
-    return [css(':scope > rect').filter,css('.flow-flag-control').filter,css('.flow-flag-authoring>rect').filter];
+    return [css(':scope > .flow-ring > rect').filter,css(':scope > rect').filter,css('.flow-flag-control').filter,css('.flow-flag-authoring>rect').filter];
   })()`);
-  const [node]=await paint();
-  assert.match(node,/drop-shadow/);
+  const [ring,body]=await paint();
+  assert.match(ring,/drop-shadow/);assert.equal(body,'none');
   await send({type:'flagHl',category:'validation',gids:[gid]});
-  const [same,gold,ke]=await paint();
-  assert.match(gold,/drop-shadow/);assert.equal(ke,'none');assert.equal(same,node);
+  const [same,fill,gold,ke]=await paint();
+  assert.match(gold,/drop-shadow/);assert.equal(ke,'none');assert.equal(same,ring);assert.equal(fill,'none');
   await focus('end');
-  assert.deepEqual(await paint(),['none',gold,'none']);
+  assert.deepEqual(await paint(),['none','none',gold,'none']);
   await send({type:'flagHl',category:'extraction',gids:[gid]});
-  assert.deepEqual(await paint(),['none','none',gold]);
+  assert.deepEqual(await paint(),['none','none','none',gold]);
   await send({type:'flagHl',category:'validation',gids:[collapsed]});
   assert.deepEqual(await run(`(()=>{
    const face=document.querySelector('.flow-crit-row.has-flag > .flow-flag-badge > .flow-flag-control');
    return [!!face.getClientRects().length,getComputedStyle(face).filter];
   })()`),[true,gold]);
   await send({type:'flagHl',gids:[]});
-  assert.deepEqual(await paint(),['none','none','none']);
+  assert.deepEqual(await paint(),['none','none','none','none']);
  }finally{await browser.close();}
 },30000);
 test.skipIf(!browserExecutable)('two browser runtimes isolate rendering, actions, drafts, drawer refresh, capture and disposal',async()=>{

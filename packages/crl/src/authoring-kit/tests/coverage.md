@@ -1,3 +1,19 @@
+## 6.4.66 maintenance review, schema 2.55
+
+REFACTOR:grounded. Audit baseline 16dde79347a2d23032b44eeb443153f1b63a80bc.
+The preceding reviews and the delivery records through 336cdca0786f5428cc36b96bf51c33b8aa794609
+cover the earlier interval. This check extends through a61fb8990ea30bb454318ba06e8f67f45978e2c5
+and the release metadata. The 380 @kit lines in *.test.ts, *.test.tsx, *.test.js and *.test.mjs
+are unchanged by file and text from the audited revision. No owning tag or assertion changed
+in this release. The kit content hash remains
+c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e.
+
+| Changes and checks | Disposition |
+|---|---|
+| crl-vscode caseDisplayName, correspondenceCockpit, cockpitWebviewScript, decisionTableHost, interactiveCockpitReview, nodeFlagAction and treeInteractionHost tests, Bleph README | Reviewer display only. The FHIR target, flag, case, route and verdict choices show case names, distinguish duplicates and retain the underlying IDs. The F5 example illustrates moving tree focus without changing the saved case or its questionnaire answers. No change to CEL case identity, saved defaults or authored rules. |
+| correspondenceCockpit and unpinnedTreeFocusWebview, questionnaireNavigation and decisionTableWebview tests | The first displayed match on a flagged route wins, including repeated clicks, a pin or a table row. The selected ring carries the glow while verdict fills stay readable. These are navigation and styling checks. Flag storage, case paths and computation are unchanged. |
+| Three manifests, lockfile, notes catalog, README, two synthetic images and this ledger | Release metadata and viewer instructions only. No effect on kit guidance, language, emission or runtime. |
+
 ## 6.4.65 maintenance review, schema 2.55
 
 REFACTOR:grounded. The audit baseline is 16dde79347a2d23032b44eeb443153f1b63a80bc.

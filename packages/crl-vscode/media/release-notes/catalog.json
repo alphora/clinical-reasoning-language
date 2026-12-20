@@ -1,6 +1,6 @@
 {
   "baselineVersion": "6.4.41",
-  "deployedBaselineVersion": "6.4.64",
+  "deployedBaselineVersion": "6.4.65",
   "releases": [
     {
       "version": "6.4.46",
@@ -325,6 +325,26 @@
           "image": "question-case-picker.png",
           "alt": "The picker shows two branches for the current upper blepharoplasty case. One refers to uncertainty and the other to functional necessity.",
           "caption": "The same question appears on two branches of this example case. The second line tells you where each choice leads."
+        }
+      ]
+    },
+    {
+      "version": "6.4.66",
+      "title": "Find a question in the Decision Tree",
+      "features": [
+        {
+          "title": "Search by case name from the FHIR Questionnaire",
+          "description": "Click the target icon beside a FHIR question that appears in several places. When the list opens, matches for your current case appear first. Type a case name to narrow the list. Use the branch number and the criterion, when shown, to choose a location. Your case and answers stay in place. To load a different case, select it in Case Reviewer. You can also find cases by name in flag, route and verdict lists.",
+          "image": "find-question-by-case.png",
+          "alt": "The current case appears twice in the question picker, once under Upper Branch Has Uncertainty and once under Functional Necessity Documented.",
+          "caption": "In this example, the criterion below each case name distinguishes the two branches."
+        },
+        {
+          "title": "Go to the first flagged question on the path",
+          "description": "When the same flag appears more than once on a case’s path, clicking the flag in Case Reviewer or on the path takes you to the first matching question from the root. Selecting a node in the Decision Tree puts the glow around its border so you can read the text and see the verdict color.",
+          "image": "tree-focus-ring.png",
+          "alt": "A light outline surrounds Ptosis Margin Requirement Met. The green background, question text and gold flag remain visible.",
+          "caption": "The outline shows which question is in focus. The gold flag marks the item under review."
         }
       ]
     }

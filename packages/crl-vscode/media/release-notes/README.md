@@ -1,8 +1,26 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.65.
+Updates since CRL 6.4.41 through 6.4.66.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.66 — Find a question in the Decision Tree
+
+### Search by case name from the FHIR Questionnaire
+
+Click the target icon beside a FHIR question that appears in several places\. When the list opens, matches for your current case appear first\. Type a case name to narrow the list\. Use the branch number and the criterion, when shown, to choose a location\. Your case and answers stay in place\. To load a different case, select it in Case Reviewer\. You can also find cases by name in flag, route and verdict lists\.
+
+![The current case appears twice in the question picker, once under Upper Branch Has Uncertainty and once under Functional Necessity Documented\.](find-question-by-case.png)
+
+In this example, the criterion below each case name distinguishes the two branches\.
+
+### Go to the first flagged question on the path
+
+When the same flag appears more than once on a case’s path, clicking the flag in Case Reviewer or on the path takes you to the first matching question from the root\. Selecting a node in the Decision Tree puts the glow around its border so you can read the text and see the verdict color\.
+
+![A light outline surrounds Ptosis Margin Requirement Met\. The green background, question text and gold flag remain visible\.](tree-focus-ring.png)
+
+The outline shows which question is in focus\. The gold flag marks the item under review\.
 
 ## 6.4.65 — Find the right question in the Decision Tree
 
