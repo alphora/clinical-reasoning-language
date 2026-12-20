@@ -1,3 +1,17 @@
+## 6.4.67 maintenance review, schema 2.55
+
+REFACTOR:grounded. Audit baseline 16dde79347a2d23032b44eeb443153f1b63a80bc.
+The preceding reviews cover changes through 6ee31f439a5b9ac8ccb0bb77a8130aceafb163f2.
+The new interval ends at 82bc689f0141141a3c7d1b3cd7a871238821cf4d plus release metadata.
+All 380 @kit lines match the audited revision by file and text. No owning assertion or
+authoring example changed. Kit content remains
+c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e.
+
+| Changes and checks | Disposition |
+|---|---|
+| crl-vscode correspondenceCockpit, flowPaneHtml, unpinnedTreeFocus and questionnaireNavigation tests | Viewer navigation only. A repeated case flag goes to the first direct test of the question on the route. Computed inputs and helper bodies retain their badges. With no direct test, the original first match still wins. Checks include negation, folded criteria, repeated clicks, a pinned route and a table row. The viewer reads existing case and concept identities. No change to authoring, flag storage, generated definitions, answers or evaluation. |
+| Three version manifests, lockfile, release notes catalog, README, one synthetic image and this ledger | Release metadata and reviewer instructions only. |
+
 ## 6.4.66 maintenance review, schema 2.55
 
 REFACTOR:grounded. Audit baseline 16dde79347a2d23032b44eeb443153f1b63a80bc.

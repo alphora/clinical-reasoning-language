@@ -1,8 +1,18 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.66.
+Updates since CRL 6.4.41 through 6.4.67.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.67 — Follow a flag to the question
+
+### Find the question when a flag appears more than once
+
+Open a question flag in Case Reviewer\. If the flag appears in several places along the case’s path, the Decision Tree takes you to the first flagged place that checks the answer directly\. If none of them checks it directly, the tree takes you to the first match\.
+
+![The same question has a gold flag under INPUT on the left and under ALL OF in the criterion on the right\.](direct-question.png)
+
+Both copies keep their gold flags\. Here the tree takes you to the question under ALL OF\.
 
 ## 6.4.66 — Find a question in the Decision Tree
 

@@ -1,6 +1,6 @@
 {
   "baselineVersion": "6.4.41",
-  "deployedBaselineVersion": "6.4.65",
+  "deployedBaselineVersion": "6.4.66",
   "releases": [
     {
       "version": "6.4.46",
@@ -345,6 +345,19 @@
           "image": "tree-focus-ring.png",
           "alt": "A light outline surrounds Ptosis Margin Requirement Met. The green background, question text and gold flag remain visible.",
           "caption": "The outline shows which question is in focus. The gold flag marks the item under review."
+        }
+      ]
+    },
+    {
+      "version": "6.4.67",
+      "title": "Follow a flag to the question",
+      "features": [
+        {
+          "title": "Find the question when a flag appears more than once",
+          "description": "Open a question flag in Case Reviewer. If the flag appears in several places along the case’s path, the Decision Tree takes you to the first flagged place that checks the answer directly. If none of them checks it directly, the tree takes you to the first match.",
+          "image": "direct-question.png",
+          "alt": "The same question has a gold flag under INPUT on the left and under ALL OF in the criterion on the right.",
+          "caption": "Both copies keep their gold flags. Here the tree takes you to the question under ALL OF."
         }
       ]
     }
