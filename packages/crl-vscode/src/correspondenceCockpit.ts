@@ -5873,16 +5873,20 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const specific=concept || (hit.state==='live' && hit.nodeKey);
     let target=(clicked && targets.find(inClickedGroup)) || (specific && keys ? targets[0] : undefined);
     if(linked && concept && targets.length>1){
-      // SVG order can put Uncertainty first. Compare guards from each route's root,
-      // keeping a clicked copy on ties and leaving off-pin clicks alone.
+      // REFACTOR:grounded: prefer the earliest direct question on the route.
+      // Without one, retain the nearest match and the clicked copy on ties.
       const pin=pinnedCards?.epoch===indexVersion && pinnedCards.caseId===linked.id ? pinnedCards : undefined;
       const paths=branch ? [branch.row.pathKeys] : pin ? [pin.traversal.route.nodeKeys] : routes?.map(r=>r.nodeKeys);
       const positions=new Map<string,number>();
       for(const path of paths??[])path.forEach((key,i)=>positions.set(key,Math.min(i,positions.get(key)??i)));
       const candidates=targets.filter(key=>positions.has(owner(key)));
-      if(candidates.length>1 && (!target || candidates.includes(target))){
+      if(!target || candidates.includes(target)){
         const rank=(key:string)=>positions.get(owner(key))!;
-        target=candidates.reduce((best,key)=>rank(key)<rank(best)?key:best,target??candidates[0]);
+        const firstOnRoute=(keys:string[],start=keys[0])=>keys.reduce((best,key)=>rank(key)<rank(best)?key:best,start);
+        const direct=candidates.filter(key=>view.focusNodes?.[key]?.directQuestions?.some(
+          ([lib,name])=>lib===concept.lib && name===concept.name));
+        if(direct.length)target=firstOnRoute(direct);
+        else if(candidates.length>1)target=firstOnRoute(candidates,target);
       }
     }
     const route=routes?.length===1 ? routes[0] : undefined;

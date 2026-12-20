@@ -12,6 +12,8 @@ export interface FocusNode {
   choice: boolean;
   criterion?: boolean;
   logic?: boolean;
+  /** REFACTOR:grounded: questions tested directly here, including inside a folded criterion. */
+  directQuestions?: [library:string, concept:string][];
   path?: string;
   concept?: [string, string];
 }

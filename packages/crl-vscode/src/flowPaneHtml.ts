@@ -140,19 +140,22 @@ const critVerdictChip = (cx: number, cy: number, revealKey: string): string =>
 /** #224 ii.3 Slice 2b-2: collect the ADDRESSABLE leaf-concept identities in a criterion body outline (recursing or/and/not
  *  and a leaf's own nested `composite`). Used to roll an open flag on a body concept up onto the COLLAPSED criterion box —
  *  else a flag inside a folded body is invisible in the flow. `external`/`more` stubs have no addressable identity → skipped. */
-const collectLeafIdentities = (e: DefStructExpr, out: { lib: string; name: string }[]): void => {
+const collectLeafIdentities = (e: DefStructExpr, out: { lib: string; name: string }[], direct?: [string,string][]): void => {
   if (e.kind === "leaf") {
     out.push({ lib: e.lib, name: e.name });
+    // REFACTOR:grounded: a folded criterion carries all its flags, but a
+    // helper's own definition does not directly test its source questions.
+    if (e.isSource) direct?.push([e.lib,e.name]);
     if (e.composite) collectLeafIdentities(e.composite, out);
   } else if (e.kind === "or" || e.kind === "and") {
-    for (const o of e.operands) collectLeafIdentities(o, out);
+    for (const o of e.operands) collectLeafIdentities(o, out, direct);
   } else if (e.kind === "not") {
-    collectLeafIdentities(e.operand, out);
+    collectLeafIdentities(e.operand, out, direct);
   } else if (e.kind === "criterion") {
     // #233: a criterion BOUNDARY hides its body leaves when collapsed — recurse `.operand` so a flag on a concept
     // referenced ONLY inside a folded criterion (root OR nested) still rolls up onto the visible collapsed box.
     // (Also the root-criterion rollup at guardOutline.expr now passes through here — Todo 1 wraps the sole guard.)
-    collectLeafIdentities(e.operand, out);
+    collectLeafIdentities(e.operand, out, direct);
   }
 };
 
@@ -230,6 +233,7 @@ interface LaidNode {
   /** Concept-bearing node's Source flag: `true` = has a local `code is` (grey border); `false` = inferred / no `code is`
    *  (purple border); `undefined` = concept-less OR an unresolved concept ref → neutral (Todo 2 border scheme). */
   isSource?: boolean;
+  foldedQuestions?: [string,string][];
   /** #187 Todo 2b: a guarded `recommend X when <guard>`'s resolved guard concept — rendered as a clickable "when …" TAB
    *  on the action box (a discoverable replacement for the removed peek dot). Absent for an unguarded recommend. */
   guard?: { conceptKey: string; conceptName: string; conceptLib: string; isSource: boolean };
@@ -548,13 +552,14 @@ function buildLaid(
         const posKey = outlineKey(topWhenKey, opPath, "crit");
         const collapsed = !opts.expandAllCriteria && !(opts.expandedGuardWhens?.has(posKey) ?? false);
         const bodyConcepts: { lib: string; name: string }[] = [];
-        collectLeafIdentities(s.operand, bodyConcepts);
+        const foldedQuestions: [string,string][] | undefined = collapsed ? [] : undefined;
+        collectLeafIdentities(s.operand, bodyConcepts, foldedQuestions);
         const children = collapsed ? [] : [buildOutline(s.operand, whenLeft, topWhenKey, indent + 1, `${opPath}.b`, cursor, inputSeen, true, checkContext, negated, labelAsCheck, blockedContext)];
         if (!collapsed) cursor.y += 12 / ROW; // cursor uses slots; reserve 12 pixels for the closing border
         return {
           ...base, nodeKey: posKey, kind: "leaf", outlineRow: "crit",
           label: s.name, full: `${s.name} — criterion "${s.lib}"${s.description !== undefined ? `\n${s.description}` : ""}`,
-          criterionDescription: s.description,
+          criterionDescription: s.description, foldedQuestions,
           critRow: { lib: s.lib, name: s.name, bodyHash: s.bodyHash, elided: s.elided === true, collapsed, bodyConcepts, posKey },
           y, children,
         };
@@ -615,7 +620,8 @@ function buildLaid(
     const collapsed = collapsible && !opts.expandAllCriteria && !opts.expandedGuardWhens?.has(n.nodeKey);
     // #224 ii.3 Slice 2b-2: the criterion body's addressable leaf identities (for the collapsed-box flag rollup).
     const critBodyConcepts: { lib: string; name: string }[] = [];
-    if (sole && guardOutline) collectLeafIdentities(guardOutline.expr, critBodyConcepts);
+    const foldedQuestions: [string,string][] | undefined = collapsed ? [] : undefined;
+    if (sole && guardOutline) collectLeafIdentities(guardOutline.expr, critBodyConcepts, foldedQuestions);
     // #224: only a SINGLE-ref `when` IS one concept (border/peek/outline). A
     // COMPOUND guard (>1 refKey) has no single concept — `refKeys[0]` would
     // masquerade the first operand as the whole guard, so drop the peek/border
@@ -746,7 +752,7 @@ function buildLaid(
       answerBlockedBy:cf.conceptKey && conceptMap.get(cf.conceptKey)?.conditionAnswers && !['simple','aggregate'].includes(conceptMap.get(cf.conceptKey)!.conditionAnswers!.status)?conceptMap.get(cf.conceptKey)!.conditionAnswers!.label:undefined, full, depth, y: nodeY, children, ...cf, optionsRow,
       incomingOutcome: (n as ProjectedFlowNode).incomingOutcome,
       delegatedDecisionKey: useDecision ? n.refKeys[0] : undefined,
-      ...(sole ? { criterionDescription: sole.description, criterionCollapse: { collapsed, lib: sole.lib, name: sole.name, bodyConcepts: critBodyConcepts } } : {}),
+      ...(sole ? { criterionDescription: sole.description, foldedQuestions, criterionCollapse: { collapsed, lib: sole.lib, name: sole.name, bodyConcepts: critBodyConcepts } } : {}),
     };
   };
 
@@ -1150,8 +1156,24 @@ export function renderFlowPane(
   const parents = new Map<string, string>();
   for (const n of all) for (const child of n.children) parents.set(child.nodeKey, n.nodeKey);
   const byNodeKey = new Map(all.map(n=>[n.nodeKey,n]));
+  // REFACTOR:grounded: a guard can ask a question through NOT, AND/OR or
+  // a criterion. Stop at a helper's definition or INPUT dependencies.
+  const directQuestions = (n: LaidNode): [string,string][] | undefined => {
+    const questions: [string,string][] | undefined = n.isSource && n.conceptLib && n.conceptName
+      ? [[n.conceptLib,n.conceptName]] : n.foldedQuestions;
+    if (!questions?.length) return;
+    if (n.kind === "when") return questions;
+    if (!n.topWhenKey || !opts.guardOutlines?.has(n.topWhenKey)) return;
+    let parent = byNodeKey.get(parents.get(n.nodeKey) ?? "");
+    while (parent && parent.nodeKey !== n.topWhenKey) {
+      if (parent.inputRow || (parent.outlineRow !== "op" && parent.outlineRow !== "crit")) return;
+      parent = byNodeKey.get(parents.get(parent.nodeKey) ?? "");
+    }
+    if (parent) return questions;
+  };
   const focusNodes = Object.fromEntries(all.map((n,i) => [n.nodeKey, {
     parent: parents.get(n.nodeKey) ?? '', owner: n.topWhenKey ?? n.nodeKey,
+    directQuestions: directQuestions(n),
     ...(n.inputRow || n.critRow ? {containerGid:`${prefix}flow${i}`} : {}),
     outline: !!n.outline, terminal: n.kind === 'action' && !n.useDecision,
     choice: n.outlineRow === 'option',

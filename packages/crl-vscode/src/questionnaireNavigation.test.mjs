@@ -18,7 +18,7 @@ import {computeFlagPlacement} from './flagPlacement.ts';
 import ts from 'typescript';
 import {transformSync} from 'esbuild';
 import {COCKPIT_WEBVIEW_SCRIPT} from './correspondenceCockpit.ts';
-import {FLOW_STYLE} from './flowPaneHtml.ts';
+import {FLOW_STYLE,expandQuestionInputs,renderFlowPane} from './flowPaneHtml.ts';
 import {PaneRevealCoordinator} from './paneRevealCoordinator.ts';
 import {initialState,reduce} from './correspondenceEngine.ts';
 import {uncertaintyGuardCandidates,uncertaintyGuardExpanded} from './uncertaintyGuardDisplay.ts';
@@ -248,6 +248,103 @@ it('follows the linked route even when the user clicked a visible copy on a diff
  expect(h.messages.filter(m=>m.type==='flagHl'&&m.reveal)).toMatchObject([{preferred:'render-root'}]);
  expect(c.reviewer.id).toBe('next');
 });
+// REFACTOR:grounded: a source can be both the question a condition tests and an
+// input to other conditions. Exercise the real renderer, including a NOT outline.
+function renderedFlagHost({lastDirect=false,collapsed=false,middle='not'}={}){
+ const h=flagHost(),{c,view,flag}=h;
+ const source={lib:'L',name:'A',nodeKey:'a',hasLocalCode:true,definitionRefs:[]};
+ const helper={lib:'L',name:'Summary',nodeKey:'helper',definitionKind:'definition-is',definitionRefs:['a','b']};
+ const alias={lib:'L',name:'Alias',nodeKey:'alias',definitionKind:'defined-as',definitionRefs:['a']};
+ const concepts=[alias,source,{...source,name:'B',nodeKey:'b'},helper];
+ const when=(key,ref,children=[])=>({nodeKey:key,nodeId:key,lib:'L',decision:'D',kind:'when',label:key,refKeys:[ref],location:{},children});
+ const middleRef=middle==='nested-input'?'helper':middle==='definition'||middle==='nested-definition'?'alias':'a';
+ const structure=[{nodeKey:'root',lib:'L',decision:'D',location:{},children:[
+  when('before','helper',[when('middle',middleRef,[when('after',lastDirect?'a':'helper')])])
+ ]}];
+ const leaf={kind:'leaf',nodeKey:'a',lib:'L',name:'A',isSource:true};
+ const criterion=operand=>({kind:'criterion',name:'Check',lib:'L',bodyHash:'x',operand});
+ const expr=middle==='criterion'?criterion(leaf)
+  :middle==='nested-criterion'?{kind:'not',operand:criterion(leaf)}
+  :middle==='nested-input'?{kind:'not',operand:{kind:'leaf',nodeKey:'helper',lib:'L',name:'Summary',isSource:false}}
+  :middle==='nested-definition'?criterion({kind:'leaf',nodeKey:'alias',lib:'L',name:'Alias',isSource:false,composite:leaf})
+  :{kind:'not',operand:leaf};
+ const guardOutlines=new Map(middle==='definition'?[]:[['middle',{expr}]]);
+ const defExpr=(_,name)=>name==='Alias'?{...alias,hasDefinedAs:true,body:{kind:'not',operand:{
+  kind:'ref',ref:{...source,hasCodeIs:true,leafEligible:true,crossLib:false}
+ }}}:undefined;
+ const options={concepts,guardOutlines,defExpr};
+ const expandedGuardWhens=collapsed?new Set():expandQuestionInputs(new Set(),[],structure,options,{library:'L',concept:'A'});
+ const rendered=renderFlowPane(structure,{...options,expandedGuardWhens});
+ Object.assign(view,rendered);
+ const route={terminalKind:'produced',nodeKeys:['root','before','middle','after','terminal'],terminalId:'route',gaps:[]};
+ c.routesForCase=()=>[route];
+ const badges=c.flagPlacementFor(view,[flag]).gids;
+ const matches=c.keysForBadges(view,badges);
+ const byOwner=Object.fromEntries(matches.map(key=>[view.focusNodes[key].owner,view.anchors[key]?.scrollTo??view.focusNodes[key].containerGid]));
+ expect(badges).toHaveLength(3);
+ expect(Object.keys(byOwner).sort()).toEqual(['after','before','middle']);
+ for(const gid of badges)c.flagsByGid.set(gid,[flag]);
+ return {...h,route,byOwner,reveals:()=>h.messages.filter(m=>m.type==='flagHl'&&m.reveal)};
+}
+it('finds the direct question between two INPUT uses without removing their flags',async()=>{
+ const h=renderedFlagHost(),{c,byOwner}=h;
+ await h.open();h.ack();
+ await c.openNodeFlags(byOwner.before,'validation');
+ await c.openNodeFlags(byOwner.after,'validation');
+ expect(h.reveals().map(m=>m.preferred)).toEqual(Array(3).fill(byOwner.middle));
+ expect(h.reveals()[0].gids).toHaveLength(3);
+});
+it('uses the earliest direct question even when another direct badge was clicked',async()=>{
+ const h=renderedFlagHost({lastDirect:true,middle:'criterion'});
+ await h.open();h.ack();
+ await h.c.openNodeFlags(h.byOwner.after,'validation');
+ expect(h.reveals().map(m=>m.preferred)).toEqual([h.byOwner.middle,h.byOwner.middle]);
+});
+it('keeps the first match when the NOT is inside a definition, and prefers a plain guard when present',async()=>{
+ for(const lastDirect of [false,true]){
+  const h=renderedFlagHost({middle:'definition',lastDirect});
+  await h.open();h.ack();
+  expect(h.reveals().at(-1)?.preferred).toBe(lastDirect?h.byOwner.after:h.byOwner.before);
+ }
+});
+it('does not promote an INPUT under NOT or an inlined helper body to a direct question',async()=>{
+ for(const middle of ['nested-input','nested-definition']){
+  const h=renderedFlagHost({middle,lastDirect:true});
+  await h.open();h.ack();
+  expect(h.reveals().at(-1)?.preferred,middle).toBe(h.byOwner.after);
+ }
+});
+it('prefers the direct question within the displayed pin and table, including rolled up inputs',async()=>{
+ const h=renderedFlagHost({collapsed:true}),{c,view,route,flag,byOwner}=h;
+ c.reviewer.id='next';
+ c.pinnedCards={caseId:'next',epoch:c.indexVersion,traversal:{route}};
+ await h.open();
+ expect(h.reveals().at(-1)?.preferred).toBe(byOwner.middle);
+ c.pinnedCards.traversal.route={...route,nodeKeys:['root','middle']};
+ await h.open();
+ expect(h.reveals().at(-1)?.preferred).toBe(byOwner.middle);
+ await c.openNodeFlags(byOwner.before,'validation');
+ expect(h.reveals().at(-1)?.preferred).toBe(byOwner.before);
+ c.pinnedCards=undefined;
+ const row={mounted:true,caseId:'next',expanded:new Set(),row:{pathKeys:route.nodeKeys},view:{...view}};
+ c.branchSessionCurrent=s=>s===row;
+ c.decisionTable={suspended:false,sessions:new Map([['row',row]])};
+ const sent=[];c.postBranch=(s,m)=>{if(s===row&&m.type==='flagHl'&&m.reveal)sent.push(m.preferred);};
+ await c.navigateToFlag(flag,c.flagNavigationGuard(row),row);
+ expect(sent).toEqual([byOwner.middle]);
+});
+it.each([
+ ['criterion','middle'],['nested-criterion','middle'],['nested-definition','after']
+])('checks direct use inside a folded pinned %s without opening it',async(middle,expected)=>{
+ const h=renderedFlagHost({collapsed:true,middle,lastDirect:true});
+ h.c.reviewer.id='next';
+ h.c.pinnedCards={caseId:'next',epoch:h.c.indexVersion,traversal:{route:h.route}};
+ await h.open();
+ expect(h.reveals().at(-1)?.preferred).toBe(h.byOwner[expected]);
+ const [folded]=h.view.criterionOccurrences;
+ expect(folded.collapsed).toBe(true);
+ expect(folded.occurrenceKey==='middle').toBe(middle!=='nested-criterion');
+});
 function repeatedQuestionFlagHost(){
  const h=flagHost(),{c,view,flag}=h;
  // The Uncertainty copy is rendered first even though it is last on the case route.
@@ -263,7 +360,20 @@ function repeatedQuestionFlagHost(){
  }
  return {...h,route,reveals:()=>h.messages.filter(m=>m.type==='flagHl'&&m.reveal)};
 }
-it('scrolls to the first flagged question on the case route on initial, repeat and tree badge clicks',async()=>{
+it('prefers a direct question to an input of the same guard, ignoring a direct copy off the route',async()=>{
+ const h=repeatedQuestionFlagHost(),{c,view}=h;
+ view.focusNodes['off-route-input'].directQuestions=[['L','A']];
+ view.focusNodes['clinical-input'].directQuestions=[['L','B'],['Other','A']];
+ view.focusNodes['clinical-direct']={owner:'clinical',parent:'clinical',directQuestions:[['L','A']]};
+ view.anchors['clinical-direct']={scrollTo:'direct-badge',segmentIds:['direct-badge']};
+ view.conceptOccurrences.push({gid:'direct-badge',lib:'L',name:'A'});
+ c.flagsByGid.set('direct-badge',[h.flag]);
+ await h.open();h.ack();
+ await c.openNodeFlags('clinical-badge','validation');
+ await c.openNodeFlags('direct-badge','validation');
+ expect(h.reveals().map(m=>m.preferred)).toEqual(Array(3).fill('direct-badge'));
+});
+it('falls back to the first route match on initial, repeat and badge clicks when direct use is unknown',async()=>{
  const h=repeatedQuestionFlagHost();
  await h.open();h.ack();
  await h.open();
