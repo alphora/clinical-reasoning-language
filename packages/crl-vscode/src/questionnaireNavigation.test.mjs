@@ -147,6 +147,24 @@ it('reveals a case flag after expansion once, with no competing terminal scroll,
  expect(h.forms.at(-1)).toBeUndefined();expect(h.shows.at(-1)).toBeUndefined();
  expect(h.messages.at(-1)).toMatchObject({type:'flagHl',gids:[]});
 });
+it('opens a live flagged occurrence from the case and badge even after its case reaches another result',async()=>{
+ const h=flagHost(),{c,flag,view}=h;
+ const leaf={kind:'action',actionKind:'recommend-activity',nodeId:'action[0]',nodeKey:'unmet',
+  refKeys:['["L","activity","Unmet",null]'],children:[]};
+ c.anchorCtx.decisions=[{decision:'D',lib:'L',children:[leaf]}];
+ flag.anchor={scope:'decision',name:'D',library:'L',occurrenceKey:'action[0]~(top)→L:Unmet'};
+ view.anchors.unmet={scrollTo:'render-unmet',segmentIds:['render-unmet']};
+ c.flagsByGid=new Map([['render-unmet',[flag]]]);
+ await h.open();
+ h.ack();c.driveFlagNodeHighlight();
+ expect(c.reviewer.id).toBe('next');
+ const reveals=()=>h.messages.filter(m=>m.type==='flagHl'&&m.reveal);
+ const saved={gids:['render-unmet'],preferred:'render-unmet'};
+ expect(reveals()).toMatchObject([saved]);
+ c.closeFlagActionView();
+ await c.openNodeFlags('render-unmet','validation');
+ expect(reveals()).toMatchObject([saved,saved]);
+});
 it('reveals the question once without lighting a different case when the linked example is outside the list',async()=>{
  const h=flagHost(),{c}=h;
  c.reviewer.cases=[];c.reviewer.showFlag=id=>h.shows.push(id);

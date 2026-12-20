@@ -1,10 +1,10 @@
 # Flag questions and change reports
 
-CRL 6.4.46 introduces these additions. Pipeline producers must check that their pinned toolchain’s actual MCP schema and SDK exports include them; a package version string alone is not a capability check. CRL 6.4.45 does not provide this contract.
+CRL 6.4.46 introduced structured questions and artifact-local change summaries. Pipeline producers must check the MCP schema and SDK exports in their pinned toolchain for these capabilities.
 
 ## When Nautilus deletes a flagged question
 
-The Nautilus agent runs the following command on the updated candidate after preparing the regression cases and MV lists, before SaveCodify.
+CRL 6.4.65 adds `crl-reassign-mv-flags`. The Nautilus agent runs it on the updated candidate after preparing the regression cases and MV lists, before SaveCodify.
 
 ```sh
 crl-reassign-mv-flags --project <candidate-root> --apply --json

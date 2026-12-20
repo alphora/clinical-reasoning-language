@@ -1,8 +1,22 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.64.
+Updates since CRL 6.4.41 through 6.4.65.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.65 — Find the right question in the Decision Tree
+
+### Go straight to a flagged question
+
+Open a flag in Case Reviewer to bring the flagged question into view in the Decision Tree\. If a question was removed during reprocessing, look for its flag on the linked case’s result\. The original request and review status stay with the flag\.
+
+### Choose a branch by case name
+
+When a question appears in several places, use the case name and the line below it to choose the branch you want to review\. Look for “Current case” to stay on the case you have open\.
+
+![The picker shows two branches for the current upper blepharoplasty case\. One refers to uncertainty and the other to functional necessity\.](question-case-picker.png)
+
+The same question appears on two branches of this example case\. The second line tells you where each choice leads\.
 
 ## 6.4.64 — Review saved cases after an update
 

@@ -1,3 +1,18 @@
+## 6.4.65 maintenance review, schema 2.55
+
+REFACTOR:grounded. The audit baseline is 16dde79347a2d23032b44eeb443153f1b63a80bc.
+The reviews below cover the interval through 469702cd2ea7867289ac409b712b0438ede55217.
+This review covers the remaining changes through 850596489cd0a22c327d5b7a007da1a77a564eab
+and the release metadata. The content hash remains
+c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e.
+The test inventory has 408 matching @kit lines at both revisions and no changed tags.
+
+| Changes and checks | Disposition |
+|---|---|
+| crl-vscode correspondenceCockpit, flowPaneHtml, unpinnedTreeFocus and its webview. decisionTableHost, interactiveCockpitReview, questionnaireNavigation and flagDrawerPan checks. Bleph README | Viewer behavior. A flag reveals its target on the selected branch. The question picker labels occurrences by case and distinguishes repeated uses. The zoomed navigation and repeated-question checks concern focus, scrolling and labels. No authoring syntax, case identity or selection contract changes. |
+| cli/run-reassign-mv-flags, flags/reassignMvFlags and its tests, bin and lock entries, docs/mv-flag-review-contract.md | Reprocessing and save operations. Fixtures cover linked concept and decision targets, delegation, retained live targets, answer terminology, missing and paused cases, multiple actions, unlinked flags and redirected storage. Only an orphan with a single resolved terminal can move. Check mode reports orphans without writing. Existing case identity and decision guidance still applies. The command uses local execution for placement and makes no native evaluation claim. |
+| Version manifests, notes, picker screenshot and ledger | Delivery metadata and review instructions. The kit, language, emission, runtime and MCP guidance keep their existing scope. |
+
 ## 6.4.64 maintenance review, schema 2.55
 
 REFACTOR:grounded. Reviewed the interval from 16dde79347a2d23032b44eeb443153f1b63a80bc

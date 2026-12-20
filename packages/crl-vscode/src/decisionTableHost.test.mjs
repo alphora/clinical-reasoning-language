@@ -87,7 +87,7 @@ test('production off-page flag navigation preserves current and dormant drafts p
  let currentCel='policy.cel',flagStateError=false,flagStateNote,flagStoreWarning=false;const flag={id:'off-page',anchor:{},fields:{}};
  const flagsList=[flag],flagPickItem=flag=>({flag}),guardDrawerDiscard=async()=>true,flagNote=message=>{throw Error(message)},vscode={window:{showQuickPick:async items=>items[0]}};
  const flagPlacementFor=()=>({gids:['other']}),snapshotCapture={settleEmpty(){}},syncQuestionnaireDefaults=()=>{};const opened=[];
- let branchQuestionnaireOwner=deps.rows[0],flagDrawerSession,flagFocus,scrollSuppressPane,unpinnedFocus,routeSelectionRequest=0;
+ let branchQuestionnaireOwner=deps.rows[0],flagDrawerSession,flagFocus,scrollSuppressPane,unpinnedFocus,pinnedCards,routeSelectionRequest=0;
  const CASE_FIELD='mv-case-id',cockpitDisposed=false,interactiveQuestionnaire={assessment:{},refreshReview(){}},reviewer={cases:[],showFlag(){}};
  const resolveAnchor=()=>({state:'orphaned'}),anchorCtx={},isDeepStrictEqual=Object.is,randomUUID=()=> 'click',flagChangeSummaries={clear(){}};
  views.get('tree').panel.reveal=()=>{};views.get('tree').anchors={};

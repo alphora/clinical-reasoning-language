@@ -5820,8 +5820,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     // Keep the stable key before case selection replaces the SVG.
     const clicked=gid && keysForBadges(origin,[gid])[0];
     if(!session && decisionTable&&!decisionTable.suspended)suspendDecisionTable();
-    // The case can have multiple terminals. Its default scroll must never win
-    // over the condition the user asked to see.
+    // Opening a flag chooses its own scroll target after the case loads.
     const prior=scrollSuppressPane;
     scrollSuppressPane='tree';
     try { reviewer.showFlag(flag.id,true); }
@@ -5858,7 +5857,11 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const target=(clicked && targets.find(inClickedGroup)) || (specific && keys ? targets[0] : undefined);
     const route=routes?.length===1 ? routes[0] : undefined;
     const result=route?.terminalKind==='produced' && !route.gaps.length ? route.nodeKeys.at(-1) : undefined;
-    const preferred=target??result;
+    // A saved decision occurrence can still be live after the case changes
+    // result. In the full tree, reveal the same node that carries its badge.
+    const savedNode=!branch && !pinnedCards && hit.state==='live' && hit.nodeKey && view.anchors[hit.nodeKey]
+      ? hit.nodeKey : undefined;
+    const preferred=savedNode??target??result;
     flagFocus={id:flag.id,token:randomUUID(),revealTree:!!preferred || !routes,nodeKey:preferred};
     tree.panel.reveal(undefined,true);
     flagChangeSummaries.clear();
