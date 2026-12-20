@@ -137,9 +137,10 @@ export const UNPINNED_TREE_FOCUS_STYLE = `
 [data-tree-traversal-nav][aria-disabled="true"]{opacity:.35;cursor:default}
 .tree-focus-node>.flow-ring{display:inline}.tree-focus-node>rect{stroke-width:2.5}
 .tree-focus-node.flow-ext>rect,.tree-focus-node.flow-more>rect{stroke:var(--vscode-focusBorder,#3794ff)}
-.flow-unpinned-focus [data-flow-key]:not(.tree-focus-selected)>rect{filter:none!important}
-.flow-unpinned-focus [data-flow-key].tree-focus-selected>rect{filter:drop-shadow(0 0 5px var(--flow-focus-color,#fff)) drop-shadow(0 0 2px var(--flow-focus-color,#fff))!important}
-.flow-unpinned-focus .flow-input-row.tree-focus-selected>.flow-ring>rect{filter:drop-shadow(0 0 5px var(--flow-focus-color,#fff)) drop-shadow(0 0 2px var(--flow-focus-color,#fff))}
+/* Glow from the hollow ring so translucent verdicts stay readable. External and more stubs have no ring. */
+.flow-unpinned-focus [data-flow-key]>rect{filter:none!important}
+.flow-unpinned-focus .tree-focus-selected>.flow-ring>rect,
+.flow-unpinned-focus .tree-focus-selected:is(.flow-ext,.flow-more)>rect{filter:drop-shadow(0 0 5px var(--flow-focus-color,#fff)) drop-shadow(0 0 2px var(--flow-focus-color,#fff))!important}
 .flow-unpinned-focus .flow-row.this-node:not(.tree-focus-selected)>rect{stroke:var(--vscode-descriptionForeground,#888);stroke-width:1}
 `;
 

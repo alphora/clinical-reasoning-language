@@ -11,6 +11,7 @@ import {casePickerNames} from './caseDisplayName.ts';
 import {pickerFlagImage} from './reviewFlagIcon.ts';
 import {executionRoutes} from './executionRoutes.ts';
 import {treeTraversal} from './unpinnedTreeFocus.ts';
+import {UNPINNED_TREE_FOCUS_STYLE} from './unpinnedTreeFocusWebview.ts';
 import {buildRuntimeRefIndex} from './failedCriterionPeek.ts';
 import {resolveThisNode} from './thisNodeMarker.ts';
 import {computeFlagPlacement} from './flagPlacement.ts';
@@ -592,6 +593,26 @@ it.skipIf(!browserExecutable)('tree groups start dashed and toggle on and off ev
   expect(await paint()).toEqual([false,'flow-condition-false',true]);
   await key(' ');
   expect(await paint()).toEqual([true,null,false]);
+ }finally{await browser.close();}
+},30000);
+it.skipIf(!browserExecutable)('tree focus glows on the hollow ring and leaves the verdict behind the label untouched',async()=>{
+ const browser=await browserFixture(html('<style>'+FLOW_STYLE+UNPINNED_TREE_FOCUS_STYLE+'</style>'));
+ try{
+  const send=m=>browser.evaluate(`window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(m)}}))`);
+  const row=(key,classes)=>`<g data-flow-key="${key}" class="${classes}"><rect width="130" height="32"/><g class="flow-ring"><rect width="134" height="36"/></g></g>`;
+  await send({type:'render',gen:4,indexVersion:1,mode:'medical-validation',
+   html:`<svg class="flow-svg">${row('q','flow-row flow-leaf review-pass')}${row('inputs','flow-outline flow-input-row')}</svg>`});
+  const focus=key=>send({type:'unpinnedTreeFocus',gen:4,key,token:key,nodeKeys:['q','inputs'],operands:[],conditions:[]});
+  const read=key=>browser.evaluate(`(()=>{
+   const n=document.querySelector('[data-flow-key="${key}"]'),body=getComputedStyle(n.querySelector(':scope>rect'));
+   const ring=n.querySelector('.flow-ring>rect'),style=getComputedStyle(ring);
+   return [body.filter,body.fillOpacity,style.fill,ring.getBoundingClientRect().width>0,style.filter];
+  })()`);
+  await focus('q');
+  expect(await read('q')).toEqual(['none','0.2','none',true,expect.stringContaining('drop-shadow')]);
+  await focus('inputs');
+  expect(await read('q')).toEqual(['none','0.2','none',true,'none']);
+  expect((await read('inputs'))[4]).toContain('drop-shadow');
  }finally{await browser.close();}
 },30000);
 it.skipIf(!browserExecutable)('Case Reviewer brings the exact terminal into view once, without resetting a subsequent pan',async()=>{
