@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { transformSync } from 'esbuild';
 import { runInNewContext } from 'node:vm';
 import { expect, test } from 'vitest';
+import { displayDetermination } from '@smile-digital-health/crl';
+import { casePickerNames } from './caseDisplayName.ts';
 
 // Execute the actual host action with controlled async chooser/discard boundaries.
 const source = readFileSync(new URL('./correspondenceCockpit.ts', import.meta.url), 'utf8');
@@ -11,12 +13,12 @@ const other = source.match(/function chooseOtherCaseFlag\([\s\S]*?\n  \}/)[0];
 const js = transformSync([guard,other,action].join('\n'), { loader: 'ts', target: 'es2022' }).code;
 function setup() {
   const tree = { gen: 3, acked:true, reveals: { r: { nodeKey: 'n' } }, flaggableGids: ['g'] };
-  const created = [], opened = [], choices = [{ kind: 'concept', label: 'Concept' }, { kind: 'decision', label: 'This condition' }];
+  const created = [], opened = [], choices = [{ kind: 'concept', shortLabel: 'Concept' }, { kind: 'decision', label: 'This condition (L:A/L:B)', shortLabel: 'This condition' }];
   const state = {
     views: new Map([['tree', tree]]), mode: 'medical-validation', indexVersion: 1, currentCel: 'policy.cel',
     cockpitDisposed:false,routeSelectionRequest:0,interactiveQuestionnaire:{assessment:{}},
     // REFACTOR:grounded: the clicked case is captured before the scope chooser.
-    treeFlagCase:()=> 'case-A', reviewer:{id:'case-A'}, CASE_FIELD:'mv-case-id', flagsByGid: new Map(), flagTargetChoices: () => choices,
+    treeFlagCase:()=> 'case-A', reviewer:{id:'case-A',cases:[{id:'case-A',title:'First assessment'}]}, CASE_FIELD:'mv-case-id', flagsByGid: new Map(), flagTargetChoices: () => choices,
     flagNote: () => {}, openNodeFlags: gid => opened.push(gid), openFlagDrawer: draft => created.push(draft),
     guardDrawerDiscard: async () => true,
     vscode: { window: { showQuickPick: async items => items[1] } },
@@ -25,8 +27,36 @@ function setup() {
   return { tree, state, run, created, opened, choices };
 }
 test('grey flag retains concept versus occurrence choice; yellow opens without creating', async () => {
-  const s = setup(); await s.run('r','g',3); expect(s.created[0].target).toBe(s.choices[1]);
+  const s = setup();
+  s.state.vscode.window.showQuickPick=items=>{
+    expect(items[1]).toMatchObject({label:'$(flag) This condition',description:'First assessment'});
+    return items[1];
+  };
+  await s.run('r','g',3); expect(s.created[0].target).toBe(s.choices[1]);
   s.state.flagsByGid.set('g', [{category:'validation'}]); await s.run('r','g',3); expect(s.opened).toEqual(['g']); expect(s.created).toHaveLength(1);
+});
+test('flag picker identifies linked cases, short targets and lookalikes without displaying paths',()=>{
+  const functions=source.match(/function flagPickItems\([\s\S]*?\n  \}/)[0];
+  const {state}=setup();
+  const crlNav=['certify.Met','certify.Met','when Eligibility','when QRS/PR'].map((label,i)=>({nodeKey:'node'+i,label}));
+  const items=runInNewContext(transformSync(functions,{loader:'ts'}).code+'\nflagPickItems',{
+    ...state, casePickerNames, displayDetermination, anchorCtx:{}, state:{index:{crlNav}},
+    resolveAnchor:a=>a.nodeKey?{state:'live',nodeKey:a.nodeKey}:{state:'orphaned'},
+    isOpen:f=>f.status==='open', vscode:{ThemeIcon:class{},ThemeColor:class{}}
+  });
+  const flag={tag:'Clarification',gist:'Check the wording',status:'open',fields:{'mv-case-id':'case-A'},
+    anchor:{name:'Decision',nodeKey:'node0',occurrenceKey:'when[0]~L:Root/L:Eligibility→L:certify.Met'}};
+  const other={...flag,anchor:{...flag.anchor,nodeKey:'node1',occurrenceKey:'when[1]~L:Root/L:Other→L:certify.Met'}};
+  const unlinked={...flag,fields:{ref:'Review 6'},anchor:{name:'Eligibility'},status:'resolved'};
+  const criterion={...flag,anchor:{name:'Decision',nodeKey:'node2',occurrenceKey:'when[2]~criterion(L:Eligibility)'}};
+  const slash={...flag,anchor:{name:'Decision',nodeKey:'node3',occurrenceKey:'when[3]~L:QRS/PR'}};
+  const orphan={...flag,anchor:{name:'Decision',occurrenceKey:'when[4]~L:Old'}};
+  const rows=items([flag,other,unlinked,criterion,slash,orphan]);
+  expect(rows[0]).toMatchObject({label:'First assessment',description:'Met · open',detail:'Clarification — Check the wording'});
+  expect(rows[1].description).toBe('Met · open · Flag 2');
+  expect(rows[1].flag).toBe(other);
+  expect(rows[2]).toMatchObject({label:'Clarification — Check the wording',description:'Eligibility · resolved · Review 6'});
+  expect(rows.slice(3).map(row=>row.description)).toEqual(['when Eligibility · open','when QRS/PR · open','Decision · open']);
 });
 test('stale generation and unknown targets cannot create flags', async () => {
   const s = setup(); await s.run('r','g',2); await s.run('missing','g',3); await s.run('r','missing',3);

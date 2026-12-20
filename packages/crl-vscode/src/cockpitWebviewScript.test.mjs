@@ -919,7 +919,7 @@ check("#203 Slice B + GAP 3: nodeMenu offers verdict + one 'Add flag on <target>
   assert.match(m[1], /if \(choices\.length === 0 && !isCriterion\) \{ if\(hasCaseVerdict\)await nodeVerdictMenu\(revealKey,session\);return; \}/); // not flaggable AND not a criterion → verdict only (#224 Slice 2b)
   assert.match(m[1], /Set case verdict/);
   assert.match(m[1], /choices\.map\(\(c\) =>/); // one menu item per target choice
-  assert.match(m[1], /Add flag on \$\{c\.label\}/); // labeled per choice
+  assert.match(m[1], /Add flag on \$\{c\.shortLabel\}/); // human scope, without an occurrence signature
   assert.match(m[1], /const ver = indexVersion/); // ver/cel captured BEFORE the menu
   assert.match(m[1], /openFlagDrawer\(\{ target: pick\.choice \},session,caseId\)/); // capture both the resolved target and case
 });
@@ -1527,8 +1527,8 @@ check("node-filter: openNodeFlags — single-skip on length===1, >1 filtered pic
   assert.match(m[1], /const live = flagsList\.find\(\(f\) => f\.id === snap\.id\);/);
   assert.match(m[1], /if \(!live && !flagStoreWarning\) return flagNote\("the flag changed on disk/);
   assert.match(m[1], /await navigateToFlag\(snap,current,session,gid\);/);
-  // >1 → a filtered QuickPick with a post-pick stale guard + a shared flagPickItem
-  assert.match(m[1], /const items = flags\.map\(flagPickItem\);/);
+  // >1 → a filtered QuickPick with a post-pick stale guard + shared flagPickItems
+  assert.match(m[1], /const items = flagPickItems\(flags\);/);
   assert.match(m[1], /showQuickPick\(items, \{ placeHolder: "Flags on this node/);
   assert.match(m[1], /if \(indexVersion !== ver \|\| currentCel !== cel \|\| mode !== "medical-validation"\) return flagNote\("policy changed/);
 });
@@ -1588,9 +1588,9 @@ check("drawer gold accent (disc 361): the GOLD header accent is on `.flag-drawer
   assert.ok(!/\.flag-action-drawer \.flag-head\{/.test(COCKPIT_SRC), "the accent is no longer action-drawer-only (create drawer needs it too)");
 });
 
-check("picker: flagPickItem colors the glyph by status via a ThemeIcon+ThemeColor (open=charts.orange, resolved=charts.green); no emoji in the label", () => {
-  const m = COCKPIT_SRC.match(/const flagPickItem = \(f: MvFlag\)[\s\S]*?\n  \};/);
-  assert.ok(m, "flagPickItem body");
+check("picker: flagPickItems colors the glyph by status via a ThemeIcon+ThemeColor (open=charts.orange, resolved=charts.green); no emoji in the label", () => {
+  const m = COCKPIT_SRC.match(/function flagPickItems\([\s\S]*?\n  \}/);
+  assert.ok(m, "flagPickItems body");
   assert.match(m[0], /iconPath: new vscode\.ThemeIcon\(resolved \? "pass" : "flag", new vscode\.ThemeColor\(resolved \? "charts\.green" : "charts\.orange"\)\)/);
   assert.ok(!/["`]✓["` ]|⚑/.test(m[0]) || !m[0].includes("? \"✓\""), "no status emoji baked into the label");
 });

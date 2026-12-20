@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import {isDeepStrictEqual} from 'node:util';
 import {resolveAnchor,resolveCelSuite,projectCaseList,buildSuiteExecutionModel,caseViewKey} from '@smile-digital-health/crl';
 import {terminalFlagCounts} from './interactiveReview.ts';
+import {casePickerNames} from './caseDisplayName.ts';
 import {pickerFlagImage} from './reviewFlagIcon.ts';
 import {executionRoutes} from './executionRoutes.ts';
 import {treeTraversal} from './unpinnedTreeFocus.ts';
@@ -91,7 +92,7 @@ function pickerMarks(item){
 }
 function terminalHost(ids){
  const h=reviewNavigationHost(),{c,view}=h,calls=[];
- Object.assign(c,{cockpitDisposed:false,flagsList:[],terminalFlagCounts,pickerFlagImage,vscode:{Uri:{parse:value=>value},window:{
+ Object.assign(c,{cockpitDisposed:false,flagsList:[],casePickerNames,terminalFlagCounts,pickerFlagImage,vscode:{Uri:{parse:value=>value},window:{
   showQuickPick:async items=>{calls.push(items);return items[1];},
   showWarningMessage:async()=>{calls.push('confirm');},
   setStatusBarMessage:()=>calls.push('empty'),showErrorMessage:error=>{throw Error(error);},

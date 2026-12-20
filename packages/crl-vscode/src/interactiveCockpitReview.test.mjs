@@ -11,6 +11,7 @@ import {resolveSourceWordingTarget} from './presentationProposal.ts';
 import {setAllReviewState} from './medicalValidationStore.ts';
 import {overlayQaRequests,questionFlagTarget} from './qaFlagEditing.ts';
 import {branchMessageIsCurrent} from './decisionTableSessions.ts';
+import {casePickerNames} from './caseDisplayName.ts';
 import {buildQaEditFlag,emitCrlBundle} from '@smile-digital-health/crl';
 import {fileURLToPath} from 'node:url';
 const file=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ast=ts.createSourceFile('host.ts',file,ts.ScriptTarget.Latest,true);
@@ -24,7 +25,7 @@ function fixture(){
  const target={view:{gen:2,acked:true,panel:{reveal:()=>actions.push(['reveal'])},focusNodes:{key:{owner:'owner',outline:true},owner:{owner:'owner',parent:''}},criterionOccurrences:[],reveals:{reveal:{nodeKey:'key'}}},session:undefined,key:'key',gid:'gid'};
  const wording={filePath:'E:/fixture/src/crl/policy.crl',library:'L',concept:'A',baseline:'source',questionText:'Question',questionDescription:'Description',owners:{questionText:{contexts:[]}},scopeLabel:'Default'};
  const c=vm.createContext({basename,dirname,relative,isAbsolute,sep,isDeepStrictEqual,randomUUID:()=>String(payloads.length+1),
-  cockpitDisposed:false,indexVersion:1,mvRevision:1,mvSidecarPath:'sidecar',mode:'medical-validation',currentCel:context.cel,
+  cockpitDisposed:false,indexVersion:1,mvRevision:1,mvSidecarPath:'sidecar',mode:'medical-validation',currentCel:context.cel,casePickerNames,
   anchorCtx:undefined,flagFocus:undefined,reviewer:{id:'one',cases:[{id:'one',title:'Initial assessment'},{id:'other',title:'Follow-up visit'}]},CASE_FIELD:'mv-case-id',questionFlagsByOwner,
   routesForCase:id=>c.entries.filter(entry=>entry.caseId===id).map(entry=>entry.route),
   reviewByCaseId:{},notesByCaseId:{},crlStructure:[{nodeKey:'root',lib:'L',decision:'D',children:[{nodeKey:'owner',children:[]}]}],
@@ -241,7 +242,7 @@ it('reveals a shared flag in the active form’s row without assigning it to tha
  expect(flag.fields).toEqual({});
 });
 it('labels repeated question occurrences with case names and keeps the exact target across shared and uncovered branches',async()=>{
- const {c,context,target}=fixture(),view=target.view;
+ const {c,context,target,actions}=fixture(),view=target.view;
  const keys=['leaf:["first"]','leaf:["second"]','leaf:["third"]'];
  c.reviewer.cases.unshift({id:'shared',title:'Another initial assessment'});
  c.entries.push({caseId:'shared',route:c.entries[0].route});
@@ -268,6 +269,24 @@ it('labels repeated question occurrences with case names and keeps the exact tar
  };
  expect(await pick()).toMatchObject({gid:'g1',key:keys[1]});
  expect(c.reviewer.id).toBe('one');
+ context.caseId='one';
+ const form=context.result;
+ c.vscode.window.showQuickPick=(items,config)=>{
+  expect(config.placeHolder).toContain('case name');
+  expect(items.map(i=>i.label)).toEqual(['Initial assessment','Another initial assessment','Follow-up visit','No matching review case']);
+  expect(items[0].description).toContain('Current case');
+  expect(items[1].description).not.toContain('Current case');
+  expect(items[3].description).toContain('Branch 3');
+  for(const {label,description,detail} of items)expect([label,description,detail].join(' ')).not.toMatch(/leaf:|Default|\["|→/);
+  return items.find(i=>i.label==='Another initial assessment');
+ };
+ await c.interactiveQuestionAction(context,'focus','q');
+ expect(actions).toContainEqual(['focus',keys[0]]);
+ expect(context.result).toBe(form);expect(context.caseId).toBe('one');expect(c.reviewer.id).toBe('one');
+ view.reveals={again:{nodeKey:keys[0]}};
+ c.vscode.window.showQuickPick=items=>{expect(items).toHaveLength(3);return items[0];};
+ await c.interactiveQuestionAction(context,'flag','q');
+ expect(actions).toContainEqual(['flag','again','g0',2,'validation',undefined,'one',false]);
  for(const [i,name] of ['First requirement','Second requirement'].entries()){
   view.criterionOccurrences.push({occurrenceKey:'group'+i,name});
   view.focusNodes['group'+i]={parent:'root',owner:'root'};
@@ -279,8 +298,41 @@ it('labels repeated question occurrences with case names and keeps the exact tar
   return items[0];
  };
  expect(await pick()).toMatchObject({gid:'g0',key:keys[0]});
+ c.reviewer.cases[0].title='Initial assessment';
+ c.vscode.window.showQuickPick=items=>{
+  expect(items.map(i=>i.label).slice(0,4)).toEqual(Array(4).fill('Initial assessment'));
+  expect(new Set(items.slice(0,4).map(i=>i.description)).size).toBe(4);
+  expect(items.slice(0,2).every(i=>i.description.includes('Current case'))).toBe(true);
+  return items[3];
+ };
+ expect(await c.interactiveQuestionTarget(context,{library:'L',concept:'A'},true)).toMatchObject({gid:'g1',key:keys[1]});
  c.vscode.window.showQuickPick=items=>{view.gen++;return items[0];};
  await expect(pick()).rejects.toThrow(/view changed/);
+});
+it('case mapping and verdict choices use review names without changing the selected ID or other panes',async()=>{
+ const {c}=fixture(),lists=[],writes=[];
+ const source=['selectInPrimary','pickVerdictLoop'].map(name=>root.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
+ vm.runInContext(transformSync(source,{loader:'ts',target:'es2022'}).code,c);
+ const ids=['one','other'];
+ Object.assign(c,{scrollSuppressPane:undefined,PANE_TITLE:{cel:'Cases',source:'Source'},labelInPrimary:id=>({label:id+' -> Met',description:'ok'}),
+  pickThenSelect:items=>lists.push(items),scenarioByCaseId:new Map(ids.map(id=>[id,{}])),applyVerdict:(id,s)=>writes.push([id,s])});
+ c.selectInPrimary(ids,'cel');c.selectInPrimary(ids,'source');
+ expect(lists[0].map(i=>[i.label,i.value])).toEqual([['Initial assessment','one'],['Follow-up visit','other']]);
+ expect(lists[1].map(i=>i.label)).toEqual(['one -> Met','other -> Met']);
+ let step=0;
+ c.vscode.window.showQuickPick=items=>{
+  if(++step===1){
+   const rows=items.filter(i=>i.caseId);
+   expect(rows.map(i=>i.label)).toEqual(['Initial assessment','Follow-up visit']);
+   return rows[1];
+  }
+  if(step===2)return items.find(i=>i.state==='pass');
+ };
+ await c.pickVerdictLoop(ids,1,'sidecar');
+ expect(writes).toEqual([['other','pass']]);
+ c.reviewer.cases[1].title='Initial assessment';
+ c.vscode.window.showQuickPick=(_,opts)=>{expect(opts.placeHolder).toBe('Set review verdict — Initial assessment · other');};
+ await c.pickVerdictLoop(['other'],1,'sidecar');
 });
 it('actual occurrence chooser excludes off-row metadata and retains the shared prefix',async()=>{
  const f=fixture(),owner={library:'L',concept:'A'};
@@ -299,8 +351,18 @@ it('actual occurrence chooser excludes off-row metadata and retains the shared p
   return items[1];
  };
  expect((await f.c.interactiveQuestionTarget(f.context,owner)).session.id).toBe('b');
+ a.caseId=b.caseId=f.context.caseId='one';
+ b.row.cases.push({caseId:'one'});
+ f.c.vscode.window.showQuickPick=items=>{
+  expect(items.map(item=>item.label)).toEqual(['Initial assessment','Initial assessment','Follow-up visit']);
+  expect(items[2].description).toContain('Row 2');
+  return items[2];
+ };
+ await f.c.interactiveQuestionAction(f.context,'focus','q');
+ expect(f.actions.find(([action])=>action==='row')[1]).toBe(b);
+ expect(f.context.caseId).toBe('one');expect(b.caseId).toBe('one');expect(f.c.reviewer.id).toBe('one');
  f.c.vscode.window.showQuickPick=pick;f.c.expandQuestionInputs=()=>new Set(['opened']);f.pick(undefined);
- expect(await f.c.interactiveQuestionTarget(f.context,owner)).toBeUndefined();expect(a.expanded.size).toBe(0);expect(b.expanded.size).toBe(0);
+ expect(await f.c.interactiveQuestionTarget(f.context,owner,true)).toBeUndefined();expect(a.expanded.size).toBe(0);expect(b.expanded.size).toBe(0);
  let finish;f.pick(new Promise(resolve=>finish=resolve));const chooser=f.c.interactiveQuestionTarget(f.context,owner);f.c.indexVersion++;finish(undefined);expect(await chooser).toBeUndefined();expect(a.expanded.size).toBe(0);expect(b.expanded.size).toBe(0);
 });
 it('refuses editing a different presentation than the rendered question',async()=>{

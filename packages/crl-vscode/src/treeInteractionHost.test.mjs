@@ -5,6 +5,7 @@ import ts from 'typescript';
 import {transformSync} from 'esbuild';
 import {nodeKey,conceptDeclRef} from '@smile-digital-health/crl';
 import {buildAnswerContributions,contributionsForOccurrences} from './answerContributions.ts';
+import {caseRouteChoices} from './caseDisplayName.ts';
 const source=ts.createSourceFile('cockpit.ts',readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
 const names=['treeTraversalEntries','focusTreeNode','selectTreeTraversal','toggleCriterionExpand','branchOrder','branchNeighbors','pinCards','navigatePinnedBranch','selectRoutesThroughNode','onWebviewMessage','markLeaves','handleDecisionTableMessage','postBranch','questionModeFor','postQuestionMode','publishQuestionModes','closeQuestionPanel','syncQuestionPanel','setQuestionDisplayMode'];
 const bodies=new Map();function visit(n){if(ts.isFunctionDeclaration(n)&&names.includes(n.name?.text)){assert.ok(!bodies.has(n.name.text),'unique production closure '+n.name.text);bodies.set(n.name.text,n.getText(source));}ts.forEachChild(n,visit);}visit(source);
@@ -107,6 +108,20 @@ test('first-route pinning suppresses the selection pan before constructing its c
   dispatch:e=>{calls.push(c.scrollSuppressPane);c.state.selection=e.selection;},branchQuestionnaire:{close:()=>{}},pinCards:()=>calls.push('cards')});
  vm.runInContext(transformSync(bodies.get('selectRoutesThroughNode'),{loader:'ts'}).code,c);
  await c.selectRoutesThroughNode('leaf','pin',true);assert.deepEqual(calls,['tree','cards']);assert.equal(c.scrollSuppressPane,undefined);
+});
+
+test('route picker uses Case Reviewer titles and keeps the exact route behind duplicate names',async()=>{
+ let items;
+ const c=vm.createContext({caseRouteChoices,routeSelectionRequest:0,indexVersion:1,mode:'medical-validation',
+  state:{primary:'cel'},views:new Map([['tree',{gen:2}]]),scrollSuppressPane:undefined,
+  scenarioByCaseId:new Map([['a',{case:{name:'Initial visit -> Met'}}],['b',{case:{name:'Initial visit → Unmet'}}]]),
+  routesForCase:id=>(id==='a'?[1,2]:[3]).map(n=>({nodeKeys:['leaf'],terminalId:'when['+n+']',activity:id==='a'?'Met':'Unmet'})),
+  vscode:{window:{showQuickPick:choices=>{items=choices;return choices[1];}}},dispatch:e=>{c.state.selection=e.selection;}});
+ vm.runInContext(transformSync(bodies.get('selectRoutesThroughNode'),{loader:'ts'}).code,c);
+ await c.selectRoutesThroughNode('leaf');
+ assert.deepEqual(Array.from(items,i=>[i.label,i.description]),[
+  ['Initial visit','a · Met · Route 1'],['Initial visit','a · Met · Route 2'],['Initial visit','b · Unmet']]);
+ assert.equal(c.state.selection.caseId,'a');assert.equal(c.state.selection.routeId,'when[2]');
 });
 
 test('counter and arrow dispatch share the same ordering helper',()=>{

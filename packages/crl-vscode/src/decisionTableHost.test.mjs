@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { createHash } from 'node:crypto';
-import { caseDisplayName } from './caseDisplayName.ts';
+import { caseDisplayName, caseRouteChoices } from './caseDisplayName.ts';
 import { treeTraversalSignature } from './unpinnedTreeFocus.ts';
 import { branchMessageIsCurrent, branchCaptureManifest } from './decisionTableSessions.ts';
 const source=ts.createSourceFile('cockpit.ts',readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ts.ScriptTarget.Latest,true);
@@ -45,12 +45,16 @@ test('production result verdict completion stays with originating contextual cas
 });
 test('production case chooser retains per-case drafts without replacing another RQ owner',async()=>{
  const a=row('a'),b=row('b'),old=a.pin;a.caseId='aCase';a.routeId='aRoute';
- a.row.cases.push({caseId:'aSecond',route:{terminalId:'aSecondRoute',nodeKeys:[]}});a.row.cases[0].route.nodeKeys=[];
+ a.row.cases.push({caseId:'aSecond',route:{terminalId:'aSecondRoute',nodeKeys:['other'],activity:'Unmet'}});
+ Object.assign(a.row.cases[0].route,{nodeKeys:['first','second'],activity:'Met'});
  const h=host(['branchSessionCurrent','chooseBranchCase'],lifetime+`
- let state={index:{crlNav:[]}};const scenarioByCaseId=new Map();const renders=[];const postDecisionTableLayout=()=>{},renderBranchSession=row=>renders.push(row.id),syncQuestionnaireDefaults=()=>{};
- const vscode={window:{showQuickPick:async items=>items[1]}};`,
- `return{choose:chooseBranchCase,renders};`,{rows:[a,b]});
+ const {caseRouteChoices}=deps;const scenarioByCaseId=new Map([['aCase',{case:{name:'Initial visit -> Met'}}],['aSecond',{case:{name:'Return visit → Unmet'}}]]);
+ const renders=[],seen=[];const postDecisionTableLayout=()=>{},renderBranchSession=row=>renders.push(row.id),syncQuestionnaireDefaults=()=>{};
+ const vscode={window:{showQuickPick:async items=>{seen.push(...items);return items[1];}}};`,
+ `return{choose:chooseBranchCase,renders,seen};`,{rows:[a,b],caseRouteChoices});
  await h.choose(a);assert.equal(a.caseId,'aSecond');assert.equal(a.pin,undefined);assert.equal(a.drafts.get(JSON.stringify(['aCase','aRoute'])),old);assert.equal(b.pin.token,'b-pin');assert.deepEqual(h.renders,['a']);
+ assert.deepEqual(h.seen.map(({label,description,detail})=>[label,description,detail]),[['Initial visit','Met · Current',undefined],['Return visit','Unmet',undefined]]);
+ assert.equal(a.routeId,'aSecondRoute');
 });
 test('production final layout ACK is token checked, per row, and does not authorize stale epochs',()=>{
  const a=row('a'),b=row('b');
@@ -85,7 +89,7 @@ test('production off-page flag navigation preserves current and dormant drafts p
  const h=host(['openFlagList','keysForBadges','visibleFlagSession','flagNavigationGuard','navigateToFlag','suspendDecisionTable'],lifetime+`
  decisionTable.visible=['a'];decisionTable.scope={nodeKey:'scope'};decisionTable.offset=20n;
  let currentCel='policy.cel',flagStateError=false,flagStateNote,flagStoreWarning=false;const flag={id:'off-page',anchor:{},fields:{}};
- const flagsList=[flag],flagPickItem=flag=>({flag}),guardDrawerDiscard=async()=>true,flagNote=message=>{throw Error(message)},vscode={window:{showQuickPick:async items=>items[0]}};
+ const flagsList=[flag],flagPickItems=flags=>flags.map(flag=>({flag})),guardDrawerDiscard=async()=>true,flagNote=message=>{throw Error(message)},vscode={window:{showQuickPick:async items=>items[0]}};
  const flagPlacementFor=()=>({gids:['other']}),snapshotCapture={settleEmpty(){}},syncQuestionnaireDefaults=()=>{};const opened=[];
  let branchQuestionnaireOwner=deps.rows[0],flagDrawerSession,flagFocus,scrollSuppressPane,unpinnedFocus,pinnedCards,routeSelectionRequest=0;
  const CASE_FIELD='mv-case-id',cockpitDisposed=false,interactiveQuestionnaire={assessment:{},refreshReview(){}},reviewer={cases:[],showFlag(){}};

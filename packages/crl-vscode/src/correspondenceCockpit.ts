@@ -118,6 +118,7 @@ import {
   occurrenceByNodeKey,
   occurrenceKeyValue,
   parseOccurrenceKey,
+  displayDetermination,
   isOpen,
   flagStoreDir,
   hasLegacyFlagStore,
@@ -253,7 +254,7 @@ import { PaneRevealCoordinator, type SemanticTarget } from "./paneRevealCoordina
 import { discoverProvenance, findPolicySrc, PANEL_VALIDATION_MODE, policyIdFromSrc } from "./provenanceFindings";
 import { resolveLaunchTarget, refreshReviewTarget } from "./policyLaunchTarget";
 import { replaceIssueTypeLine } from "./flagIssueText";
-import { caseDisplayName } from "./caseDisplayName";
+import { caseDisplayName, casePickerNames, caseRouteChoices } from "./caseDisplayName";
 import { buildViewerModel, type ViewerModel } from "./provenanceViewer";
 import { renderSourcePane, type OverlaySpan, type UnitSpan } from "./sourcePaneHtml";
 
@@ -617,7 +618,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const decision=crlStructure.find(d=>d.nodeKey===ownerKey||contains(d.children));
     return resolveSourceWordingTarget(source,owner.concept,decision?.lib===owner.library?{decision:decision.decision,criteria:new Set(criteria)}:undefined);
   }
-  async function interactiveQuestionTarget(ctx:QuestionReviewContext,owner:QuestionOwner) {
+  async function interactiveQuestionTarget(ctx:QuestionReviewContext,owner:QuestionOwner,byCase=false) {
     const version=indexVersion,revision=mvRevision;
     if(!interactiveContextCurrent(ctx,version,revision))throw new Error('This question no longer belongs to the current Medical Validation form.');
     const sessions=decisionTable&&!decisionTable.suspended?decisionTable.visible.map(id=>decisionTable!.sessions.get(id)!):[undefined];
@@ -650,23 +651,32 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     try{
       if(options.length===1)picked=options[0];
       else {
-        // REFACTOR:grounded: choose a tree occurrence, even when several review
-        // cases share it. The names identify the branch without changing the form.
-        const cases=reviewer.cases.map(({id,title})=>({id,title,keys:new Set(routesForCase(id).flatMap(route=>route.nodeKeys))}));
-        const choices=options.map((option,i)=>{
+        // Focus can find a shared occurrence by any review case, including hidden rows.
+        // Edit and flag still choose a scope within the form's own case.
+        const nameOf=casePickerNames(reviewer.cases);
+        const currentId=ctx.caseId??reviewer.id;
+        const cases=reviewer.cases.map(({id})=>({id,keys:new Set(routesForCase(id).flatMap(route=>route.nodeKeys))}));
+        const choices=options.flatMap((option,i)=>{
           const {view,key,session,routeOwner}=option;
           const matches=cases.filter(row=>session ? session.row.cases.some(entry=>entry.caseId===row.id) : row.keys.has(routeOwner));
-          const current=matches.find(row=>row.id===(ctx.caseId??reviewer.id));
-          const first=current??matches.find(row=>row.id===session?.caseId)??matches[0];
           const criteria=questionCriteria(view,key);
-          const wording=interactiveWordingTarget(view,key,owner,criteria);
           const context=criteria.at(-1)??view.focusNodes?.[routeOwner]?.concept?.[1];
           const branch=session ? `Row ${session.index+1n} · Occurrence ${i+1}` : `Branch ${i+1}`;
-          return {option,label:first?.title??owner.concept,
-            description:[branch,current&&'Current case',matches.length>1&&`${matches.length} cases`].filter(Boolean).join(' · '),
-            detail:[context??wording?.questionText,wording?.scopeLabel].filter(Boolean).join(' · ')};
+          const current=matches.find(row=>row.id===currentId);
+          const preferred=current??matches.find(row=>row.id===session?.caseId)??matches[0];
+          const wording=byCase?undefined:interactiveWordingTarget(view,key,owner,criteria);
+          const rows=byCase&&matches.length?matches:[preferred];
+          return rows.map(row=>{
+            const {label,qualifier}=row?nameOf(row.id):{label:byCase?'No matching review case':owner.concept,qualifier:undefined};
+            const isCurrent=!!row&&row===current;
+            return {option,label,isCurrent,
+              description:[qualifier,branch,isCurrent&&'Current case',!byCase&&matches.length>1&&`${matches.length} cases`].filter(Boolean).join(' · '),
+              detail:[context??wording?.questionText,wording?.scopeLabel].filter(Boolean).join(' · ')};
+          });
         });
-        picked=(await vscode.window.showQuickPick(choices,{placeHolder:'Choose the question occurrence in the tree',matchOnDescription:true,matchOnDetail:true}))?.option;
+        if(byCase)choices.sort((a,b)=>Number(b.isCurrent)-Number(a.isCurrent));
+        const placeHolder=byCase?'Find this question in the tree by case name':'Choose the question occurrence in the tree';
+        picked=(await vscode.window.showQuickPick(choices,{placeHolder,matchOnDescription:true,matchOnDetail:true}))?.option;
       }
     }finally{restore(picked);}
     if(!picked)return;
@@ -689,14 +699,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
           if(!choseCreate)choices=matched;
         }
         if(!choseCreate){
-          const flag=choices.length===1?choices[0]:(await vscode.window.showQuickPick(choices.map(flagPickItem),
-            {placeHolder:'Flags on this question — pick one (Esc to close)'}))?.flag;
+          const flag=choices.length===1?choices[0]:(await vscode.window.showQuickPick(flagPickItems(choices),
+            {placeHolder:'Flags on this question — pick one (Esc to close)',matchOnDescription:true,matchOnDetail:true}))?.flag;
           if(flag && current() && ctx.current())await navigateToFlag(flag,current,visibleFlagSession(flag,ctx.caseId));
           return;
         }
       }
     }
-    const version=indexVersion,revision=mvRevision,target=await interactiveQuestionTarget(ctx,owner);
+    const version=indexVersion,revision=mvRevision,target=await interactiveQuestionTarget(ctx,owner,action==='focus');
     if(!target)return;
     if(!interactiveContextCurrent(ctx,version,revision))throw new Error('The form or review changed. Choose the question again.');
     const {view,session,key,gid}=target;
@@ -1933,23 +1943,29 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
 
   const flagNote = (m: string): void => void vscode.window.setStatusBarMessage(`Medical Validation: ${m}`, 3000);
 
-  /** The QuickPick row for one flag — SHARED by the whole-policy list (`openFlagList`) and the node-filtered list
-   *  (`openNodeFlags`) so their labels stay structurally identical (disc 357 [nit]). GAP 3: an occurrence flag shows its node
-   *  signature so it reads as a specific node, not the whole decision. (The `✓` arm is dead in the open-only node list; live in
-   *  the whole-policy list, which includes resolved flags.) */
-  const flagPickItem = (f: MvFlag): { label: string; description: string; flag: MvFlag; iconPath: vscode.ThemeIcon } => {
-    const a = f.anchor;
-    const resolved = !isOpen(f);
-    return {
-      label: `${f.tag}${f.gist ? " — " + f.gist : ""}`,
-      description: `${a.scope}:${a.name}${a.occurrenceKey ? " · " + parseOccurrenceKey(a.occurrenceKey).signature : ""} · ${f.status}${f.fields.ref ? " · " + f.fields.ref : ""}`,
-      flag: f,
-      // disc 359: color the glyph by status — open = charts.orange (the "open" brown/red), resolved = charts.green — matching the
-      // drawer's status text. NOTE: a ThemeColor on a QuickPick iconPath is version-dependent (historically tree-item only); if it
-      // renders monochrome, the fallback is bundled colored SVGs (a monochrome codicon would be worse than the ⚑/✓ emoji it replaced).
-      iconPath: new vscode.ThemeIcon(resolved ? "pass" : "flag", new vscode.ThemeColor(resolved ? "charts.green" : "charts.orange")),
-    };
-  };
+  /** Shared by policy, node and question pickers. Keep the full signature in the flag drawer. */
+  function flagPickItems(flags: readonly MvFlag[]) {
+    const nameOf = casePickerNames(reviewer.cases);
+    const seen = new Map<string, number>();
+    return flags.map(flag => {
+      const { anchor, fields } = flag;
+      const caseId = fields[CASE_FIELD];
+      const summary = flag.gist ? `${flag.tag} — ${flag.gist}` : flag.tag;
+      const { label, qualifier } = caseId ? nameOf(caseId) : { label: summary, qualifier: undefined };
+      // Signatures are addresses. Even a single question name can contain a slash.
+      const hit = anchor.occurrenceKey ? resolveAnchor(anchor, anchorCtx) : undefined;
+      const node = hit?.state === "live" && hit.nodeKey ? state.index?.crlNav.find(n => n.nodeKey === hit.nodeKey) : undefined;
+      const target = node ? displayDetermination(node.label) : anchor.name;
+      const description = [qualifier, target, flag.status, fields.ref].filter(Boolean).join(" · ");
+      const detail = caseId ? summary : undefined;
+      const key = JSON.stringify([label, description, detail]);
+      const ordinal = (seen.get(key) ?? 0) + 1;
+      seen.set(key, ordinal);
+      const resolved = !isOpen(flag);
+      return { label, description: ordinal > 1 ? `${description} · Flag ${ordinal}` : description, detail, flag,
+        iconPath: new vscode.ThemeIcon(resolved ? "pass" : "flag", new vscode.ThemeColor(resolved ? "charts.green" : "charts.orange")) };
+    });
+  }
 
   /** Open the review-flag list (mirrors the verdict quick-pick idiom). Picking a flag opens the read-only ACTION DRAWER (a
    *  right flyout — tree + questionnaire stay in view) and ENDS the list: the drawer, not the list, is the action surface now
@@ -1962,10 +1978,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const cel = currentCel;
     if (flagsList.length === 0) return flagNote(flagStateError ? flagStateNote ?? "flag state is unknown (a source could not be read)" : "no review flags");
     if (flagStateNote) flagNote(flagStateNote);
-    // Embed the MvFlag on the item (via flagPickItem) so a rebuild that reloads `flagsList` during the pick can't make us act on
+    // Embed the MvFlag on the item so a rebuild that reloads `flagsList` during the pick can't make us act on
     // a different flag at the same position. #212 S3: if the gate is blocked by an un-migrated `.crl` flag, still surface the note.
-    const items = flagsList.map(flagPickItem);
-    const pick = await vscode.window.showQuickPick(items, { placeHolder: "Review flags — pick one (Esc to close)" });
+    const items = flagPickItems(flagsList);
+    const pick = await vscode.window.showQuickPick(items, { placeHolder: "Review flags — pick one (Esc to close)", matchOnDescription: true, matchOnDetail: true });
     if (!pick) return; // Esc — done
     // Post-pick stale guard (design 354): the `showQuickPick` await can span a retarget, so re-validate BEFORE opening the drawer
     // over a now-different policy (the lifecycle clear already fired for the old one and won't fire again).
@@ -2026,9 +2042,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       await navigateToFlag(snap,current,session,gid);
     };
     if (flags.length === 1) return openOne(flags[0]); // single-skip (disc 356: skip predicate = length === 1)
-    // >1 → a filtered QuickPick, structurally identical to openFlagList (shared flagPickItem), scoped to this node, then the drawer.
-    const items = flags.map(flagPickItem);
-    const pick = await vscode.window.showQuickPick(items, { placeHolder: "Flags on this node — pick one (Esc to close)" });
+    const items = flagPickItems(flags);
+    const pick = await vscode.window.showQuickPick(items, { placeHolder: "Flags on this node — pick one (Esc to close)", matchOnDescription: true, matchOnDetail: true });
     if (!pick) return; // Esc
     if (indexVersion !== ver || currentCel !== cel || mode !== "medical-validation") return flagNote("policy changed — reopen the flags");
     await openOne(pick.flag);
@@ -3211,21 +3226,18 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       void vscode.window.setStatusBarMessage('No case in the review list reaches this terminal.',4000);
       return;
     }
-    const titles=new Set<string>(),duplicates=new Set<string>();
-    for(const row of rows){
-      if(titles.has(row.title))duplicates.add(row.title);
-      titles.add(row.title);
-    }
+    const nameOf=casePickerNames(rows);
     const counts=rows.length>1 && flagsList.length ? terminalFlagCounts({records:flagsList,anchors:anchorCtx,tree},
       treeTraversalEntries().filter(entry=>reachesTerminal(entry.route,key)),conceptLayer) : undefined;
     const choice=rows.length===1 ? rows[0] : await vscode.window.showQuickPick(
-      rows.map(({id,title})=>{
+      rows.map(({id})=>{
+        const {label,qualifier}=nameOf(id);
         const count=counts?.get(id);
         // REFACTOR:grounded: Keep symbols out of the title. Quick Pick searches and announces
         // the description, so the count survives a small or hidden icon.
         const marked=count ? count+' flagged question'+(count===1?'':'s') : undefined;
-        const description=[duplicates.has(title)?id:undefined,marked].filter(Boolean).join(' · ')||undefined;
-        return {id,label:title,description,
+        const description=[qualifier,marked].filter(Boolean).join(' · ')||undefined;
+        return {id,label,description,
           iconPath:count ? vscode.Uri.parse(pickerFlagImage(count)) : undefined};
       }),
       {placeHolder:'Choose a case from Case Reviewer',matchOnDescription:true});
@@ -3263,19 +3275,20 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   async function selectRoutesThroughNode(nodeKey: string, pinRequest?: string, firstRoute = false): Promise<void> {
     const request = ++routeSelectionRequest, version = indexVersion, primary = state.primary, selection = state.selection;
     const tree = views.get('tree'), generation = tree?.gen, origin = pinRequest !== undefined ? 'tree' : scrollSuppressPane, initialMode = mode;
-    const options = [...scenarioByCaseId].flatMap(([caseId, sv]) => routesForCase(caseId)
-      .filter(r => r.nodeKeys.includes(nodeKey))
-      .map(r => ({ label: `${sv.case.name} — ${r.activity ?? r.terminalKind}`, description: r.terminalId,
-        value: { primary: "cel" as const, caseId, routeId: r.terminalId } })));
-    if (!options.length) { void vscode.window.setStatusBarMessage("Medical Validation: no case executes a route through this node.", 4000); return; }
-    const pick = firstRoute || options.length === 1 ? options[0] : await vscode.window.showQuickPick(options, { placeHolder: "Select the case and executed route to inspect" });
+    const entries = [...scenarioByCaseId.keys()].flatMap(caseId => routesForCase(caseId)
+      .filter(route => route.nodeKeys.includes(nodeKey)).map(route => ({ caseId, route })));
+    if (!entries.length) { void vscode.window.setStatusBarMessage("Medical Validation: no case executes a route through this node.", 4000); return; }
+    const pick = firstRoute || entries.length === 1 ? entries[0] : (await vscode.window.showQuickPick(
+      caseRouteChoices(entries, id => scenarioByCaseId.get(id)?.case.name),
+      { placeHolder: "Select the case and executed route to inspect", matchOnDescription: true }))?.entry;
     if (!pick || request !== routeSelectionRequest || version !== indexVersion || primary !== state.primary || selection !== state.selection || initialMode !== mode || views.get('tree') !== tree || tree?.gen !== generation) return;
     scrollSuppressPane = origin;
-    try { dispatch({ type: 'select', selection: pick.value }); }
+    const { caseId, route: { terminalId: routeId } } = pick;
+    try { dispatch({ type: 'select', selection: {primary: 'cel', caseId, routeId} }); }
     finally { scrollSuppressPane = undefined; }
-    if (pinRequest !== undefined && state.selection?.primary === 'cel' && state.selection.caseId === pick.value.caseId && state.selection.routeId === pick.value.routeId) {
+    if (pinRequest !== undefined && state.selection?.primary === 'cel' && state.selection.caseId === caseId && state.selection.routeId === routeId) {
       branchQuestionnaire.close();
-      pinCards(pick.value.caseId, pick.value.routeId, pinRequest, true);
+      pinCards(caseId, routeId, pinRequest, true);
     }
   }
 
@@ -3693,10 +3706,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   async function chooseBranchCase(session: BranchSession): Promise<void> {
     if(!branchSessionCurrent(session))return;
     const oldPin=session.pin,generation=session.view.gen;
-    const choices=session.row.cases.map(entry=>({entry,label:scenarioByCaseId.get(entry.caseId)?.case.name??entry.caseId,
-      description:entry.caseId===session.caseId&&entry.route.terminalId===session.routeId?'current':'',
-      detail:entry.route.nodeKeys.map(key=>state.index?.crlNav.find(node=>node.nodeKey===key)?.label).filter(Boolean).join(' → ')}));
-    const picked=await vscode.window.showQuickPick(choices,{placeHolder:'Choose the case shown in this branch'});
+    const choices=caseRouteChoices(session.row.cases,id=>scenarioByCaseId.get(id)?.case.name,session);
+    const picked=await vscode.window.showQuickPick(choices,{placeHolder:'Choose the case shown in this branch',matchOnDescription:true});
     if(!picked||!branchSessionCurrent(session)||session.pin!==oldPin||session.view.gen!==generation)return;
     if(!session.row.cases.some(entry=>entry.caseId===picked.entry.caseId&&entry.route.terminalId===picked.entry.route.terminalId))return;
     if(oldPin)session.drafts.set(JSON.stringify([oldPin.caseId,oldPin.routeId]),oldPin);
@@ -4419,8 +4430,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     }
     // #219: the multi-case dispatch is DEFERRED behind the quick-pick — capture the click origin (default: the live flag)
     // and re-arm it around that later dispatch so the origin pane still holds its viewport.
+    const names = mode === "medical-validation" && primary === "cel" ? casePickerNames(reviewer.cases) : undefined;
     pickThenSelect(
-      ids.map((id) => ({ ...labelInPrimary(id, primary), value: id })),
+      ids.map(id => {
+        const item = labelInPrimary(id, primary);
+        if (!names) return { ...item, value: id };
+        const { label, qualifier } = names(id, item.label);
+        return { label, description: [qualifier, item.description].filter(Boolean).join(" · "), value: id };
+      }),
       `Maps to multiple ${PANE_TITLE[primary]} targets`,
       (id) => selOf(primary, id),
       origin,
@@ -5565,7 +5582,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       [
         ...(hasCaseVerdict ? [{ label: "$(checklist) Set case verdict…", act: "verdict" as const, choice: undefined as FlagTargetChoice | undefined }] : []),
         ...(isCriterion ? [{ label: "$(pass) Verdict…", act: "criterion" as const, choice: undefined as FlagTargetChoice | undefined }] : []),
-        ...choices.map((c) => ({ label: `$(flag) Add flag on ${c.label}`, act: "flag" as const, choice: c as FlagTargetChoice | undefined })),
+        ...choices.map((c) => ({ label: `$(flag) Add flag on ${c.shortLabel}`, description: reviewer.cases.find(row=>row.id===caseId)?.title, act: "flag" as const, choice: c as FlagTargetChoice | undefined })),
       ],
       { placeHolder: "Medical Validation" },
     );
@@ -5620,7 +5637,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const choices = flagTargetChoices(hit,tree);
     if (!choices.length) return flagNote("no flag target on this node");
     const choice = choices.length === 1 ? choices[0] : (await vscode.window.showQuickPick(
-      choices.map(target => ({ label: `$(flag) ${target.label}`, target })),
+      choices.map(target => ({ label: `$(flag) ${target.shortLabel}`, description: reviewer.cases.find(row=>row.id===caseId)?.title, target })),
       { placeHolder: "What should this flag apply to?" },
     ))?.target;
     if (!choice || !current()) return;
@@ -6387,12 +6404,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     // EVERY stale exit surfaces a note (never a silent return) — the webview already suppressed the native menu, so a bare
     // return would be a dead right-click. An Esc/cancel is NOT stale (a deliberate user dismissal) and gets no note.
     const staleNote = (): void => void vscode.window.setStatusBarMessage("Medical Validation: cases changed — verdict not applied", 3000);
-    const nameOf = (caseId: string): string => labelInPrimary(caseId, "cel").label;
+    const names = casePickerNames(reviewer.cases);
+    const nameOf = (caseId: string) => names(caseId, labelInPrimary(caseId, "cel").label);
     const verdictLabel = (caseId: string): string => REVIEW_LABEL[reviewByCaseId[caseId] ?? "unreviewed"];
     const pickVerdict = async (caseId: string): Promise<void> => {
       const current = reviewByCaseId[caseId] ?? "unreviewed";
       const items = REVIEW_ORDER.map((st) => ({ label: REVIEW_LABEL[st], description: st === current ? "current" : "", state: st }));
-      const pick = await vscode.window.showQuickPick(items, { placeHolder: `Set review verdict — ${nameOf(caseId)}` });
+      const { label, qualifier } = nameOf(caseId);
+      const pick = await vscode.window.showQuickPick(items, { placeHolder: `Set review verdict — ${[label, qualifier].filter(Boolean).join(" · ")}` });
       if (!pick) return; // Esc — deliberate cancel, no note
       if (stale() || !scenarioByCaseId.has(caseId)) return staleNote();
       applyVerdict(caseId, pick.state);
@@ -6416,7 +6435,10 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if (caseIds.length === 1) return pickVerdict(caseIds[0]);
     for (;;) {
       if (stale()) return staleNote();
-      const rows = caseIds.map((caseId) => ({ label: nameOf(caseId), description: `verdict: ${verdictLabel(caseId)}`, caseId }));
+      const rows = caseIds.map(caseId => {
+        const { label, qualifier } = nameOf(caseId);
+        return { label, description: [qualifier, `verdict: ${verdictLabel(caseId)}`].filter(Boolean).join(" · "), caseId };
+      });
       // A DISCRIMINANT field (not an overloaded sentinel caseId) routes the pick — collision-proof against any real caseId.
       // Offered ONLY when something is actually unreviewed (a dead "Pass all" when everything's decided is noise); its count
       // is exact, so the operator sees Fail/Pending are left alone.

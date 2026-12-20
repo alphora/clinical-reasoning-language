@@ -33,6 +33,12 @@ Choose **Met** and set review status to **All** to compare the three upper bleph
 3. In Case Reviewer, click the flag beside **Ptosis repair — actual-margin MRD 2.0 mm or less**. The row should become selected and the Tree should bring the flag on **Ptosis Margin Requirement Met** into view beside the drawer.
 4. Pan away and click the same flag again. It should come back into view. Click the case name to go to the **Met** result instead.
 
+## Find a question by case name in F5
+
+1. With both filters on **All**, select **Upper blepharoplasty — another affected daily activity**. Click **U** beside its **Met** result in the Tree.
+2. Click the target icon beside the daily activity question in the FHIR Questionnaire. The current case appears first, once for each place the question occurs. The criterion under each name distinguishes the two branches.
+3. Type **driving** and select **Ptosis repair — visual interference with driving**. The Tree should focus the question under **Functional Necessity Documented**. The selected case and questionnaire answers should stay the same. To load another case's answers, select its row in Case Reviewer.
+
 ## Try the new tree displays
 
 Use the development build and set both filters to **All** for these examples.
