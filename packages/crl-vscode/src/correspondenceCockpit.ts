@@ -5860,18 +5860,31 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
         else{expandedGuardWhens=next;renderPane('tree');}
       }
     }
+    const owner=(key:string)=>view.focusNodes?.[key]?.owner??key;
     const targets=keysForBadges(view,flagPlacementFor(view,[flag]).gids)
-      .filter(key=>!keys || keys.includes(view.focusNodes?.[key]?.owner??key));
+      .filter(key=>!keys || keys.includes(owner(key)));
     const inClickedGroup=(key:string)=>{
       for(let cursor=key;cursor;cursor=view.focusNodes?.[cursor]?.parent??''){
         if(cursor===clicked)return true;
       }
       return false;
     };
-    // Prefer the clicked copy only when it belongs to this case. A policy-wide
-    // flag or an absent question has no question target on that route.
+    // A policy-wide flag or an absent question has no question target on that route.
     const specific=concept || (hit.state==='live' && hit.nodeKey);
-    const target=(clicked && targets.find(inClickedGroup)) || (specific && keys ? targets[0] : undefined);
+    let target=(clicked && targets.find(inClickedGroup)) || (specific && keys ? targets[0] : undefined);
+    if(linked && concept && targets.length>1){
+      // SVG order can put Uncertainty first. Compare guards from each route's root,
+      // keeping a clicked copy on ties and leaving off-pin clicks alone.
+      const pin=pinnedCards?.epoch===indexVersion && pinnedCards.caseId===linked.id ? pinnedCards : undefined;
+      const paths=branch ? [branch.row.pathKeys] : pin ? [pin.traversal.route.nodeKeys] : routes?.map(r=>r.nodeKeys);
+      const positions=new Map<string,number>();
+      for(const path of paths??[])path.forEach((key,i)=>positions.set(key,Math.min(i,positions.get(key)??i)));
+      const candidates=targets.filter(key=>positions.has(owner(key)));
+      if(candidates.length>1 && (!target || candidates.includes(target))){
+        const rank=(key:string)=>positions.get(owner(key))!;
+        target=candidates.reduce((best,key)=>rank(key)<rank(best)?key:best,target??candidates[0]);
+      }
+    }
     const route=routes?.length===1 ? routes[0] : undefined;
     const result=route?.terminalKind==='produced' && !route.gaps.length ? route.nodeKeys.at(-1) : undefined;
     // A saved decision occurrence can still be live after the case changes

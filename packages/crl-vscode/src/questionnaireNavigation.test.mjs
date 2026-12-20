@@ -247,6 +247,58 @@ it('follows the linked route even when the user clicked a visible copy on a diff
  expect(h.messages.filter(m=>m.type==='flagHl'&&m.reveal)).toMatchObject([{preferred:'render-root'}]);
  expect(c.reviewer.id).toBe('next');
 });
+function repeatedQuestionFlagHost(){
+ const h=flagHost(),{c,view,flag}=h;
+ // The Uncertainty copy is rendered first even though it is last on the case route.
+ const route={terminalKind:'produced',nodeKeys:['root','clinical','uncertainty','terminal'],terminalId:'route',gaps:[]};
+ c.routesForCase=()=>[route];
+ view.conceptOccurrences=[];
+ for(const owner of ['off-route','uncertainty','clinical']){
+  const key=owner+'-input',gid=owner+'-badge';
+  view.anchors[key]={scrollTo:gid,segmentIds:[gid]};
+  view.focusNodes[key]={owner,parent:owner};
+  view.conceptOccurrences.push({gid,lib:'L',name:'A'});
+  c.flagsByGid.set(gid,[flag]);
+ }
+ return {...h,route,reveals:()=>h.messages.filter(m=>m.type==='flagHl'&&m.reveal)};
+}
+it('scrolls to the first flagged question on the case route on initial, repeat and tree badge clicks',async()=>{
+ const h=repeatedQuestionFlagHost();
+ await h.open();h.ack();
+ await h.open();
+ await h.c.openNodeFlags('uncertainty-badge','validation');
+ expect(h.reveals().map(m=>m.preferred)).toEqual(Array(3).fill('clinical-badge'));
+ expect(h.reveals()[0].gids).toContain('uncertainty-badge');
+ expect(h.c.reviewer.id).toBe('next');
+});
+it('orders repeated flag targets within the displayed pin or table row',async()=>{
+ const h=repeatedQuestionFlagHost(),{c,view,flag,route}=h;
+ c.reviewer.id='next';
+ c.pinnedCards={caseId:'next',epoch:c.indexVersion,traversal:{route}};
+ await h.open();
+ expect(h.reveals().at(-1)?.preferred).toBe('clinical-badge');
+ await c.openNodeFlags('uncertainty-badge','validation');
+ await c.openNodeFlags('off-route-badge','validation');
+ c.pinnedCards.traversal.route={...route,nodeKeys:['root','clinical']};
+ await c.openNodeFlags('uncertainty-badge','validation');
+ c.pinnedCards.traversal.route={...route,nodeKeys:['root','unrelated']};
+ await c.openNodeFlags('uncertainty-badge','validation');
+ expect(h.reveals().map(m=>m.preferred)).toEqual([
+  'clinical-badge','clinical-badge','off-route-badge','uncertainty-badge','uncertainty-badge']);
+ c.pinnedCards=undefined;
+ const row={mounted:true,caseId:'next',expanded:new Set(),row:{pathKeys:route.nodeKeys},view:{...view}};
+ c.branchSessionCurrent=s=>s===row;
+ c.decisionTable={suspended:false,sessions:new Map([['row',row]])};
+ const sent=[];c.postBranch=(s,m)=>{if(s===row&&m.type==='flagHl'&&m.reveal)sent.push(m.preferred);};
+ await c.navigateToFlag(flag,c.flagNavigationGuard(row),row);
+ expect(sent).toEqual(['clinical-badge']);
+});
+it('compares positions from each route root when several routes are available',async()=>{
+ const h=repeatedQuestionFlagHost();
+ h.c.routesForCase=()=>[{nodeKeys:['root','other','uncertainty']},{nodeKeys:['root','clinical']}];
+ await h.open();h.ack();
+ expect(h.reveals().at(-1)?.preferred).toBe('clinical-badge');
+});
 it('follows the child of the second clicked group after expansion regenerates both copies',async()=>{
  const h=flagHost(),{c,view}=h;
  view.focusNodes.second={owner:'root',parent:'root',containerGid:'closed'};
