@@ -5,7 +5,7 @@ export interface InteractiveQuestionControl {
   linkId: string;
   reason?: string;
   groups?: QuestionGroupTag[];
-  flags?: {open:number;resolved:number;elsewhere:number;target?:string;passive?:boolean};
+  flags?: {open:number;elsewhere:number;target?:string;passive?:boolean};
 }
 
 /** Attach review actions to exact rendered item identities, independent of wording and answers. */
@@ -301,9 +301,10 @@ export function installLformsReviewControls(mount: HTMLElement, source: Interact
         if(kind==='flag'){
           const counts=q.flags;
           if(counts){
-            const {open,resolved,elsewhere}=counts;
-            button.dataset.flagState=open?'open':resolved?'resolved':'elsewhere';
-            const details=[open&&open+' open',resolved&&resolved+' resolved',elsewhere&&elsewhere+' on other cases'].filter(Boolean);
+            // REFACTOR:grounded: closed flags leave only the ordinary Add flag control.
+            const {open,elsewhere}=counts;
+            button.dataset.flagState=open?'open':'elsewhere';
+            const details=[open&&open+' open',elsewhere&&elsewhere+' on other cases'].filter(Boolean);
             button.title=labels.flag+' — '+details.join(', ');
           }else delete button.dataset.flagState;
           button.setAttribute('aria-label',button.title);

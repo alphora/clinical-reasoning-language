@@ -12,7 +12,7 @@ import {setAllReviewState} from './medicalValidationStore.ts';
 import {overlayQaRequests,questionFlagTarget} from './qaFlagEditing.ts';
 import {branchMessageIsCurrent} from './decisionTableSessions.ts';
 import {casePickerNames} from './caseDisplayName.ts';
-import {buildQaEditFlag,emitCrlBundle} from '@smile-digital-health/crl';
+import {buildQaEditFlag,emitCrlBundle,isOpen} from '@smile-digital-health/crl';
 import {fileURLToPath} from 'node:url';
 const file=readFileSync(new URL('./correspondenceCockpit.ts',import.meta.url),'utf8'),ast=ts.createSourceFile('host.ts',file,ts.ScriptTarget.Latest,true);
 const root=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='registerCorrespondenceCockpit');
@@ -26,7 +26,7 @@ function fixture(){
  const wording={filePath:'E:/fixture/src/crl/policy.crl',library:'L',concept:'A',baseline:'source',questionText:'Question',questionDescription:'Description',owners:{questionText:{contexts:[]}},scopeLabel:'Default'};
  const c=vm.createContext({basename,dirname,relative,isAbsolute,sep,isDeepStrictEqual,randomUUID:()=>String(payloads.length+1),
   cockpitDisposed:false,indexVersion:1,mvRevision:1,mvSidecarPath:'sidecar',mode:'medical-validation',currentCel:context.cel,casePickerNames,
-  anchorCtx:undefined,flagFocus:undefined,reviewer:{id:'one',cases:[{id:'one',title:'Initial assessment'},{id:'other',title:'Follow-up visit'}]},CASE_FIELD:'mv-case-id',questionFlagsByOwner,
+  anchorCtx:undefined,flagFocus:undefined,reviewer:{id:'one',cases:[{id:'one',title:'Initial assessment'},{id:'other',title:'Follow-up visit'}]},CASE_FIELD:'mv-case-id',questionFlagsByOwner,isOpen,
   routesForCase:id=>c.entries.filter(entry=>entry.caseId===id).map(entry=>entry.route),
   reviewByCaseId:{},notesByCaseId:{},crlStructure:[{nodeKey:'root',lib:'L',decision:'D',children:[{nodeKey:'owner',children:[]}]}],
   interactiveGroupCache:undefined,criterionQuestionGroups:()=>new Map(),conceptLayer:[],buildDefExprResolver:()=>undefined,guardOutlines:new Map(),
@@ -132,7 +132,7 @@ it('actual question handler routes focus to the chosen table row and flags to it
  await f.c.interactiveQuestionAction(f.context,'focus','q');expect(f.actions[0]).toEqual(['row',f.target.session]);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='armQuestionFocus'&&a[1].key==='key')).toBe(true);
  f.c.acceptQuestionFocusResult(f.target.view,{...f.target.view.questionFocus,status:'armed'},f.target.session);expect(f.actions.some(a=>a[0]==='post'&&a[1].type==='focusQuestionNode')).toBe(true);
  // REFACTOR:grounded: a standalone assessment has no case, even over a focused table.
- await f.c.interactiveQuestionAction(f.context,'flag','q');expect(f.actions.at(-1)).toEqual(['flag','reveal','gid',2,'validation',f.target.session,null,false]);
+ await f.c.interactiveQuestionAction(f.context,'flag','q');expect(f.actions.at(-1)).toEqual(['flag','reveal','gid',2,'validation',f.target.session,null,false,isOpen]);
 });
 it('question Focus selects the component and waits for that same question render ACK',async()=>{
  const f=fixture();f.target.view.acked=false;
@@ -204,6 +204,41 @@ it('request status controls are bound to the captured request',async()=>{
  await f.c.saveInteractiveQuestion({type:'qaRequestAction',token:edit.token,key:edit.card.id,requestId:'wrong',value:'fixed'});expect(f.actions.some(a=>a[0]==='status')).toBe(false);
  edit.card.draftText='Keep unsaved intent';await f.c.saveInteractiveQuestion({type:'qaRequestAction',token:edit.token,key:edit.card.id,requestId:'request',value:'fixed'});expect(f.actions).toContainEqual(['status','flags','request','fixed']);expect(f.payloads.at(-1).note).toMatch(/unsaved wording draft is retained/);expect(edit.card.draftText).toBe('Keep unsaved intent');
 });
+// REFACTOR:grounded: questionnaire flags stay open-only, even when the tree retains history.
+it('offers a new question flag when the only flags are closed, including flags on other cases',async()=>{
+ const {c,context,actions}=fixture();
+ context.caseId='one';
+ const flag={category:'validation',anchor:{scope:'concept',library:'L',name:'A'}};
+ c.anchorCtx={concepts:[{lib:'L',name:'A'}],libraries:['L'],decisions:[]};
+ c.flagsList=[{...flag,id:'old',status:'approved',fields:{'mv-case-id':'one'}},
+  {...flag,id:'other',status:'resolved',fields:{'mv-case-id':'other'}}];
+ await c.interactiveQuestionAction(context,'flag','q');
+ expect(actions).toEqual([['flag','reveal','gid',2,'validation',undefined,'one',false,isOpen]]);
+});
+it('rechecks other-case flags after the prompt and skips a flag closed while choosing',async()=>{
+ const {c,context,actions}=fixture();
+ context.caseId='one';
+ const flag={category:'validation',status:'open',anchor:{scope:'concept',library:'L',name:'A'},fields:{'mv-case-id':'other'}};
+ Object.assign(c,{decisionTable:undefined,flagsList:['a','b','c'].map(id=>({...flag,id})),anchorCtx:{concepts:[{lib:'L',name:'A'}],libraries:['L'],decisions:[]},
+  flagNavigationGuard:()=>()=>true,flagPickItems:flags=>flags.map(flag=>({flag})),
+  navigateToFlag:(snapshot,current,session,gid,eligible)=>{
+   if(eligible(c.flagsList.find(f=>f.id===snapshot.id)))actions.push(snapshot.id);
+  }});
+ const offers=[];
+ c.vscode.window.showQuickPick=items=>{
+  if(!items[0].flag){c.flagsList[0]={...c.flagsList[0],status:'approved'};return {create:false};}
+  offers.push(items.map(item=>item.flag.id));
+  c.flagsList[1]={...c.flagsList[1],status:'approved'};
+  return items[0];
+ };
+ await c.interactiveQuestionAction(context,'flag','q');
+ expect(offers).toEqual([['b','c']]);
+ expect(actions).toEqual([]);
+ c.flagNote=message=>actions.push(message);
+ c.vscode.window.showQuickPick=()=>{c.flagsList[2]={...c.flagsList[2],status:'resolved'};return {create:false};};
+ await c.interactiveQuestionAction(context,'flag','q');
+ expect(actions).toEqual(['No open flags remain on this question.']);
+});
 it('opens a filled flag for a question outside the visible table page, including after Reset',async()=>{
  const {c,context,actions}=fixture();
  const flag={id:'one-flag',category:'validation',status:'open',anchor:{scope:'concept',library:'L',name:'A'},fields:{'mv-case-id':'one'}};
@@ -219,7 +254,7 @@ it('opens a filled flag for a question outside the visible table page, including
  expect(actions).toEqual([['one-flag',undefined]]);
  c.flagFocus={id:flag.id,token:'click'};
  delete context.caseId;
- expect(c.describeInteractiveReview(context).questions[0].flags).toEqual({open:0,resolved:0,elsewhere:1,target:'click'});
+ expect(c.describeInteractiveReview(context).questions[0].flags).toEqual({open:0,elsewhere:1,target:'click'});
  expect(context.caseId).toBeUndefined();
 });
 it('reveals a shared flag in the active form’s row without assigning it to that case',async()=>{
@@ -286,7 +321,7 @@ it('labels repeated question occurrences with case names and keeps the exact tar
  view.reveals={again:{nodeKey:keys[0]}};
  c.vscode.window.showQuickPick=items=>{expect(items).toHaveLength(3);return items[0];};
  await c.interactiveQuestionAction(context,'flag','q');
- expect(actions).toContainEqual(['flag','again','g0',2,'validation',undefined,'one',false]);
+ expect(actions).toContainEqual(['flag','again','g0',2,'validation',undefined,'one',false,isOpen]);
  for(const [i,name] of ['First requirement','Second requirement'].entries()){
   view.criterionOccurrences.push({occurrenceKey:'group'+i,name});
   view.focusNodes['group'+i]={parent:'root',owner:'root'};

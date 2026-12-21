@@ -19,7 +19,7 @@ import { pickerFlagImage } from './reviewFlagIcon';
 import { createBranchQuestionnairePanel, nextQuestionnaireColumn } from "./branchQuestionnairePanel";
 import { createInteractiveQuestionnairePanel } from "./interactiveQuestionnairePanel";
 import type { QuestionReviewContext, InteractiveReviewContext, InteractiveReviewPresentation } from './interactiveQuestionnairePanel';
-import { questionReviewPresentation, questionReviewOwners, questionFlagsByOwner, terminalFlagCounts, nativeReviewRoutes, reviewCasesForRoute, interactiveQuestionWordingMatches, type QuestionOwner } from './interactiveReview';
+import { questionReviewPresentation, questionReviewOwners, questionFlagsByOwner, nativeReviewRoutes, reviewCasesForRoute, interactiveQuestionWordingMatches, type QuestionOwner } from './interactiveReview';
 import { traversalRouteNeighbors, type BranchIdentity } from "./branchNavigation";
 import { allRouteVerdictsApproved, summarizeBranchVerdict } from "./branchVerdict";
 import {installQuestionNodeFocus} from './questionNodeFocus';
@@ -687,8 +687,11 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const owner=questionReviewOwners(ctx.result.questionnaire,ctx.prepared.definitionOrigins).get(linkId);if(!owner)throw new Error('This question has no unique current source owner.');
     let choseCreate=false;
     if(action==='flag' && flagsList.length){
-      const {flags,route}=interactiveQuestionScope(ctx);
-      const matched=questionFlagsByOwner(flags,route)(owner);
+      const questionFlags=()=>{
+        const {flags,route}=interactiveQuestionScope(ctx);
+        return questionFlagsByOwner(flags,route)(owner);
+      };
+      const matched=questionFlags();
       if(matched.length){
         const current=flagNavigationGuard();
         let choices=matched.filter(flag=>!flag.fields[CASE_FIELD]||flag.fields[CASE_FIELD]===ctx.caseId);
@@ -696,12 +699,13 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
           const pick=await chooseOtherCaseFlag(ctx.caseId);
           if(!pick||!current()||!ctx.current())return;
           choseCreate=pick.create;
-          if(!choseCreate)choices=matched;
+          if(!choseCreate)choices=questionFlags();
         }
         if(!choseCreate){
+          if(!choices.length)return flagNote('No open flags remain on this question.');
           const flag=choices.length===1?choices[0]:(await vscode.window.showQuickPick(flagPickItems(choices),
             {placeHolder:'Flags on this question — pick one (Esc to close)',matchOnDescription:true,matchOnDetail:true}))?.flag;
-          if(flag && current() && ctx.current())await navigateToFlag(flag,current,visibleFlagSession(flag,ctx.caseId));
+          if(flag && current() && ctx.current())await navigateToFlag(flag,current,visibleFlagSession(flag,ctx.caseId),undefined,isOpen);
           return;
         }
       }
@@ -725,7 +729,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(action==='flag'){
       const reveal=Object.entries(view.reveals).find(([,hit])=>('nodeKey'in hit&&hit.nodeKey===key)||(isSubQuestionHit(hit)&&hit.subQuestionLeafKey===key));
       if(!reveal)throw new Error('The tree question is no longer available for flags.');
-      await nodeFlagAction(reveal[0],gid,view.gen,'validation',session,ctx.caseId??null,choseCreate);return;
+      await nodeFlagAction(reveal[0],gid,view.gen,'validation',session,ctx.caseId??null,choseCreate,isOpen);return;
     }
     const source=wordingSources.get(owner.library);if(!source)throw new Error('The source question is unavailable.');
     const wording=interactiveWordingTarget(view,key,owner);
@@ -2039,7 +2043,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const live = flagsList.find((f) => f.id === snap.id);
       if (!live && !flagStoreWarning) return flagNote("the flag changed on disk — reopen it");
       if ((category && (live ?? snap).category !== category) || (eligible && !eligible(live ?? snap))) return flagNote('the flag changed on disk — reopen it');
-      await navigateToFlag(snap,current,session,gid);
+      await navigateToFlag(snap,current,session,gid,eligible);
     };
     if (flags.length === 1) return openOne(flags[0]); // single-skip (disc 356: skip predicate = length === 1)
     const items = flagPickItems(flags);
@@ -3227,15 +3231,12 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       return;
     }
     const nameOf=casePickerNames(rows);
-    const counts=rows.length>1 && flagsList.length ? terminalFlagCounts({records:flagsList,anchors:anchorCtx,tree},
-      treeTraversalEntries().filter(entry=>reachesTerminal(entry.route,key)),conceptLayer) : undefined;
     const choice=rows.length===1 ? rows[0] : await vscode.window.showQuickPick(
-      rows.map(({id})=>{
+      rows.map(({id,flags})=>{
         const {label,qualifier}=nameOf(id);
-        const count=counts?.get(id);
-        // REFACTOR:grounded: Keep symbols out of the title. Quick Pick searches and announces
-        // the description, so the count survives a small or hidden icon.
-        const marked=count ? count+' flagged question'+(count===1?'':'s') : undefined;
+        // REFACTOR:grounded: use the row's flag records, even when several cases share a question.
+        const count=flags.length;
+        const marked=count ? 'Flagged ('+count+')' : undefined;
         const description=[qualifier,marked].filter(Boolean).join(' · ')||undefined;
         return {id,label,description,
           iconPath:count ? vscode.Uri.parse(pickerFlagImage(count)) : undefined};
@@ -5612,7 +5613,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     ],{placeHolder:'Other cases have flags here'});
   }
   async function nodeFlagAction(revealKey: string, gid: string, generation: number, category: 'validation'|'extraction' = 'validation', session?: BranchSession,
-    caseId:string|null|undefined=treeFlagCase(session),choseCreate=false): Promise<void> {
+    caseId:string|null|undefined=treeFlagCase(session),choseCreate=false,eligible?:FlagFilter): Promise<void> {
     const tree = session?.view??views.get("tree");
     const hit = tree?.reveals[revealKey];
     const valid=flagNavigationGuard(session);
@@ -5625,14 +5626,16 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       if(session)session.flagsByGid=placement.byGid;
       else flagsByGid=placement.byGid;
     }
-    const applies = (f:MvFlag) => f.category===category &&
+    // REFACTOR:grounded: the questionnaire can create a flag where the tree still shows closed records.
+    const matches = (f:MvFlag) => f.category===category && (!eligible || eligible(f));
+    const applies = (f:MvFlag) => matches(f) &&
       (category==='extraction' || !f.fields?.[CASE_FIELD] || f.fields[CASE_FIELD]===caseId);
     if ((session?.flagsByGid??flagsByGid).get(gid)?.some(applies)) return openNodeFlags(gid, category, session, applies);
     if (category === 'extraction') return flagNote('no KE flags on this node');
-    if(!choseCreate && (session?.flagsByGid??flagsByGid).get(gid)?.some(f=>f.category===category)){
+    if(!choseCreate && (session?.flagsByGid??flagsByGid).get(gid)?.some(matches)){
       const pick=await chooseOtherCaseFlag(caseId);
       if(!pick || !current())return;
-      if(!pick.create)return openNodeFlags(gid,category,session);
+      if(!pick.create)return openNodeFlags(gid,category,session,eligible);
     }
     const choices = flagTargetChoices(hit,tree);
     if (!choices.length) return flagNote("no flag target on this node");
@@ -5810,12 +5813,12 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
 
   /** Open the same drawer from the case, tree, flag list or FHIR question.
    *  A missing case or node leaves that pane alone. Never guess a case. */
-  async function navigateToFlag(snapshot:MvFlag,current:()=>boolean,session?:BranchSession,gid?:string) {
+  async function navigateToFlag(snapshot:MvFlag,current:()=>boolean,session?:BranchSession,gid?:string,eligible?:FlagFilter) {
     const caseId=snapshot.fields[CASE_FIELD];
     const read=()=>{
       if(!current() || (session&&!branchSessionCurrent(session)))return;
       const live=flagsList.find(f=>f.id===snapshot.id)??(flagStoreWarning?snapshot:undefined);
-      if(!live || live.fields[CASE_FIELD]!==caseId || !isDeepStrictEqual(live.anchor,snapshot.anchor)){
+      if(!live || (eligible && !eligible(live)) || live.fields[CASE_FIELD]!==caseId || !isDeepStrictEqual(live.anchor,snapshot.anchor)){
         flagNote('the flag changed on disk — reopen it');
         return;
       }

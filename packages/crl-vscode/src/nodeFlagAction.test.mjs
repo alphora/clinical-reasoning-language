@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { transformSync } from 'esbuild';
 import { runInNewContext } from 'node:vm';
 import { expect, test } from 'vitest';
-import { displayDetermination } from '@smile-digital-health/crl';
+import { displayDetermination, isOpen } from '@smile-digital-health/crl';
 import { casePickerNames } from './caseDisplayName.ts';
 
 // Execute the actual host action with controlled async chooser/discard boundaries.
@@ -34,6 +34,18 @@ test('grey flag retains concept versus occurrence choice; yellow opens without c
   };
   await s.run('r','g',3); expect(s.created[0].target).toBe(s.choices[1]);
   s.state.flagsByGid.set('g', [{category:'validation'}]); await s.run('r','g',3); expect(s.opened).toEqual(['g']); expect(s.created).toHaveLength(1);
+});
+// REFACTOR:grounded: a closed tree badge cannot consume the questionnaire's Add flag action.
+test('closed flags are ignored only for questionnaire creation, including after discard',async()=>{
+ const {state,run,opened,created,choices}=setup();
+ const closed={category:'validation',status:'approved',fields:{'mv-case-id':'case-A'}};
+ state.flagsByGid.set('g',[closed,{...closed,fields:{'mv-case-id':'case-B'}}]);
+ state.vscode.window.showQuickPick=items=>{expect(items[0].target).toBe(choices[0]);return items[0];};
+ await run('r','g',3,'validation',undefined,'case-A',false,isOpen);
+ expect(created).toHaveLength(1);
+ expect(opened).toEqual([]);
+ await run('r','g',3);
+ expect(opened).toEqual(['g']);
 });
 test('flag picker identifies linked cases, short targets and lookalikes without displaying paths',()=>{
   const functions=source.match(/function flagPickItems\([\s\S]*?\n  \}/)[0];

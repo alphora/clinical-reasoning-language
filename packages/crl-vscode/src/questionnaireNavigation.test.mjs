@@ -5,8 +5,8 @@ import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import {isDeepStrictEqual} from 'node:util';
-import {resolveAnchor,resolveCelSuite,projectCaseList,buildSuiteExecutionModel,caseViewKey} from '@smile-digital-health/crl';
-import {terminalFlagCounts} from './interactiveReview.ts';
+import {resolveAnchor,resolveCelSuite,projectCaseList,buildSuiteExecutionModel,caseViewKey,isOpen} from '@smile-digital-health/crl';
+import {reviewerRows} from './caseReviewer.ts';
 import {casePickerNames} from './caseDisplayName.ts';
 import {pickerFlagImage} from './reviewFlagIcon.ts';
 import {executionRoutes} from './executionRoutes.ts';
@@ -83,7 +83,7 @@ function reviewNavigationHost(){
  vm.runInContext(transformSync(['focusReviewCase','postTreeFocus','clearTreeFocus','inspectedRoutes','onWebviewMessage','chooseTerminalCase','reachesTerminal'].map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
  return {...h,sourceMessages,ack(gen=view.gen){c.onWebviewMessage('tree',{type:'ready',gen,questionnaireOpen:false});},select(id){c.reviewer.id=id;c.focusReviewCase(id);}};
 }
-// REFACTOR:grounded: count distinct questions in the icon, keeping the case title searchable.
+// REFACTOR:grounded: count the same flags as Case Reviewer, keeping the case title searchable.
 function pickerMarks(item){
  if(!item.iconPath)return 0;
  expect(item.iconPath).toMatch(/^data:image\/svg\+xml;base64,/);
@@ -91,15 +91,16 @@ function pickerMarks(item){
  expect(image).toContain('fill="#ffd700"');
  return image.match(/<path /g)?.length??0;
 }
-function terminalHost(ids){
+function terminalHost(ids,flags=[]){
  const h=reviewNavigationHost(),{c,view}=h,calls=[];
- Object.assign(c,{cockpitDisposed:false,flagsList:[],casePickerNames,terminalFlagCounts,pickerFlagImage,vscode:{Uri:{parse:value=>value},window:{
+ Object.assign(c,{cockpitDisposed:false,flagsList:flags,casePickerNames,pickerFlagImage,vscode:{Uri:{parse:value=>value},window:{
   showQuickPick:async items=>{calls.push(items);return items[1];},
   showWarningMessage:async()=>{calls.push('confirm');},
   setStatusBarMessage:()=>calls.push('empty'),showErrorMessage:error=>{throw Error(error);},
  }}});
  c.interactiveQuestionnaire={assessment:{adHoc:false},caseChanged:()=>calls.push(c.reviewer.id)};
- c.reviewer={cases:ids.map(id=>({id,title:'Saved '+id})),focusTerminal(id,key){this.id=id;c.focusReviewCase(id,key);}};
+ const cases=reviewerRows(ids.map(id=>({id,title:'Saved '+id})),{},flags,ids,false);
+ c.reviewer={cases,focusTerminal(id,key){this.id=id;c.focusReviewCase(id,key);}};
  return {...h,calls,click:()=>c.onWebviewMessage('tree',{type:'treeFocus',gen:view.gen,key:'terminal'}),
   settled:()=>new Promise(resolve=>setImmediate(resolve))};
 }
@@ -131,6 +132,17 @@ function flagHost(){
   .map(body).join('\n'),{loader:'ts',target:'es2022'}).code,c);
  return {...h,shows,forms,flag,open:()=>c.openReviewerFlag('next','check')};
 }
+// REFACTOR:grounded: only FHIR navigation excludes closed flags during a pending confirmation.
+it('stops questionnaire navigation if the flag closes during confirmation, keeping its case history available',async()=>{
+ const {c,flag,shows,open}=flagHost();
+ flag.status='fixed';
+ c.guardDrawerDiscard=async()=>{c.flagsList=[{...flag,status:'resolved'}];return true;};
+ await c.openNodeFlags('render-root','validation',undefined,isOpen);
+ expect(shows).toEqual([]);
+ expect(c.reviewer.id).toBe('case');
+ await open();
+ expect(shows).toEqual(['check']);
+});
 it('reveals a case flag after expansion once, with no competing terminal scroll, and clears all three panes',async()=>{
  const h=flagHost();
  await h.open();
@@ -469,9 +481,6 @@ it('cancelling or changing the form or case link during the prompt cannot replac
 });
 it('selects the one listed case reaching the clicked terminal, keeps source in sync and preserves the tree viewport',()=>{
  const h=terminalHost(['next','missing']);
- h.c.flagsList=[{}];
- h.c.terminalFlagCounts=()=>{throw Error('No picker calculation for one case');};
- h.c.anchorCtx={};h.c.treeTraversalEntries=()=>[];
  h.click();
  expect(h.calls).toEqual(['next']);
  expect(h.c.state.selection).toMatchObject({caseId:'next',routeId:'route'});
@@ -498,58 +507,56 @@ it('marks just the linked Bleph margin example among the four cases at the same 
  const selected=resolveCelSuite(fileURLToPath(demo),'regression');
  const cm=buildSuiteExecutionModel(projectCaseList(selected.suite,'default'));
  const scenarioByCaseId=new Map(cm.scenarios.scenarios.map(sv=>[cm.caseIdByName[caseViewKey(sv.case)],sv]));
- const {c,view}=terminalHost([...scenarioByCaseId.keys()]);
+ const flag=JSON.parse(readFileSync(new URL('src/medical-validation/flags/mv-ptosis-demo.json',demo),'utf8'));
+ const {c,view}=terminalHost([...scenarioByCaseId.keys()],[flag]);
  Object.assign(c,{executionRoutes,treeTraversal,resolveThisNode,scenarioByCaseId,crlStructure:cm.crlStructure,
   runtimeRefIndex:buildRuntimeRefIndex(cm.crlStructure),crlMaps:undefined,routeCacheVersion:-1,routeCache:new Map(),traversalCache:undefined});
  vm.runInContext(transformSync(['routesForCase','whenKeyResolver','treeTraversalEntries'].map(body).join('\n'),
   {loader:'ts',target:'es2022'}).code,c);
  const key=c.routesForCase('ptosis-mrd-met')[0].nodeKeys.at(-1);
- c.conceptLayer=cm.conceptLayer;c.anchorCtx={decisions:cm.crlStructure,concepts:cm.conceptLayer,libraries:[]};
- c.flagsList=[JSON.parse(readFileSync(new URL('src/medical-validation/flags/mv-ptosis-demo.json',demo),'utf8'))];
  let offered,options;
  c.vscode.window.showQuickPick=async (rows,opts)=>{offered=rows;options=opts;};
  await c.chooseTerminalCase(view,key);
  expect(offered).toHaveLength(4);
  expect(options.matchOnDescription).toBe(true);
  expect(offered.filter(row=>row.iconPath).map(row=>[row.label,row.description,pickerMarks(row)]))
-  .toEqual([['Saved ptosis-mrd-met','1 flagged question',1]]);
+  .toEqual([['Saved ptosis-mrd-met','Flagged (1)',1]]);
 });
-it('marks each distinct flagged input once across matching routes, without leaking helpers, cases or other terminals',async()=>{
- const h=terminalHost(['case','next','empty']),{c}=h,route=c.routesForCase('case')[0];
- c.conceptLayer=['A','B','C','D','Helper','KE'].map(name=>({lib:'L',name,hasLocalCode:name!=='Helper'}));
- c.anchorCtx={decisions:[],concepts:c.conceptLayer,libraries:['L']};
- const flag=(name,id=name,linked='case')=>({id,anchor:{scope:'concept',library:'L',name},
-  category:name==='KE'?'extraction':'validation',fields:linked?{'mv-case-id':linked}:{}});
- c.flagsList=[flag('A'),flag('A','again'),flag('B','shared',null),flag('C'),flag('D'),flag('Helper'),flag('KE')];
- const entry=(caseId,names,r=route)=>({caseId,route:r,operands:names.map(name=>({owner:'root',concept:['L',name]}))});
- c.treeTraversalEntries=()=>[entry('case',['A','A','B','Helper','KE']),entry('case',['A','C']),
-  entry('case',['D'],{...route,nodeKeys:['root','other']}),entry('case',['D'],{...route,gaps:['gap']}),
-  entry('next',['A','B','C']),entry('empty',[])];
+const pickerFlag=(id,linked,status='open')=>({id,status,category:'validation',anchor:{scope:'concept',library:'L',name:'A'},
+ fields:linked?{'mv-case-id':linked}:{}});
+it('uses only Case Reviewer links when five cases share a terminal and a flagged question',async()=>{
+ const h=terminalHost(['case','next','third','fourth','fifth'],[
+  pickerFlag('shared'),pickerFlag('closed',undefined,'approved'),pickerFlag('linked','next')]);
+ h.click();await h.settled();
+ expect(h.calls[0].map(pickerMarks)).toEqual([0,1,0,0,0]);
+ expect(h.calls[0].map(pickerMarks)).toEqual(h.c.reviewer.cases.map(row=>row.flags.length));
+});
+it('counts every linked flag on the same question, including closed flags and duplicate case names',async()=>{
+ const h=terminalHost(['case','next','empty'],[
+  pickerFlag('a','case'),pickerFlag('b','case','approved'),pickerFlag('c','case','resolved'),pickerFlag('d','next','fixed')]),{c}=h;
  c.reviewer.cases[0].title=c.reviewer.cases[1].title='Duplicate';
  h.click();await h.settled();
  expect(h.calls[0].map(item=>[item.label,item.description,pickerMarks(item)])).toEqual([
-  ['Duplicate','case · 3 flagged questions',3],['Duplicate','next · 1 flagged question',1],['Saved empty',undefined,0]]);
+  ['Duplicate','case · Flagged (3)',3],['Duplicate','next · Flagged (1)',1],['Saved empty',undefined,0]]);
  expect(h.calls.slice(1)).toEqual(['next']);
 });
 it('keeps a searchable text count when many flags share the small picker icon',async()=>{
- const h=terminalHost(['case','next']),{c}=h;
- c.flagsList=[{}];c.anchorCtx={};c.treeTraversalEntries=()=>[];
- c.terminalFlagCounts=()=>new Map([['case',8]]);
+ const h=terminalHost(['case','next'],Array.from({length:8},(_,i)=>pickerFlag(String(i),'case')));
  h.click();await h.settled();
- expect(h.calls[0][0]).toMatchObject({label:'Saved case',description:'8 flagged questions'});
+ expect(h.calls[0][0]).toMatchObject({label:'Saved case',description:'Flagged (8)'});
  expect(pickerMarks(h.calls[0][0])).toBe(8);
 });
 it('does not select an unrelated example, or replace work after a cancelled or superseded prompt',async()=>{
  const h=terminalHost(['missing']),{c}=h,before=c.state.selection;
  c.treeFocusPaint=()=>({key:'terminal'});
  h.click();expect(h.calls).toEqual(['empty']);
- c.reviewer.cases=[{id:'next',title:'Next'}];
+ c.reviewer.cases=[{id:'next',title:'Next',flags:[]}];
  c.interactiveQuestionnaire.assessment={adHoc:true};
  h.click();await h.settled();
  expect(h.calls).toEqual(['empty','confirm']);
  c.vscode.window.showWarningMessage=async()=> 'Switch case';
  h.click();c.interactiveQuestionnaire.assessment={adHoc:true};await h.settled();
- c.reviewer.cases.push({id:'case',title:'Next'});
+ c.reviewer.cases.push({id:'case',title:'Next',flags:[]});
  c.vscode.window.showQuickPick=async items=>{expect(items.map(i=>i.description)).toEqual(['next','case']);};
  h.click();await h.settled();
  c.vscode.window.showQuickPick=async items=>items[0];
@@ -792,7 +799,7 @@ it.skipIf(!browserExecutable)('a flag on a shared question scrolls to the specif
 it.skipIf(!browserExecutable)('a late question gets a glowing flag and a single reveal without disturbing answers',async()=>{
  const browser=await browserFixture(`<!doctype html><style>${LFORMS_REVIEW_STYLE}</style>
  <div id="mount" style="padding:1800px 0"></div><script>
- window.q={linkId:'a',flags:{open:1,resolved:1,elsewhere:0,target:'click1'}};
+ window.q={linkId:'a',flags:{open:1,elsewhere:0,target:'click1'}};
  window.update=()=>mount.dispatchEvent(new Event('crl-review-state'));
  window.actions=[];
  window.scrollState={};
@@ -811,20 +818,20 @@ it.skipIf(!browserExecutable)('a late question gets a glowing flag and a single 
    return [path.fill,path.stroke,svg.backgroundColor,svg.borderRadius,svg.boxShadow!=='none'];
   })()`);
   expect(await colors()).toEqual(['rgb(0, 0, 0)','rgb(0, 0, 0)','rgb(255, 215, 0)','50%',true]);
-  expect(await run("flag.getAttribute('aria-label')")).toContain('1 open, 1 resolved');
+  expect(await run("flag.getAttribute('aria-label')")).toContain('1 open');
   await run("scrollTo(0,0); update();flag.click();");
   expect(await run('[scrollY,actions.at(-1)]')).toEqual([0,['flag','a']]);
   await run("dispose();dispose=install();flag=mount.querySelector('[data-question-review=flag]')");
   expect(await run("scrollY")).toBe(0);
   await run("q.flags.target='click2';update()");
   expect(await run("scrollY>0")).toBe(true);
-  await run("q.flags={open:0,resolved:1,elsewhere:0};update()");
-  expect(await run("[flag.dataset.flagState,!!mount.querySelector('[data-flag-target]')]")).toEqual(['resolved',false]);
+  await run("delete q.flags;update()");
+  expect(await run("[flag.hasAttribute('data-flag-state'),!!mount.querySelector('[data-flag-target]'),flag.getAttribute('aria-pressed')]")).toEqual([false,false,'false']);
+  expect((await colors())[0]).toBe('none');
   const yellow=['rgb(241, 204, 0)','rgb(241, 204, 0)','rgba(0, 0, 0, 0)','0px',false];
+  await run("q.flags={open:1,elsewhere:0};update()");
   expect(await colors()).toEqual(yellow);
-  await run("q.flags={open:1,resolved:0,elsewhere:0};update()");
-  expect(await colors()).toEqual(yellow);
-  await run("q.flags={open:0,resolved:0,elsewhere:1};update()");
+  await run("q.flags={open:0,elsewhere:1};update()");
   expect(await colors()).toEqual(yellow);
   expect(await run("flag.title")).toContain('other cases');
   await run("delete q.flags;update();flag.click()");

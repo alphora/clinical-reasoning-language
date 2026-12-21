@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {buildCRL,decisionSpine,emitCrlBundle,resolveCelImports,assembleConceptProjections,buildCrlStructure,buildGuardOutlines,nodeKey,conceptDeclRef} from '@smile-digital-health/crl';
 import {collectGuardDefines} from '../../crl/src/ast/guardDefines.ts';
 import {occurrenceByNodeKey,occurrenceKeyValue} from '@smile-digital-health/crl';
-import {questionReviewOwners,questionReviewPresentation,nativeReviewRoutes,reviewCasesForRoute,terminalFlagCounts} from './interactiveReview.ts';
+import {questionReviewOwners,questionReviewPresentation,nativeReviewRoutes,reviewCasesForRoute} from './interactiveReview.ts';
 import {criterionQuestionGroups,expandQuestionInputs,renderFlowPane} from './flowPaneHtml.ts';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -39,31 +39,32 @@ describe('interactive review source joins',()=>{
   const anchor={scope:'concept',library:'L',name:'A'};
   const flags={caseId:'c',anchors,target:{id:'one',token:'click'},records:[
    {category:'validation',id:'one',anchor:{...anchor,name:'Old',entityId:'key'},status:'fixed',fields:{'mv-case-id':'c'}},
-   {category:'validation',id:'two',anchor:condition,status:'approved',fields:{}},
+   {category:'validation',id:'two',anchor:condition,status:'open',fields:{}},
    {category:'validation',id:'three',anchor:{...anchor,name:'B'},status:'open',fields:{'mv-case-id':'other'}},
    {category:'validation',id:'foreign',anchor:{...anchor,library:'Other'},status:'open',fields:{}},
    {category:'validation',id:'orphan',anchor:{...anchor,entityId:'gone'},status:'open',fields:{}},
    {category:'extraction',id:'ke',anchor,status:'open',fields:{}},
   ]};
   const render=(route=['when'])=>questionReviewPresentation(q,origins,undefined,{index:new Map(),flags,route:new Set(route)});
-  expect(render().map(q=>q.flags)).toEqual([{open:1,resolved:0,elsewhere:0,target:'click'},{open:0,resolved:0,elsewhere:1}]);
+  expect(render().map(q=>q.flags)).toEqual([{open:1,elsewhere:0,target:'click'},{open:0,elsewhere:1}]);
   flags.selectedCaseId='other';
   expect(render()[0].flags.target).toBeUndefined();
   flags.selectedCaseId='c';flags.target.passive=true;
   expect(render()[0].flags).toMatchObject({target:'click',passive:true});
   flags.tree={anchors:{when:{scrollTo:'g'}},conceptOccurrences:[{lib:'L',name:'A',gid:'g'}]};
-  const counts=()=>terminalFlagCounts({...flags,records:[flags.records[1]]},
-   ['when','another-use'].map(owner=>({caseId:owner,operands:[{owner,concept:['L','A']}]})),
-   [{lib:'L',name:'A',hasLocalCode:true}]);
-  expect([...counts()]).toEqual([['when',1]]);
-  expect(render()[0].flags.resolved).toBe(1);
-  expect(render(['other'])[0].flags.resolved).toBe(0);
+  expect(render()[0].flags.open).toBe(2);
+  expect(render(['other'])[0].flags.open).toBe(1);
   flags.tree.conceptOccurrences.push({lib:'L',name:'B',gid:'g'});
-  expect(counts().size).toBe(0);
-  expect(render()[0].flags.resolved).toBe(0);
+  expect(render()[0].flags.open).toBe(1);
   flags.caseId='other';
-  expect(render()[0].flags).toEqual({open:0,resolved:0,elsewhere:1});
-  expect(render()[1].flags).toEqual({open:1,resolved:0,elsewhere:0});
+  expect(render()[0].flags).toEqual({open:0,elsewhere:1});
+  expect(render()[1].flags).toEqual({open:1,elsewhere:0});
+  // REFACTOR:grounded: closing a flag removes its count and scroll target, including on other cases.
+  flags.tree.conceptOccurrences.pop();
+  flags.records[0].status='approved';
+  flags.records[1].status='resolved';
+  flags.records[2].status='resolved';
+  expect(render().every(control=>!control.flags)).toBe(true);
   flags.records=[];
   expect(render().every(control=>!control.flags)).toBe(true);
  });
