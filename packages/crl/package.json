@@ -20,6 +20,7 @@
     "crl-run-regression": "dist/cli/run-regression.js",
     "crl-reassign-mv-flags": "dist/cli/run-reassign-mv-flags.js",
     "crl-upgrade-case-lists": "dist/cli/run-upgrade-case-lists.js",
+    "crl-upgrade-questionnaires": "dist/cli/run-upgrade-questionnaires.js",
     "crl-mcp": "dist/cli/run-mcp-server.js",
     "crl-apply-session": "dist/cli/run-apply-session.js",
     "crl-package-fhir": "dist/cli/run-package-fhir.js"

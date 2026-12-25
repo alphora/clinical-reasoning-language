@@ -385,6 +385,7 @@ export { emitCrlTwoLane } from "./emit-two-lane";
 export { captureExternalSupport, captureExternalDecision, createExternalBindings } from "./emit/externalBindings";
 export type { ExternalBindingsV1, ExternalPublicationBinding, ExternalDecisionBinding, ProviderSupportSnapshot, ProviderDecisionSnapshot, SupportSubset, SnapshotProvenance, SelectedBooleanExport } from "./emit/externalBindings";
 export { emitCrlBundle } from "./emit-bundle";
+export { dtrSourceProfiles, type DtrSources } from "./results/dtrSources";
 export { emitResultDefinitionClosure, definitionClosureDigest, type DefinitionPublicationOptions } from './results/definitionClosure';
 export { localCanonicalReview, localCanonicalHandoffs, type LocalCanonicalReviewProjection, type LocalCanonicalHandoff } from './results/localCanonicalReview';
 export type { EmitCrlBundleResult, BundleDiagnostic, DefinitionOrigin } from "./emit-bundle";

@@ -37,18 +37,34 @@ async function main() {
   if (process.argv.includes('--results')) {
     const crl = require('../../packages/crl/dist');
     const policy = path.join(__dirname, 'src/crl/activities.crl');
-    const cel = path.join(__dirname, 'src/cel/mv/activities.cel');
     const emitted = crl.emitCrlTwoLane(policy);
     if (!emitted.success) throw new Error(JSON.stringify(emitted.diagnostics));
     crl.writeTwoLane(emitted, path.join(__dirname, 'src'));
-    const published = crl.publishMvCel(cel, __dirname);
+    const published = crl.publishMvCel(__dirname, __dirname);
     if (!published.ok) throw new Error(JSON.stringify(published));
-    const result = await crl.produceResults({celPath: cel, crlPath: policy, useCase: 'prior-auth',
-      outRoot: __dirname, jarPath: jar, jarSha256: engine.sha256,
+    const result = await crl.produceRegressionResults({projectPath: __dirname, crlPath: policy, useCase: 'prior-auth',
+      questionnaireMode: 'dtr', jarPath: jar, jarSha256: engine.sha256,
       bounds: {maxHeapMb: 512, batchTimeoutMs: 180000, maxCapturedBytes: 1048576},
       crlVersion: require('../../packages/crl/package.json').version});
-    if (!result.ok || result.failed) throw new Error(JSON.stringify(result));
-    console.log('Produced native static questionnaires:', result.manifestPath);
+    if (!result.ok || result.failed || !result.readiness?.ok) throw new Error(JSON.stringify(result));
+    const results = path.join(__dirname, 'tests/results');
+    // A renamed example changes its patient directory. Replace the generated
+    // tree together so an old pair cannot survive beside the new inventory.
+    const staging = fs.mkdtempSync(path.join(__dirname, 'tests', '.demo-results-'));
+    const incoming = path.join(staging, 'next'), previous = path.join(staging, 'prior');
+    fs.cpSync(path.dirname(result.manifestPath), incoming, {recursive: true});
+    if (fs.existsSync(results)) fs.renameSync(results, previous);
+    try {
+      fs.renameSync(incoming, results);
+      const check = crl.verifyRegressionResults(__dirname, {});
+      if (!check.ok) throw new Error(check.reason);
+    } catch (error) {
+      if (fs.existsSync(results)) fs.renameSync(results, incoming);
+      if (fs.existsSync(previous)) fs.renameSync(previous, results);
+      throw error;
+    }
+    fs.rmSync(staging, {recursive: true});
+    console.log('Produced DTR questionnaires in', results);
   }
 
   const source = path.join(root, 'packages/crl-vscode');
@@ -59,10 +75,9 @@ async function main() {
   // Open the existing MV command on the demo, without adding product commands or settings.
   const host = path.join(extension, 'dist/extension-runtime.js');
   fs.copyFileSync(path.join(extension, 'dist/extension.js'), host);
-  const cel = path.join(__dirname, 'src/cel/mv/activities.cel');
   fs.writeFileSync(path.join(extension, 'dist/extension.js'),
     `const host = require(${JSON.stringify(host)});\n` +
-    `exports.activate = async context => { await host.activate(context); const vscode = require('vscode'); await vscode.commands.executeCommand('crl.medicalValidation.show', vscode.Uri.file(${JSON.stringify(cel)})); };\n` +
+    `exports.activate = async context => { await host.activate(context); const vscode = require('vscode'); await vscode.commands.executeCommand('crl.medicalValidation.show', vscode.Uri.file(${JSON.stringify(__dirname)})); };\n` +
     `exports.deactivate = host.deactivate;\n`);
   fs.writeFileSync(path.join(work, 'runtime.json'), JSON.stringify({engine, extension}, null, 2) + '\n');
   console.log('Multi-select debug extension ready:', extension);

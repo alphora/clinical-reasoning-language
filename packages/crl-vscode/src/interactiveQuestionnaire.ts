@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { retainInteractiveQuestionnaire } from "./interactiveQuestionnaireResponse";
 import { singletonAnswerBindings, prepareSingletonAnswers, adoptSingletonAnswers } from './interactiveQuestionnaireAnswers';
-import { displayDetermination, determinationCategory, emitCrlBundle, resolveCelSuite, listPublicationOptions, localCanonicalHandoffs, type LocalCanonicalReviewProjection } from "@smile-digital-health/crl";
+import { dtrSourceProfiles, type DtrSources, displayDetermination, determinationCategory, emitCrlBundle, resolveCelSuite, listPublicationOptions, localCanonicalHandoffs, type LocalCanonicalReviewProjection } from "@smile-digital-health/crl";
 import type { DefinitionPublicationOptions } from '@smile-digital-health/crl';
 import type { ApplySessionRequestV1, ApplySessionResult, ApplySessionOptions } from "@smile-digital-health/crl/session";
 
@@ -107,7 +107,7 @@ export function prepareInteractivePolicy(celPath: string, definitionOptions: Def
   const roots = emitted.bundle.entry.map(e => e.resource).filter((r: Fhir) => r.resourceType === "PlanDefinition" &&
     r.type?.coding?.some((c: any) => c.code === "workflow-definition"));
   if (roots.length !== 1 || !roots[0].id) throw new Error("The policy must emit exactly one workflow-definition PlanDefinition.");
-  return { initialStates, initialStateError, definitions: emitted.bundle, definitionOrigins: emitted.definitionOrigins ?? [], planId: roots[0].id, ...(emitted.localReview ? { localReview: emitted.localReview } : {}),
+  return { initialStates, initialStateError, definitions: emitted.bundle, dtrSources:emitted.dtrSources, definitionOrigins: emitted.definitionOrigins ?? [], planId: roots[0].id, ...(emitted.localReview ? { localReview: emitted.localReview } : {}),
     executionDefinitionClosureSha256: emitted.executionDefinitionClosureSha256,
     warnings: emitted.diagnostics.filter(d => d.severity === "warning").map(d => {
       const detail = d.detail as { message?: unknown; line?: unknown };
@@ -115,12 +115,18 @@ export function prepareInteractivePolicy(celPath: string, definitionOptions: Def
     }) };
 }
 
-export interface InteractiveResult { questionnaire?: Fhir; response?: Fhir; activities: string[]; nativeDeterminations?: boolean; warnings?: string[]; nativeData?: Fhir; nativeResult?: Fhir }
+export interface InteractiveResult {
+  /** Only an actual service call or a DTR-generated saved case can verify completion. */
+  responseSource?: ApplySessionRequestV1["questionnaireOperation"] | "saved" | "legacy";
+  questionnaire?: Fhir; response?: Fhir; activities: string[]; nativeDeterminations?: boolean; determinationReached?: boolean; warnings?: string[]; nativeData?: Fhir; nativeResult?: Fhir }
 // REFACTOR:grounded: append deliberate local handoffs after ordinary native activities, in the same review order.
 export function withLocalCanonicalResults(result: InteractiveResult, planId: string, projection?: LocalCanonicalReviewProjection): InteractiveResult {
-  if (!projection || !result.nativeResult) return result;
-  const handoffs = localCanonicalHandoffs(result.nativeResult, planId, projection);
-  return { ...result, activities: [...result.activities, ...handoffs.map(h => h.label)] };
+  const handoffs = projection && result.nativeResult ? localCanonicalHandoffs(result.nativeResult, planId, projection) : [];
+  if (result.responseSource && !result.questionnaire && !result.nativeDeterminations && !handoffs.length)
+    throw Error('No questionnaire or confirmed terminal action was returned.');
+  if (!handoffs.length) return result;
+  return { ...result, determinationReached:true, ...(!result.questionnaire ? {nativeDeterminations:true} : {}),
+    activities: [...result.activities, ...handoffs.map(h => h.label)] };
 }
 /** Single ordered native traversal shared by displayed determinations and their review identity. */
 export function enumerateInteractiveNative(native:Fhir):{resources:Fhir[];outcomes:{ref:string;label:string}[]} {
@@ -134,12 +140,19 @@ export function enumerateInteractiveNative(native:Fhir):{resources:Fhir[];outcom
   const outcomes:{ref:string;label:string}[]=[];
   const groups=resources.filter(r=>['RequestGroup','RequestOrchestration'].includes(r.resourceType!)),ids=new Set(groups.map(r=>r.id));
   const actions=(items:Fhir[])=>{for(const a of items??[]){const ref=a.resource?.reference;
-    if(ref&&!ids.has(ref.replace(/^#/,'').split('/').pop()))outcomes.push({ref,label:a.title||a.description||a.code?.[0]?.text||ref});
+    const groupRef=ref?.includes('/') ? groups.some(g=>ref===g.resourceType+'/'+g.id) : ids.has(ref?.replace(/^#/,''));
+    if(ref&&!groupRef)outcomes.push({ref,label:a.title||a.description||a.code?.[0]?.text||ref});
     actions(a.action);
   }};
   for(const group of groups)actions(group.action);
   return {resources,outcomes};
 }
+export function hasProducedActivity(native:Fhir):boolean {
+  const {resources,outcomes}=enumerateInteractiveNative(native);
+  return resources.some(r=>r.resourceType==='Task' ||
+    (r.id && outcomes.some(o=>o.ref===r.resourceType+'/'+r.id)));
+}
+
 export function readInteractiveResult(native: Fhir): InteractiveResult {
   const {resources,outcomes}=enumerateInteractiveNative(native);
   const unique = (type: string) => [...new Map(resources.filter(r => r.resourceType === type).map(r => [JSON.stringify(r), r])).values()];
@@ -153,13 +166,15 @@ export function readInteractiveResult(native: Fhir): InteractiveResult {
   const activities=outcomes.map(o=>displayDetermination(o.label));
   // A determination can be final even when provenance cannot identify one route for a verdict.
   const nativeDeterminations=outcomes.length>0 && outcomes.every(o=>!!determinationCategory(o.label));
-  return { questionnaire, response, activities, nativeDeterminations };
+  return { questionnaire, response, activities, nativeDeterminations,
+    ...(outcomes.some(o=>!!determinationCategory(o.label)) ? {determinationReached:true} : {}) };
 }
 
 export function interactiveRequest(definitions: Fhir, planId: string, initial: InitialState, questionnaire?: Fhir, response?: Fhir, answers: Fhir[] = []): ApplySessionRequestV1 {
   if (response && !questionnaire) throw new Error("A response needs its returned Questionnaire.");
   return {
     schemaVersion: 1, requestId: randomUUID(), caseId: initial.id, stepId: randomUUID(),
+    questionnaireOperation: response ? "next-question" : "questionnaire-package",
     planDefinitionId: planId, subjectReference: initial.subject,
     repositoryJson: JSON.stringify({ ...definitions, entry: [...definitions.entry, ...(questionnaire ? [{ resource: questionnaire }] : [])] }),
     requestDataJson: JSON.stringify({ ...initial.bundle, entry: [...initial.bundle.entry, ...answers.map(resource => ({ resource })), ...(response ? [{ resource: response }] : [])] }),
@@ -178,12 +193,21 @@ export function nativeInteractiveRunner(apply: NativeApply, scratchRoot = tmpdir
       cleanup = result.cleanupConfirmed;
       quarantined = !cleanup;
       if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}${cleanup ? "" : ` (native files retained at ${dir})`}`);
+      if (request.questionnaireOperation && result.questionnaireOperation !== request.questionnaireOperation)
+        throw new Error("The installed CRL runtime did not return the requested Smile operation.");
       const artifact = result.artifacts["native-result.json"];
       if (!artifact || artifact.bytes > 32 * 1024 * 1024) throw new Error("Native result is missing or too large.");
-      const data = result.artifacts['native-data.json'];
-      if (!data || data.bytes > 32 * 1024 * 1024) throw new Error('Native extracted data is missing or too large.');
       const nativeResult = JSON.parse(readFileSync(artifact.path, 'utf8'));
-      return { ...readInteractiveResult(nativeResult), nativeResult, nativeData: JSON.parse(readFileSync(data.path, 'utf8')),
+      const form = readInteractiveResult(nativeResult);
+      if (!request.questionnaireOperation) {
+        const data = result.artifacts['native-data.json'];
+        if (!data || data.bytes > 32 * 1024 * 1024) throw new Error('Native extracted data is missing or too large.');
+        form.nativeData = JSON.parse(readFileSync(data.path,'utf8'));
+      }
+      // A local canonical terminal has no Task. Only the owning projection can confirm it.
+      if (result.questionnaireOperation && !form.questionnaire)
+        form.nativeDeterminations = hasProducedActivity(nativeResult);
+      return { ...form, nativeResult, responseSource:result.questionnaireOperation,
         warnings: result.diagnostics.filter(d => d.severity === "warning").map(d => d.message) };
     } finally {
       // dir is our absolute mkdtemp child of the chosen scratch root, never a supplied project path.
@@ -193,20 +217,52 @@ export function nativeInteractiveRunner(apply: NativeApply, scratchRoot = tmpdir
   return Object.assign(run, { cleanupSafe: () => !quarantined });
 }
 
-/** REFACTOR:grounded: retain successful native singleton contributions, never reconstruct a returned form. */
+/** REFACTOR:grounded. Smile owns the current response. Only unseen case defaults live outside it. */
 export class InteractiveSession {
   private epoch = 0;
   private abort?: AbortController;
   private work: Promise<unknown> = Promise.resolve();
   private answers = new Map<string, Fhir>();
+  // Raw extraction qualification still exercises the direct session API. MV never falls back to it.
   private trackSingletons = false;
+  // Retire defaults for every question seen on this run, including those
+  // subsequently pruned. Failed/cancelled submissions never reach this step.
+  private readonly presented=new Set<string>();
+  private retainedInitial(initial:InitialState):InitialState {
+    if (this.mode!=='dtr') return initial;
+    const all=[...initial.bundle.entry,...[...this.answers.values()].map(resource=>({resource}))];
+    const entry=all.filter(e=>{
+      if(!this.presented.size) return true;
+      const owners=dtrSourceProfiles(this.sources,e.resource);
+      const projected=(e.resource?.meta?.profile??[]).some((p:string)=>this.presented.has(p.split('|')[0]));
+      if(!projected && !owners.some(p=>this.presented.has(p))) return true;
+      if(!owners.every(p=>this.presented.has(p))) throw Error('A presented answer also supplies a separate check.');
+      return false;
+    });
+    return {...initial,bundle:{...initial.bundle,entry}};
+  }
+  private retainUnseen(q?:Fhir) {
+    if (!q) return;
+    const slots=this.answers.size ? singletonAnswerBindings(q) : undefined;
+    if (this.answers.size && !slots) throw Error("This form cannot safely replace individual case answers. The previous form was retained.");
+    if (this.mode==='dtr') {
+      const pending=[...(q.item??[])];
+      while (pending.length) {
+        const item=pending.pop();
+        if (item.definition) this.presented.add(item.definition.split(/[|#]/)[0]);
+        pending.push(...(item.item??[]));
+      }
+    }
+    if (this.mode==="dtr" && slots) for (const profile of slots.keys()) this.presented.add(profile);
+  }
   result?: InteractiveResult;
   initial?: InitialState;
   constructor(private definitions: Fhir, private planId: string,
-    private run: (r: ApplySessionRequestV1, signal: AbortSignal) => Promise<InteractiveResult>) {}
+    private run: (r: ApplySessionRequestV1, signal: AbortSignal) => Promise<InteractiveResult>,
+    private mode:"dtr"|"apply"="dtr",private readonly sources:DtrSources={}) {}
   cancel() { ++this.epoch; this.abort?.abort(); }
   async cancelAndWait(): Promise<void> { this.cancel(); await this.work.catch(() => {}); }
-  reset(initial: InitialState) { this.cancel(); this.initial = initial; this.result = undefined; this.answers.clear(); this.trackSingletons = false; }
+  reset(initial: InitialState) { this.cancel(); this.initial = initial; this.result = undefined; this.answers.clear(); this.presented.clear(); this.trackSingletons=false; }
   // REFACTOR:grounded: case facts seed replaceable answer slots; background resources remain exact.
   resetWithDefaults(initial: InitialState, answerProfiles: ReadonlySet<string>) {
     const entries=initial.bundle.entry;
@@ -229,15 +285,14 @@ export class InteractiveSession {
     this.reset({...initial,bundle:JSON.parse(JSON.stringify({...initial.bundle,entry:base}))});this.answers=answers;
   }
   // REFACTOR:grounded: adopt the original pair and initialize the same editing rules as a native response.
-  adoptSavedForm(q:Fhir, qr:Fhir):InteractiveResult {
+  adoptSavedForm(q:Fhir, qr:Fhir, dtr=false):InteractiveResult {
     if (!this.initial || q.resourceType!=="Questionnaire" || qr.resourceType!=="QuestionnaireResponse" ||
         !q.url || qr.questionnaire!==q.url || (qr.subject && qr.subject.reference!==this.initial.subject)) {
       throw Error("This questionnaire does not match the selected case.");
     }
-    const slots=singletonAnswerBindings(q);
-    if (this.answers.size && !slots) throw Error("This saved form cannot safely replace individual answers. The previous form was retained.");
-    this.trackSingletons=!!slots;
-    return this.result={questionnaire:q,response:qr,activities:[]};
+    this.retainUnseen(q);
+    this.trackSingletons=this.mode==="apply" && !!singletonAnswerBindings(q);
+    return this.result={questionnaire:q,response:qr,activities:[],responseSource:dtr?"saved":"legacy"};
   }
   async evaluate(response?: Fhir, retainedQuestionnaire?: Fhir): Promise<InteractiveResult | undefined> {
     if (!this.initial) throw new Error("Select an initial state.");
@@ -265,9 +320,13 @@ export class InteractiveSession {
     const epoch = this.epoch, abort = this.abort = new AbortController();
     const prepared = this.trackSingletons && response && questionnaire && this.result?.questionnaire && this.result.response
       ? prepareSingletonAnswers(questionnaire, this.result.questionnaire, this.result.response, response, this.answers) : undefined;
-    if (response && !prepared && this.answers.size) throw new Error('This form no longer has independent singleton answer bindings. Previous answers are retained. Reset to start a new assessment.');
-    const request = interactiveRequest(this.definitions, this.planId, this.initial, questionnaire,
-      prepared ? prepared.response : response, prepared ? [...prepared.retained.values()] : !response ? [...this.answers.values()] : []);
+    if (this.mode==="apply" && response && !prepared && this.answers.size)
+      throw new Error('This form no longer has independent singleton answer bindings. Previous answers are retained. Reset to start a new assessment.');
+    // Send the complete retained pair even on an unchanged Continue. A case default
+    // already shown to the user must never reappear after that question was pruned.
+    const request = interactiveRequest(this.definitions, this.planId, this.retainedInitial(this.initial), response ? questionnaire : undefined,
+      prepared ? prepared.response : response, this.mode==='dtr' ? [] : [...(prepared?.retained ?? this.answers).values()]);
+    if (this.mode==="apply") delete request.questionnaireOperation;
     const previous = this.work;
     const work = (async () => {
       await previous.catch(() => {});
@@ -275,17 +334,17 @@ export class InteractiveSession {
       try {
         const native = await this.run(request, abort.signal);
         if (epoch !== this.epoch) return;
-        if(!this.result&&this.answers.size&&(!native.questionnaire||!singletonAnswerBindings(native.questionnaire)))
-          throw new Error('Default cannot load an editable assessment without independent singleton answer bindings. The previous form was retained. Reset to start an empty assessment instead.');
-        if (prepared) {
-          if (!native.nativeData) throw new Error('Native extracted data is required to preserve edited answers. Previous answers were retained.');
-          this.answers = adoptSingletonAnswers(prepared, native.nativeData, this.initial!.subject);
+        if (this.mode==="dtr") this.retainUnseen(native.questionnaire);
+        else {
+          if(!this.result && this.answers.size && (!native.questionnaire || !singletonAnswerBindings(native.questionnaire)))
+            throw new Error('Default cannot load an editable assessment without independent singleton answer bindings.');
+          if (prepared) {
+            if (!native.nativeData) throw Error("Native extraction data is missing.");
+            this.answers=adoptSingletonAnswers(prepared, native.nativeData, this.initial!.subject);
+          }
+          if (!this.result) this.trackSingletons=!!native.questionnaire && !!singletonAnswerBindings(native.questionnaire);
+          else if (response && !prepared) this.trackSingletons=false;
         }
-        // Legacy sessions never acquire singleton replacement semantics halfway through an interview.
-        if (!this.result) this.trackSingletons = !!native.questionnaire && !!singletonAnswerBindings(native.questionnaire);
-        else if (response && !prepared) this.trackSingletons = false;
-        // The returned pair owns assessment state. Reconstructing omitted questions here
-        // hides runtime state loss and can resurrect an inapplicable answered branch.
         this.result = native;
         return native;
       } catch (error) { if (epoch === this.epoch) throw error; }

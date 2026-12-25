@@ -549,22 +549,15 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const questions=questionsFor(entry && [...entry.conditions,...entry.guards]);
       const terminal=reached.some(r=>r.terminalKind==='produced') &&
         !reached.some(r=>r.terminalKind==='paused'||r.terminalKind==='error');
-      return {questions,terminal,outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
+      return {questions,terminal,determinationReached:reached.some(r=>r.terminalKind==='produced'),
+        outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
     }
     const questions=questionsFor(mapped && routes.length===1 ? routes[0].conditions : undefined);
     const entries=tableEntries();
-    // A returned activity may be accompanied by another branch still asking questions.
-    const answered=new Set<string>();
-    const collect=(items:any[]=[])=>{
-      for(const item of items){
-        if(item.answer?.some((answer:any)=>Object.keys(answer).some(k=>k.startsWith('value')&&answer[k]!=null)))answered.add(item.linkId);
-        collect(item.item);
-        for(const answer of item.answer??[])collect(answer.item);
-      }
-    };
-    collect(ctx.result.response?.item);
-    const terminal=(mapped || !!ctx.result.nativeDeterminations) && questions.every(q=>answered.has(q.linkId));
-    return {questions,terminal,outcomes:ctx.result.activities.map((_,index)=>{
+    // REFACTOR:grounded. Blank optional items cannot tell us whether a decision was reached.
+    const terminal=mapped || !!ctx.result.nativeDeterminations;
+    const determinationReached=terminal || !!ctx.result.determinationReached || routes.some(route=>!!route.keys?.length);
+    return {questions,terminal,determinationReached,outcomes:ctx.result.activities.map((_,index)=>{
       const route=routes.length===ctx.result.activities.length?routes[index]:undefined;
       const match=reviewCasesForRoute(route?.keys,entries),reason=route?.reason??(!route?'Native route identity is unavailable.':match.reason);
       return reason?{label:'Unavailable',reason}:{label:pinnedVerdict(match.caseIds).label};

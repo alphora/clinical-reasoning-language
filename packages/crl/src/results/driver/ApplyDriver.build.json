@@ -1,10 +1,17 @@
 {
   "builtFrom": "ApplyDriver.java",
-  "javaSha256": "c914506726d623b9240c6549fdded364c57209d7e1231843acb7b301dc66ba81",
-  "classSha256": "3d98989fddc6af1c606b5a97ef5b15d5707832cc91a63258d36ca023920ec388",
+  "javaSha256": "e384ca7cca3b1456d21f7f69d5fa028e8ef692b3fbce0829291eeb485e82b524",
+  "classSha256": "6f4f0fb6b38fb2bca5f4545cdd61ff172cce27f72d4248c2e6847d8353cbe975",
   "classFileMajor": 61,
-  "workerJavaSha256": "20167074de456ca4f6144a8662bdda911bf2bd32490b123afe2d1c54a96703b3",
-  "workerClassSha256": "afc6612d751647af6ca937de356ed520e1a903a5a1b9233af7682d88c5cf10ce",
+  "workerJavaSha256": "8488cfb5baea7080c7277c65cd1deb2c17ac9809681cbcb916c9a229a9c5714e",
+  "workerClassSha256": "39d79b4f0d5a680a7402986a254c19adcc76e0f3000144366ddde967d31451ea",
+  "dtr": {
+    "DtrDriver.java": "3bd61dac690b03fb07f7a5395cad9554d34c51653569b3a2b7e7c47c8f520301",
+    "DtrDriver$NextService.class": "585da98611da182e88e3eff1ca2f92779ae85f4ebc875ae3628b1aecc350b02a",
+    "DtrDriver$NoForm.class": "b68b047d7d03aa7423f045b37b781d764c28617317e3c5a243ad6c9875a85447",
+    "DtrDriver$PackageService.class": "04ff2b523aee16b99ff0668bfe87a189746f95501db4fa5ad50153eb333beec7",
+    "DtrDriver.class": "f462ce89a1f47a3a0a9433d8fb859613ef22a9e185396fcf85b5ffc80ebdc2d2"
+  },
   "engineJar": "cqf-fhir-cr-cli-definition-dcac972f-normalized-cache-quantity-units-20261101.jar",
   "engineJarSha256": "2ee7aa8ea7e76b0cf10cac558fc123d4326491087ae905f65b74f9354947b8fa"
 }

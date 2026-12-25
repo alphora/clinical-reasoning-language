@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 it.each(['replace','add','remove'])('refuses runtime disk drift after module initialization: %s',kind=>{
   const dir=mkdtempSync(join(tmpdir(),'runtime-identity-'));
   try{
-    mkdirSync(join(dir,'driver'));for(const n of ['ApplyDriver.class','ApplyWorker.class','windows-owned-process.ps1'])writeFileSync(join(dir,'driver',n),'test bytes');
+    mkdirSync(join(dir,'driver'));for(const n of ['ApplyDriver.class','ApplyWorker.class','DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class','windows-owned-process.ps1'])writeFileSync(join(dir,'driver',n),'test bytes');
     const source=readFileSync(join(__dirname,'../runtimeIdentity.ts'),'utf8');
     writeFileSync(join(dir,'runtimeIdentity.js'),ts.transpile(source,{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}));
     writeFileSync(join(dir,'driver.js'),'exports.driverDir=()=>require("node:path").join(__dirname,"driver");');
@@ -25,7 +25,7 @@ it.each(['replace','add','remove'])('refuses runtime disk drift after module ini
 it.each(['missing','unreadable'])('keeps nonnative module loading available with native disabled and %s startup files',kind=>{
  const dir=mkdtempSync(join(tmpdir(),'runtime-unavailable-'));
  try{
-  mkdirSync(join(dir,'driver'));for(const n of ['ApplyDriver.class','ApplyWorker.class','windows-owned-process.ps1'])writeFileSync(join(dir,'driver',n),'test bytes');
+  mkdirSync(join(dir,'driver'));for(const n of ['ApplyDriver.class','ApplyWorker.class','DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class','windows-owned-process.ps1'])writeFileSync(join(dir,'driver',n),'test bytes');
   writeFileSync(join(dir,'runtimeIdentity.js'),ts.transpile(readFileSync(join(__dirname,'../runtimeIdentity.ts'),'utf8'),{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}));
   writeFileSync(join(dir,'driver.js'),'exports.driverDir=()=>require("node:path").join(__dirname,"driver");');
   const code=`const fs=require('node:fs'),path=require('node:path');process.env.CRL_ENABLE_RESULTS='0';

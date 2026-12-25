@@ -22,6 +22,10 @@
           "valueCode": "Patient"
         }
       ]
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive",
+      "valueBoolean": true
     }
   ],
   "url": "http://example.org/crl/Questionnaire/l34194-bleph-example-blepharoplasty-and-blepharoptosis-repair-re-92cdbc409d19",

@@ -27,6 +27,7 @@ export interface InteractiveReviewPresentation {
   questions: InteractiveQuestionControl[];
   outcomes: { label: string; reason?: string }[];
   terminal?: boolean;
+  determinationReached?: boolean;
 }
 export interface InteractiveReviewHooks {
   describe(context: InteractiveReviewContext): InteractiveReviewPresentation;
@@ -65,7 +66,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
   let runner:ReturnType<typeof nativeInteractiveRunner>|undefined;
   const getRunner=()=>{if(!runner){const adapter=require(join(context.extensionPath,'dist','apply-session.js')) as {applySession:NativeApply};runner=nativeInteractiveRunner(adapter.applySession);}return runner;};
   // REFACTOR:grounded: adopting an existing pair needs no native adapter. Load it for live execution.
-  const newSession=(prepared:ReturnType<typeof prepareInteractivePolicy>)=>new InteractiveSession(prepared.definitions,prepared.planId,async(request,signal)=>withLocalCanonicalResults(await getRunner()(request,signal),prepared.planId,prepared.localReview));
+  const newSession=(prepared:ReturnType<typeof prepareInteractivePolicy>)=>new InteractiveSession(prepared.definitions,prepared.planId,async(request,signal)=>withLocalCanonicalResults(await getRunner()(request,signal),prepared.planId,prepared.localReview),'dtr',prepared.dtrSources);
   const drain=()=>{const owned=[session,candidate].filter((s):s is InteractiveSession=>!!s);for(const s of owned)s.cancel();candidate=undefined;cleanup=Promise.all([cleanup,...owned.map(s=>s.cancelAndWait())]).then(()=>{});return cleanup;};
   const close = () => { if(current)setAssessment(false); reviewHooks?.invalidated?.(); followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;markStale=undefined;++token;void drain();session = undefined; const old = current; current = undefined; owner = undefined; old?.dispose(); if(old)onOpenChanged(); };
   context.subscriptions.push({ dispose: close });
@@ -338,7 +339,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           if(current!==panel||token!==mine||candidate!==active)return;
           if(!loaded.saved && !getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
           if(!loaded.current())throw new Error('The selected row changed. Select Default again to load that row.');
-          const result=loaded.saved ? active.adoptSavedForm(loaded.saved.q,loaded.saved.qr) : await active.evaluate();
+          const result=loaded.saved ? active.adoptSavedForm(loaded.saved.q,loaded.saved.qr,loaded.saved.dtr) : await active.evaluate();
           if(current!==panel||token!==mine||candidate!==active||!result)return;
           if(!loaded.current())throw new Error(expected?'The selected case changed. Select Default to retry.':'The selected row changed. The previous form was retained.');
           invalidate();session=active;candidate=undefined;formCase=loaded.caseId;
@@ -372,7 +373,10 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         pendingReview=false;
         setAssessment(adHoc,observedCase);
         post({type:'result',adHoc,...display,...extra,...(savedForm?{savedForm:true,savedResult,caseChanges}:{}),
-          terminal:review?.terminal===true,evaluationId,review,subject:selected!.subject,unsupported:inspectQuestionnaire(result.questionnaire)});
+          // REFACTOR:grounded. Keep response state independent of verdict availability.
+          terminal:review?.terminal ?? !!result.nativeDeterminations,
+          determinationReached:review?.determinationReached ?? (review?.terminal || !!result.nativeDeterminations || !!result.determinationReached),
+          evaluationId,review,subject:selected!.subject,unsupported:inspectQuestionnaire(result.questionnaire)});
       }
       panel.onDidDispose(() => { listener.dispose(); if (current === panel) { setAssessment(false);invalidate();followCase=undefined;refreshReview=undefined;refreshDefaults=undefined;void drain();session = undefined; current = undefined; owner = undefined; markStale=undefined;++token;onOpenChanged(); } });
       const root = vscode.Uri.joinPath(context.extensionUri, "media", "lforms");

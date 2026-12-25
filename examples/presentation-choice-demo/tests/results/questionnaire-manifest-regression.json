@@ -1,17 +1,20 @@
 {
   "schemaVersion": 1,
-  "celLibrary": "mv",
+  "celLibrary": "regression",
   "useCase": "prior-auth",
-  "generatedAt": "2026-10-22T09:19:30.418Z",
+  "generatedAt": "2026-12-25T21:15:50.494Z",
   "provenance": {
-    "crlVersion": "6.4.42",
-    "producerJarSha256": "781dd60bc1c8a065980a5a9a1c373b403c61c3cba3276f6d3f6a93100370c516",
+    "crlVersion": "6.4.67",
+    "producerJarSha256": "2ee7aa8ea7e76b0cf10cac558fc123d4326491087ae905f65b74f9354947b8fa",
     "inputClock": "2026-10-22T09:19:27.420Z",
-    "runtimeSha256": "b45723f553fc41a48dc33a0e61520caed58cd01701f032afc85d0b505d001fa3",
-    "definitionClosureSha256": "24f47801b13eb4750814aacc3e09ee11cc77f65ecc6052738912732d3aab22e2"
+    "runtimeSha256": "ff3ae2e082d5e82cf6c8f2560ff3883b2e52d614946a8744c76957da76e77772",
+    "definitionClosureSha256": "2f72bd1610da87ba09caf97a034e7fa5fed0d2cacca6d962c55e5a7c5682dc0a",
+    "questionnaireMode": "dtr",
+    "dtrSha256": "3ef27b610b7413e45d580d49d094890d62b80ebdbef8685e26a58136439eed7b"
   },
   "cases": [
     {
+      "actualDisposition": "certify.Met",
       "caseName": "Two activities selected",
       "compartmentDir": "patient/activity-choice-examples-two-activities-sel-da0e18e7b8c6",
       "state": "generated",
@@ -19,22 +22,23 @@
         {
           "id": "presentation-choice-demo-activity-choice-examples-t-d47d0a756337",
           "path": "tests/results/fhir/patient/activity-choice-examples-two-activities-sel-da0e18e7b8c6/questionnaire/presentation-choice-demo-activity-choice-examples-t-d47d0a756337.json",
-          "sha256": "c33bef45cc44e22522ec502f0ed19c155f4ca068c627717652f4d5198fe47bd4",
+          "sha256": "7bac2ee07687c62c0b6c8b95a9d4b47746ac83dae23a87201918e609f545cf20",
           "resourceType": "Questionnaire"
         },
         {
           "id": "presentation-choice-demo-activity-choice-examples-t-d47d0a756337",
           "path": "tests/results/fhir/patient/activity-choice-examples-two-activities-sel-da0e18e7b8c6/questionnaireresponse/presentation-choice-demo-activity-choice-examples-t-d47d0a756337.json",
-          "sha256": "608a94402b7fe818b368b724aaf0234d8a562b59a98cf0f74de5099d0e2b088e",
+          "sha256": "3463e87abb0e8f1d7b6eb346d1a397367aa0804b864d9ded92ec02180ed55f27",
           "resourceType": "QuestionnaireResponse"
         }
       ],
-      "sourceFile": "src/cel/mv/activities.cel",
+      "sourceFile": "src/cel/regression/mv/activities.cel",
       "caseId": "two-selected",
-      "inputSha256": "36210ff92274109e83e5da7cac9c04b7ff6b9260c29f804837560a1788ee0b9b",
-      "producedAt": "2026-10-22T09:19:30.421Z"
+      "inputSha256": "1b1b8e5f31596860d836c0e448197d0758b63ef73132538c799be4974d8761ad",
+      "producedAt": "2026-12-25T21:16:19.522Z"
     },
     {
+      "actualDisposition": "not-certify.Unmet",
       "caseName": "All activities answered No",
       "compartmentDir": "patient/activity-choice-examples-all-activities-ans-3853ab94fc0b",
       "state": "generated",
@@ -42,20 +46,20 @@
         {
           "id": "presentation-choice-demo-activity-choice-examples-a-48287d29900b",
           "path": "tests/results/fhir/patient/activity-choice-examples-all-activities-ans-3853ab94fc0b/questionnaire/presentation-choice-demo-activity-choice-examples-a-48287d29900b.json",
-          "sha256": "68addb9581aa60e981aa9606fc37ca81cab169c7e22565b6fadda764d4e62a09",
+          "sha256": "fe9d73f94eb42a4d2ae05a0a39ddd44b211fd11c81cea83d84cc38ad04a2cf1f",
           "resourceType": "Questionnaire"
         },
         {
           "id": "presentation-choice-demo-activity-choice-examples-a-48287d29900b",
           "path": "tests/results/fhir/patient/activity-choice-examples-all-activities-ans-3853ab94fc0b/questionnaireresponse/presentation-choice-demo-activity-choice-examples-a-48287d29900b.json",
-          "sha256": "21db6a0e6c98f191ab9591bcd96776808b4606e8cbbe9c3845c94a0428dd7b92",
+          "sha256": "316c017b2749e93097b7c4fbea6c8de5ca5f764faaa034eae377bd7dea636f0f",
           "resourceType": "QuestionnaireResponse"
         }
       ],
-      "sourceFile": "src/cel/mv/activities.cel",
+      "sourceFile": "src/cel/regression/mv/activities.cel",
       "caseId": "all-no",
-      "inputSha256": "00b7e54dfdb2f0c1d5dccb313ebe1ca6c7d76faaa3a41491ce5b73231d04f504",
-      "producedAt": "2026-10-22T09:19:43.222Z"
+      "inputSha256": "f0387ddc3d09f7e5939489eaa5e9cac627ffc38609a747a08ee74c60b85aa8c8",
+      "producedAt": "2026-12-25T21:16:22.763Z"
     }
   ]
 }

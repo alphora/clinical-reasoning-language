@@ -176,7 +176,7 @@ jobs:
             ...targets(manifest.main), ...targets(manifest.bin), ...targets(manifest.exports), ...targets(manifest.types),
             ...['session', 'nativeWorker', 'ownedProcess', 'driver', 'runtimeFingerprint', 'produce', 'runProducer', 'spawn']
               .map(name => 'dist/results/' + name + '.js'),
-            ...['ApplyDriver.class', 'ApplyDriver.java', 'ApplyWorker.class', 'ApplyWorker.java', 'ApplyDriver.build.json', 'windows-owned-process.ps1']
+            ...['ApplyDriver.class', 'ApplyDriver.java', 'ApplyWorker.class', 'ApplyWorker.java', 'DtrDriver.java','DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class', 'ApplyDriver.build.json', 'windows-owned-process.ps1']
               .map(name => 'dist/results/driver/' + name),
             'dist/cli/run-mcp-server.js',
             'dist/authoring-kit/index.js', 'dist/flag-change-summary.schema.json',

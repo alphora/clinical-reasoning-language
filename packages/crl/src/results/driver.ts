@@ -24,7 +24,8 @@
  * user to do that is precisely what produced the six steps above.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 import { MIN_JAVA_MAJOR } from "./spawn";
@@ -39,6 +40,18 @@ export const driverClassPath = (): string => path.join(driverDir(), "ApplyDriver
 /** `.class` magic, and the class-file major for the runtime floor (Java N compiles to major N+44). */
 const CLASS_MAGIC = 0xcafebabe;
 export const EXPECTED_CLASS_MAJOR = MIN_JAVA_MAJOR + 44;
+
+// REFACTOR:grounded. Only DTR uses this separately provisioned Smile service.
+export const DTR_SHA256 = '3ef27b610b7413e45d580d49d094890d62b80ebdbef8685e26a58136439eed7b';
+export const DTR_CLASSES = ['DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class'];
+export function verifiedDtrJar(enginePath:string, env:NodeJS.ProcessEnv):string {
+  const file = path.resolve(env.CRL_DTR_JAR || path.join(path.dirname(enginePath), 'cdr-prior-auth-dtr-2026.11.R01.jar'));
+  const stat = statSync(file,{throwIfNoEntry:false});
+  if (file.includes(',') || !stat?.isFile() || stat.size !== 35650 ||
+      createHash('sha256').update(readFileSync(file)).digest('hex') !== DTR_SHA256)
+    throw Error('Smile DTR service unavailable. Set CRL_DTR_JAR to the original cdr-prior-auth-dtr-2026.11.R01.jar.');
+  return file;
+}
 
 export type DriverReady =
   | { ok: true; loaderPath: string }
@@ -57,7 +70,7 @@ export type DriverReady =
  * class no user could obtain. A missing class must never degrade into "go compile it yourself".
  */
 export function driverReady(): DriverReady {
-  for(const cls of [driverClassPath(),path.join(driverDir(),'ApplyWorker.class')]){
+  for(const cls of [driverClassPath(),path.join(driverDir(),'ApplyWorker.class'),...DTR_CLASSES.map(f=>path.join(driverDir(),f))]){
   if (!existsSync(cls)) return { ok: false, reason: "class-missing", expectedAt: cls };
 
   // ⚠ EXISTENCE IS NOT READINESS — the same lesson as the Java resolver one file over, which
@@ -95,21 +108,24 @@ export function driverArgs(args: {
   jvmFlags: readonly string[];
   engineJarPath: string;
   loaderPath: string;
+  dtrJar?: string;
+  dtrCaseSplit?: number;
   repoPath: string;
   planDefinitionId: string;
   subjectReference: string;
-  session?: { dataPath: string; outputPrefix: string; fileByteLimit: number; totalByteLimit: number };
+  session?: { operation?: "questionnaire-package" | "next-question"; dataPath: string; outputPrefix: string; fileByteLimit: number; totalByteLimit: number };
 }): string[] {
   return [
     ...args.jvmFlags,
     "-Dloader.main=ApplyDriver",
-    `-Dloader.path=${args.loaderPath}`,
+    `-Dloader.path=${args.loaderPath}${args.dtrJar ? "," + args.dtrJar : ""}`,
     "-cp",
     args.engineJarPath,
     PROPERTIES_LAUNCHER,
     args.repoPath,
     args.planDefinitionId,
     args.subjectReference,
-    ...(args.session ? ["--session", args.session.dataPath, args.session.outputPrefix, String(args.session.fileByteLimit), String(args.session.totalByteLimit)] : []),
+    ...(args.dtrCaseSplit === undefined ? [] : ["--dtr-case=" + args.dtrCaseSplit]),
+    ...(args.session ? ["--" + (args.session.operation ?? "session"), args.session.dataPath, args.session.outputPrefix, String(args.session.fileByteLimit), String(args.session.totalByteLimit)] : []),
   ];
 }

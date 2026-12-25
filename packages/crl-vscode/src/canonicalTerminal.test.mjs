@@ -18,6 +18,13 @@ const graph=resolveCelImports(cel),structure=buildCrlStructure(graph),vm=renderS
 const root=structure.find(d=>d.decision==='Root');
 const target='https://example.org/rx-smoke/PlanDefinition/rx-smoke';
 describe('canonical terminal source and native integration',()=>{
+ it('requires a confirmed local action for a DTR handoff with no Task or response',()=>{
+   const result={activities:[],responseSource:'questionnaire-package',nativeResult:read('one.json')};
+   expect(withLocalCanonicalResults(result,'canonical-local',emitted.localReview))
+     .toMatchObject({activities:[target],determinationReached:true,nativeDeterminations:true});
+   expect(()=>withLocalCanonicalResults({...result,nativeResult:read('missing.json')},'canonical-local',emitted.localReview))
+     .toThrow(/confirmed terminal/);
+ });
  // @kit canonical-decision-terminal:shared-native-example
  it('teaches the exact source and CEL bytes used by the native evidence',()=>{
   expect(CANONICAL_TERMINAL_CRL).toBe(readFileSync(policy,'utf8'));

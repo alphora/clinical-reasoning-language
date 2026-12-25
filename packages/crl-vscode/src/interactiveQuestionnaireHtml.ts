@@ -54,6 +54,30 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   let dependencies: Record<string, string[]> = {};
   let groupDispose: (() => void) | undefined;
   let savedCaseResult=false;
+  // REFACTOR:grounded. A renderer export is a draft. Keep the last returned status
+  // separately, even when LForms replaces the editable response while mounting.
+  let responseSource='', returnedStatus='', reached=false, terminalDecision=false;
+  const completion=doc.getElementById('completion'), notice=doc.getElementById('completion-warning');
+  const updateCompletion=()=>{
+    const legacy=responseSource==='legacy';
+    const verified=!!responseSource && !legacy;
+    const complete=verified && returnedStatus==='completed';
+    const inProgress=verified && returnedStatus==='in-progress';
+    const missing=verified && !returnedStatus;
+    const label=legacy?'Not verified':complete?'Complete':inProgress?'In progress':
+      missing?'Unavailable':returnedStatus.replace(/-/g,' ');
+    terminal=terminalDecision && !(q && inProgress);
+    completion.hidden=!responseSource;
+    completion.textContent=responseSource?'Response: '+label:'';
+    notice.hidden=!(verified && reached && !complete);
+    notice.textContent=notice.hidden?'':!q || missing
+      ? 'A decision was reached without a response status. Completion cannot be confirmed.'
+      : responseSource==='questionnaire-package' && inProgress
+        ? 'A decision was reached. Select Continue to submit the response.'
+        : 'A decision was reached, but the questionnaire response is not complete.';
+    doc.getElementById('result-heading').hidden=!activityLabels.length;
+    results.hidden=!activityLabels.length && !responseSource;
+  };
   let terminal=false, adHoc=false, changes=new Map<string,CaseChange>();
   // Keep only the selected example, using the same LForms export as subsequent edits.
   // This is separate from the host's previous-case comparison and never submitted.
@@ -185,7 +209,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       }
       if (blocked) status.textContent = "This form cannot be submitted because the renderer does not support: " + unsupported.join("; ");
       controls();
-    } catch (e) { outcomeValid=false;send('answersChanged',{evaluationId});editError = true; error(e); controls(); }
+    } catch (e) { outcomeValid=false;results.hidden=true;send('answersChanged',{evaluationId});editError = true; error(e); controls(); }
   }
   // Native input/change handle other widgets. ng-zorro Booleans cancel those events;
   // the clear adapter explicitly observes clears, and onFormChange handles selections.
@@ -202,7 +226,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       feedbackFor(next);
       busy = true; status.textContent = ""; controls();
       send("continue", { questionnaire: q, response });
-    } catch (e) { editError = true; error(e); controls(); }
+    } catch (e) { results.hidden=true;editError = true; error(e); controls(); }
   });
   start.addEventListener("click", () => { if (busy || hasResult) return; feedbackFor(start); busy = true; status.textContent = ""; controls(); send("start"); });
   defaults.addEventListener('click',()=>{if(defaults.disabled)return;observe();feedbackFor(defaults);defaultBusy=true;busy=true;status.textContent='';controls();send('default');});
@@ -276,7 +300,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       if(m.loadingCase){busy=true;status.textContent='';}
       controls();
     } else if (m.type === "cancelled") {
-      token = m.token;if(!defaultBusy)outcomeValid=false;defaultBusy=false; busy = false; transitioning = false; if (m.id) select.value = m.id; status.textContent = m.message; controls();
+      token = m.token;if(!defaultBusy){outcomeValid=false;results.hidden=true;}defaultBusy=false; busy = false; transitioning = false; if (m.id) select.value = m.id; status.textContent = m.message; controls();
       if(doc.activeElement===cancel || doc.activeElement===doc.body) {
         initiator?.focus({preventScroll:true});
       }
@@ -294,15 +318,22 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       // A disclosure render ACK refreshes verdicts too. Keep the focused group
       // button mounted while the same questions remain on screen.
       review=m.review;
-      if(outcomeValid && typeof review?.terminal==='boolean')terminal=review.terminal;
-      if(outcomeValid)showOutcomes(activityLabels);
+      if(outcomeValid) {
+        terminalDecision=review?.terminal ?? terminalDecision;
+        reached=review?.determinationReached ?? review?.terminal ?? reached;
+        showOutcomes(activityLabels);
+        updateCompletion();
+      }
       controls();
     } else if (m.token === token && m.type === "result") {
       if(m.states){select.replaceChildren();for(const state of m.states){const option=doc.createElement('option');option.value=state.id;option.textContent=state.label;select.append(option);}select.value=m.selectedId;select.hidden=m.states.length<2;doc.getElementById('codeset-label').hidden=m.states.length<2;}
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
       review=m.review;evaluationId=m.evaluationId;
       savedCaseResult=!!m.savedForm;
-      terminal=m.terminal===true;
+      terminalDecision=m.terminal===true;
+      reached=m.determinationReached ?? terminalDecision;
+      responseSource=m.responseSource ?? '';
+      returnedStatus=m.response?.status ?? '';
       adHoc=m.adHoc ?? (!m.savedForm && !m.defaulted);
       invalidReference=false;
       captureReference=!adHoc;
@@ -310,15 +341,15 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       changes=new Map((m.caseChanges??[]).map((item:any)=>[item.linkId,item]));
       outcomeValid=!m.savedForm || !!m.savedResult;
       showOutcomes(savedCaseResult && m.savedResult?[m.savedResult]:m.activities);
-      results.hidden = activityLabels.length === 0;
-      status.textContent = q ? "" : m.activities.length ? "Evaluation complete. Select Reset to start again." : "The engine returned no questionnaire or activities.";
+      updateCompletion();
+      status.textContent = q ? "" : m.activities.length ? "Select Reset to start again." : "The engine returned no questionnaire or activities.";
       if(m.savedForm || m.defaulted) showAssessment(m.defaultLabel);
       evaluationWarnings = m.warnings ?? []; showWarnings();
       blocked = !!m.unsupported?.length;
       if (blocked) status.textContent = "This form cannot be submitted because the renderer does not support: " + m.unsupported.join("; ");
       void mountForm(false);
     } else if (m.token === token && m.type === "error") {
-      if(!defaultBusy) outcomeValid=false;
+      if(!defaultBusy) { outcomeValid=false;results.hidden=true; }
       defaultBusy=false;busy = false; status.textContent = m.message; controls();
     }
   });
@@ -337,7 +368,10 @@ nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{padding
 #loading [role=progressbar]{width:26px;height:26px;border:3px solid var(--vscode-panel-border,#888);border-top-color:var(--vscode-progressBar-background,#007acc);border-radius:50%;box-shadow:0 0 0 8px var(--vscode-editor-background,#fff);background:var(--vscode-editor-background,#fff);animation:spin .85s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){#loading [role=progressbar]{animation:none}}
-#results:not([hidden]){display:flex;align-items:flex-start;gap:12px;margin-top:16px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}
+#results:not([hidden]){display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;margin-top:16px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}
+#completion,#completion-warning{flex-basis:100%;line-height:1.45;margin:0}
+#completion{color:var(--vscode-foreground)}
+#completion-warning{border-left:3px solid var(--vscode-editorWarning-foreground,#cca700);padding-left:8px;color:var(--vscode-editorWarning-foreground,#cca700)}
 #results h2{font-size:16px;line-height:24px;margin:0}
 #outcomes{flex:1;min-width:0}#outcomes p{line-height:24px;margin:0;overflow-wrap:anywhere}
 .interactive-outcome+.interactive-outcome{margin-top:6px}
@@ -400,7 +434,8 @@ header h1{margin:0 0 8px}
 <span class="assessment-actions"><button id="default" disabled>Default</button><button id="reset" title="Clear the current form and return to the starting state">Reset</button><button id="start">Start</button></span>
 </div>
 <div id="form-feedback" aria-live="polite"></div>
-<section id="results" aria-labelledby="result-heading" aria-live="polite" hidden><h2 id="result-heading">Result</h2><div id="outcomes"></div></section>
+<section id="results" aria-labelledby="result-heading" aria-live="polite" hidden><h2 id="result-heading">Result</h2><div id="outcomes"></div>
+<p id="completion" hidden></p><p id="completion-warning" role="alert" hidden></p></section>
 <footer>
 <details id="warnings" hidden><summary id="warning-summary">Warnings</summary><ul id="warning-list"></ul></details>
 <a class="jump" id="jump-top" href="#jump-bottom">↑ Top</a>

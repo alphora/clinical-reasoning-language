@@ -5,7 +5,7 @@ const {execFileSync}=require('node:child_process');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 function pinnedFiles(runtimeRoot,server){
  const files=[...fs.readdirSync(runtimeRoot).filter(n=>n.endsWith('.js')).map(n=>path.join(runtimeRoot,n)),
-  ...['ApplyDriver.class','ApplyWorker.class','windows-owned-process.ps1'].map(n=>path.join(runtimeRoot,'driver',n)),path.resolve(server)];
+  ...['ApplyDriver.class','ApplyWorker.class','DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class','windows-owned-process.ps1'].map(n=>path.join(runtimeRoot,'driver',n)),path.resolve(server)];
  return Object.fromEntries([...new Set(files)].sort().map(p=>[p,hash(fs.readFileSync(p))]));
 }
 function verifyProbe(probe,{challenge,files,engineSha,version,javaExe,bounds,enginePath}){

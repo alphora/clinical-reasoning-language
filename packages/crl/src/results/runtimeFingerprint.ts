@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { driverArgs, driverDir } from "./driver";
+import { DTR_CLASSES, DTR_SHA256, driverArgs, driverDir } from "./driver";
 import { jvmFlags, type JvmBounds } from "./spawn";
 import { runNativeProcess } from "./nativeProcess";
 import type {NativeRuntime} from './nativeWorker';
@@ -10,9 +10,9 @@ export const digest = (value: unknown): string => createHash("sha256").update(JS
 const fileDigest = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");
 
 /** Probe effective Java defaults through precisely the same launcher as execution. */
-export async function runtimeFingerprint(javaExe: string, engineJarPath: string, bounds: JvmBounds, signal?: AbortSignal, env: NodeJS.ProcessEnv = process.env, runtime?:NativeRuntime):
+export async function runtimeFingerprint(javaExe: string, engineJarPath: string, bounds: JvmBounds, signal?: AbortSignal, env: NodeJS.ProcessEnv = process.env, runtime?:NativeRuntime, dtrJar?:string):
 Promise<{ sha256?: string; cleanupConfirmed: boolean; reason?: string }> {
-  const args = driverArgs({ jvmFlags: jvmFlags(bounds), engineJarPath, loaderPath: driverDir(),
+  const args = driverArgs({ jvmFlags: jvmFlags(bounds), engineJarPath, dtrJar, loaderPath: driverDir(),
     repoPath: "--runtime-info", planDefinitionId: "-", subjectReference: "-" });
   // REFACTOR:grounded: borrow actual reserved-worker identity; isolated mode retains its probe.
   const probe = runtime?.runtimeInfo ? {stdout:runtime.runtimeInfo,cleanupConfirmed:true,status:0,failure:undefined} : await runNativeProcess(javaExe, args, { timeoutMs: 30000, maxBytes: 65536, signal, env });
@@ -25,6 +25,6 @@ Promise<{ sha256?: string; cleanupConfirmed: boolean; reason?: string }> {
     /^(JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS|_JAVA_OPTIONS|CLASSPATH|TZ|LANG|LC_.*|LOADER_.*|SPRING_.*)$/i.test(key)).sort(([a],[b]) => a.localeCompare(b)));
   // In the extension bundle __dirname contains the staged bundle; in core it contains producer modules.
   const code = readdirSync(__dirname).filter(name => name.endsWith(".js")).sort().map(name => [name,fileDigest(path.join(__dirname,name))]);
-  const shipped = ["ApplyDriver.class", "ApplyWorker.class", "windows-owned-process.ps1"].map(name => [name,fileDigest(path.join(driverDir(),name))]);
-  return { cleanupConfirmed: true, sha256: digest({ fields, environment, code, shipped }) };
+  const shipped = ["ApplyDriver.class", "ApplyWorker.class", ...DTR_CLASSES, "windows-owned-process.ps1"].map(name => [name,fileDigest(path.join(driverDir(),name))]);
+  return { cleanupConfirmed: true, sha256: digest({ fields, environment, code, shipped, dtr: dtrJar ? DTR_SHA256 : undefined }) };
 }

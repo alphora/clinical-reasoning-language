@@ -16,6 +16,7 @@ import { jvmFlags, type JvmBounds } from "./spawn";
 import { driverArgs, driverReady } from "./driver";
 import type {NativeRuntime} from './nativeWorker';
 import type { CaseEvidenceCapture } from './batchEvidence';
+import { localCanonicalHandoffs, type LocalCanonicalReviewProjection } from './localCanonicalReview';
 
 export interface RunOneCase {
   caseName: string;
@@ -30,6 +31,9 @@ export interface RunContext {
   signal?: AbortSignal;
   /** ⚠ ONE JAR PATH, not a classpath. Nothing is extracted and the caller composes nothing. */
   engineJarPath: string;
+  dtrJar?: string;
+  dtrCaseSplit?: number;
+  localReview?: LocalCanonicalReviewProjection;
   bounds: JvmBounds;
   planDefinitionId: string;
   /** Artifact root the results tree hangs from. */
@@ -38,6 +42,35 @@ export interface RunContext {
   evidence?: CaseEvidenceCapture;
   /** REFACTOR:grounded: a lone response is not an intentional no-form control. */
   listMode?: boolean;
+}
+
+// REFACTOR:grounded. Record a single unambiguous disposition from this very evaluation.
+// A projected handoff has no Task, and an empty RequestGroup alone proves nothing.
+export function dtrDecision(params: any, planId:string, projection?:LocalCanonicalReviewProjection) {
+  const entries = params?.parameter?.find((p:any)=>p.name==='return')?.resource?.entry ?? [];
+  const targets = new Set<string>();
+  let tasks=0;
+  const labels:string[]=[];
+  for (const {resource:r} of entries) if(r?.id && r.resourceType!=='RequestGroup') {
+    targets.add(r.resourceType+'/'+r.id);
+    if(r.resourceType==='Task') tasks++;
+  }
+  let produced=0;
+  function visit(actions:any[]) {
+    for (const a of actions ?? []) {
+      if(targets.has(a?.resource?.reference)) {
+        produced++;
+        if(a.title) labels.push(a.title);
+      }
+      if(a?.action) visit(a.action);
+    }
+  }
+  for (const {resource:r} of entries) if(r?.resourceType==='RequestGroup') visit(r.action);
+  const handoffs=projection ? localCanonicalHandoffs(params,planId,projection) : [];
+  const terminal=tasks>0 || produced>0 || handoffs.length>0;
+  const actualDisposition=produced===1 && tasks<=1 && labels.length===1 && !handoffs.length ? labels[0] :
+    !tasks && !produced && handoffs.length===1 ? handoffs[0].label : undefined;
+  return {terminal,actualDisposition};
 }
 
 /** What the engine returned, reduced to the two things a result consumer needs. */
@@ -185,6 +218,7 @@ export async function runOneCase(ctx: RunContext, c: RunOneCase): Promise<Produc
   const args=driverArgs({
       jvmFlags: jvmFlags(ctx.bounds),
       engineJarPath: ctx.engineJarPath,
+      dtrJar: ctx.dtrJar, dtrCaseSplit: ctx.dtrCaseSplit,
       loaderPath: ready.loaderPath,
       repoPath: c.repoPath,
       planDefinitionId: ctx.planDefinitionId,
@@ -212,10 +246,19 @@ export async function runOneCase(ctx: RunContext, c: RunOneCase): Promise<Produc
     ...(!proc.cleanupConfirmed ? { cleanupUncertain: true } : {}),
   };
 
+  // REFACTOR:grounded. A raw apply response cannot be promoted as a verified DTR case.
+  if (ctx.dtrJar && proc.status === 0 && (!Array.isArray(params?.parameter) ||
+      !params.parameter.some(p => p?.name === "dtr-operation" && p.valueCode === "dtr-case")))
+    return { caseName:c.caseName, compartmentDir:"patient/"+c.compartmentId, state:"failed", reason:"Missing DTR case result." };
   const results = params ? extractResults(params, ctx.listMode, ctx.planDefinitionId) : {};
   const { state, reason } = classify(results, stderr, timedOut, proc.status, params !== undefined);
 
+  const decision=ctx.dtrJar && (state==='generated' || state==='no-questionnaire')
+    ? dtrDecision(params,ctx.planDefinitionId,ctx.localReview) : undefined;
+  if(decision && state==='no-questionnaire' && !decision.terminal)
+    return {caseName:c.caseName,compartmentDir:'patient/'+c.compartmentId,state:'failed',reason:'No form or confirmed terminal action.'};
   const entry: ProducerCaseEntry = {
+    ...(decision?.actualDisposition ? {actualDisposition:decision.actualDisposition} : {}),
     caseName: c.caseName,
     compartmentDir: `patient/${c.compartmentId}`,
     state,

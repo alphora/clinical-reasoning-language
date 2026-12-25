@@ -17,6 +17,7 @@ import {performance} from "node:perf_hooks";
 import { emitCelSuite, type CelSuiteEmission } from "../cel/suiteEmit";
 import { resolveCelSuite, type CelSuite } from "../cel/suite";
 import { canonicalizeFsPath } from "../imports/paths";
+import { dtrSources, dtrSourceProfiles } from './dtrSources';
 import { emitResultDefinitionClosure, type DefinitionPublicationOptions } from './definitionClosure';
 import { buildProducerInputs,type ProducerCaseInput } from "./caseInput";
 import { isInsideResultsTree, scanOrphans, splitOrphans } from "./orphans";
@@ -31,6 +32,7 @@ import {
 import {nativeQuarantined,reportNativeCleanup,subscribeNativeAbort} from "./nativeProcess";
 import { prepareNativeRuntime } from './runtimePreparation';
 import { processInstanceId } from './runtimeIdentity';
+import { DTR_SHA256 } from "./driver";
 import { probeRuntimeContext, validateExpectedContext, verifyExpectedContext, type RuntimeProbeRequest, type ExpectedRuntimeContext } from './runtimeContext';
 export type {RuntimeProbeRequest,RuntimeProbeOutcome,ExpectedRuntimeContext} from './runtimeContext';
 export function inspectNativeRuntime(req:RuntimeProbeRequest){
@@ -49,6 +51,10 @@ export interface ProduceRequest {
   /** Independently obtained from inspectNativeRuntime in this same process before the batch. */
   expectedRuntimeContext?:ExpectedRuntimeContext;
   nativeMode?:NativeMode;
+  /** Generate the saved form using local Smile package and next-question services. */
+  questionnaireMode?:"dtr";
+  /** Reconstruct the existing CEL inputs when upgrading a saved regression tree. */
+  savedInputClock?: string;
   /** Independent case concurrency in the same reusable native pool. Default retains configured limit1. */
   workerLimit?:number;
   celPath: string;
@@ -137,6 +143,15 @@ async function guardedProduction(req: RegressionOptions, make: () => ProduceRequ
   if (nativeQuarantined()) return { ok: false, reason: "Native cleanup was not confirmed; restart this server after checking its reported process failure." };
   if (running || shuttingDown) return { ok: false, reason: "Native producer is busy or shutting down." };
   if (req.signal?.aborted) return { ok: false, reason: "Native production cancelled." };
+  // REFACTOR:grounded. The current evidence format describes exactly one raw apply per case.
+  if (req.questionnaireMode !== undefined && (req.questionnaireMode !== "dtr" || purpose !== "regression"))
+    return {ok:false,reason:"questionnaireMode dtr is only supported by regression production."};
+  if (req.questionnaireMode && req.evidenceRoot !== undefined)
+    return {ok:false,reason:"DTR case generation cannot write single-apply evidence."};
+  if (req.savedInputClock!==undefined && (req.questionnaireMode!=="dtr" ||
+      typeof req.savedInputClock!=="string" || !Number.isFinite(Date.parse(req.savedInputClock)) ||
+      new Date(req.savedInputClock).toISOString()!==req.savedInputClock))
+    return {ok:false,reason:"savedInputClock requires a DTR regression and a UTC ISO timestamp."};
   const budget = req.evidenceBatchMiB;
   if (budget !== undefined) {
     if (purpose !== "regression" || !req.evidenceRoot) return { ok: false, reason: "evidenceBatchMiB requires regression with evidenceRoot." };
@@ -199,7 +214,9 @@ async function produceSuiteResults(req: ProduceRequest, purpose: "mv" | "regress
     if (purpose === "regression" && req.retryFailed) excludeMvDestination(req.outRoot, suite.projectRoot);
     if (suite.caseLists) req = { ...req, definitionOptions: listPublicationOptions(suite.projectRoot, req.definitionOptions) };
     const previous = req.retryFailed ? readRetry(req.outRoot, purpose, req.useCase, !!suite.caseLists) : undefined;
-    const emission = emitCelSuite(suite, previous ? new Date(previous.provenance.inputClock!) : undefined);
+    const clock = previous?.provenance.inputClock ?? req.savedInputClock;
+    if(req.savedInputClock && req.savedInputClock!==clock) throw Error("Cannot retry with a different saved input clock.");
+    const emission = emitCelSuite(suite, clock ? new Date(clock) : undefined);
     if (emission.result.diagnostics.some(d => d.severity === "error")) return { ok: false, reason: "CEL suite did not emit completely", detail: emission.result.diagnostics.map(d => d.message) };
     preflightOutputs(req.outRoot, purpose, []);
     if (previous && !suite.files.length) throw new Error("Cannot retry an empty suite; run without retry.");
@@ -273,6 +290,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
     };
   }
 
+  const sources=spec.dtrJar ? dtrSources(two) : undefined;
   const cql = closure.cql;
   const { inputs, diagnostics } = buildProducerInputs(emission.result);
   if (diagnostics.length) return { ok: false, reason: "CEL cases have no native input", detail: diagnostics.map(d => `${d.sourceFile}: ${d.message}`) };
@@ -306,7 +324,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
   // Release this short borrow before queueing cases: there is no suite-long reservation.
   const runtime=await withNativeRuntime(spec,async native=>{
     if(native.pid)workerPids.add(native.pid);
-    return runtimeFingerprint(java.javaExe,jarPath,spec.bounds,req.signal,environment,native);
+    return runtimeFingerprint(java.javaExe,jarPath,spec.bounds,req.signal,environment,native,spec.dtrJar);
   });
   if(!runtime.cleanupConfirmed)reportNativeCleanup(false);
   if(!runtime.sha256)return {ok:false,reason:runtime.reason??"Native runtime probe failed."};
@@ -315,7 +333,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
   const context=req.expectedRuntimeContext?verifyExpectedContext(req.expectedRuntimeContext,prepared,runtime.sha256,req.crlVersion):undefined;
   evidence?.runtime({processInstanceId,...context,javaExe:java.javaExe,javaMajor:java.major,engineJarPath:jarPath,engineJarSha256:prepared.jarSha256,
     fingerprintSha256:runtime.sha256,bounds:spec.bounds,nativeMode:req.nativeMode??'worker'},runtimeSha256);
-  if (previous && (previous.provenance.runtimeSha256 !== runtimeSha256 ||
+  if (previous && (previous.provenance.questionnaireMode !== req.questionnaireMode || previous.provenance.runtimeSha256 !== runtimeSha256 ||
       previous.provenance.definitionClosureSha256 !== definitionClosureSha256 || JSON.stringify(previous.provenance.localReview) !== JSON.stringify(closure.projection))) {
     return { ok: false, reason: "Cannot retry: definitions or runtime changed. Run without retry." };
   }
@@ -333,6 +351,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
     provenance: {
       crlVersion: req.crlVersion, producerJarSha256: prepared.jarSha256,
       inputClock: emission.clock, runtimeSha256, definitionClosureSha256,
+      ...(spec.dtrJar ? {questionnaireMode: "dtr" as const, dtrSha256: DTR_SHA256} : {}),
       ...(closure.projection ? { localReview: closure.projection } : {}),
     },
     cases: [],
@@ -347,7 +366,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
     let started=false;
     try{
       const entry=await withNativeRuntime(spec,async (native):Promise<ProducerCaseEntry>=>{
-        const actual=await runtimeFingerprint(java.javaExe,jarPath,spec.bounds,req.signal,environment,native);
+        const actual=await runtimeFingerprint(java.javaExe,jarPath,spec.bounds,req.signal,environment,native,spec.dtrJar);
         if(!actual.cleanupConfirmed)reportNativeCleanup(false);
         if(!actual.sha256||actual.sha256!==runtime.sha256)throw new NativeRuntimeError("runtime-fingerprint","Case owner differs from the frozen preflight runtime.",actual.cleanupConfirmed);
         if(req.expectedRuntimeContext)verifyExpectedContext(req.expectedRuntimeContext,prepared,actual.sha256,req.crlVersion);
@@ -357,16 +376,20 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
           const repo=buildEngineRepoBundle({definitions:defs as never,cqlByLibraryFile:cql,caseInput:input});
           if(repo.missingCql.length)return {...notRun(input,`no CQL available for ${repo.missingCql.join(", ")}`),state:"failed"};
           writeFileSync(repoPath,JSON.stringify(repo.bundle));
+          // The private driver needs only the owner profile(s) of each data entry.
+          // It sees which of those profiles were actually presented by package.
+          if(sources) writeFileSync(repoPath+'.sources',JSON.stringify(repo.bundle.entry.slice(defs.length)
+            .map(({resource})=>dtrSourceProfiles(sources,resource))));
         } catch (error) {
           // A local input failure must not retire an unaffected Java worker.
-          try { rmSync(repoPath, { force: true }); } catch { /* batch drain retries */ }
+          try { rmSync(repoPath, { force: true }); if(sources) rmSync(repoPath+'.sources',{force:true}); } catch { /* batch drain retries */ }
           return { ...notRun(input, String(error)), state: "failed", inputSha256 };
         }
         const capture=evidence?.begin(index,input,planDefinitionId,repoPath);
         activeCases++;peakActiveCases=Math.max(peakActiveCases,activeCases);started=true;
         const before=native.calls??0;let counted=false;
         try{
-          const result=await runOneCase({javaExe:java.javaExe,signal:req.signal,engineJarPath:jarPath,bounds:spec.bounds,planDefinitionId,artifactRoot:req.outRoot,runtime:native,evidence:capture,listMode:!!suite.caseLists},
+          const result=await runOneCase({javaExe:java.javaExe,signal:req.signal,engineJarPath:jarPath,dtrJar:spec.dtrJar,dtrCaseSplit:spec.dtrJar ? defs.length : undefined,localReview:closure.projection,bounds:spec.bounds,planDefinitionId,artifactRoot:req.outRoot,runtime:native,evidence:capture,listMode:!!suite.caseLists},
             {caseName:input.caseName,compartmentId:input.compartmentId,subjectReference:input.subjectReference,repoPath});
           nativeCalls+=(native.calls===undefined?1:native.calls-before);counted=true;
           if(result.cleanupUncertain)reportNativeCleanup(false);
@@ -375,7 +398,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
           if(!counted)nativeCalls+=(native.calls===undefined?1:native.calls-before);
           if(native.pid)workerPids.add(native.pid);activeCases--;
           // The batch-level cleanup retries after all jobs settle, including any partial files.
-          try { rmSync(repoPath, { force: true }); } catch { /* retry with the scratch directory */ }
+          try { rmSync(repoPath, { force: true }); if(sources) rmSync(repoPath+'.sources',{force:true}); } catch { /* retry with the scratch directory */ }
         }
       });
       return started ? {...entry,sourceFile:input.sourceFile,caseId:input.caseId,inputSha256,producedAt:new Date().toISOString()} : entry;

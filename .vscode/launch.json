@@ -13,6 +13,7 @@
         "${workspaceFolder}/examples/presentation-choice-demo/medical-validation.code-workspace"
       ],
       "env": {
+        "CRL_DTR_JAR": "${workspaceFolder}/tmp/crl-dtr/cdr-prior-auth-dtr-2026.11.R01.jar",
         "TEMP": "${workspaceFolder}/tmp/presentation-choice-debug/temp",
         "TMP": "${workspaceFolder}/tmp/presentation-choice-debug/temp",
         "HOME": "${workspaceFolder}/tmp/presentation-choice-debug/runtime-home"
@@ -34,6 +35,7 @@
         "${workspaceFolder}/examples/bleph-medical-validation/medical-validation.code-workspace"
       ],
       "env": {
+        "CRL_DTR_JAR": "${workspaceFolder}/tmp/crl-dtr/cdr-prior-auth-dtr-2026.11.R01.jar",
         "TEMP": "${workspaceFolder}/tmp/temp",
         "TMP": "${workspaceFolder}/tmp/temp"
       },

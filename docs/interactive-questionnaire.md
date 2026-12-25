@@ -1,5 +1,14 @@
 # FHIR Questionnaire in Medical Validation
 
+<!-- REFACTOR:grounded. The local DTR service owns response status. -->
+## Determination and completion
+
+**Result** is the policy decision. **Response** tells you whether the questionnaire is **In progress** or **Complete**. A policy can reach Met or Unmet while the response is still in progress. If a decision has been reached and completion is missing, check the warning before relying on the result. A saved response from an older evaluation may have no verified completion status.
+
+**Start** uses Smile’s local `$questionnaire-package` service. **Continue** submits the current form to `$next-question`. Changing an earlier answer removes dependent follow-ups before submission. Unrelated answers stay in place. Saved examples generated in DTR mode use the same two steps with the case answers already supplied. Opening an example reads the saved form without rerunning it.
+
+## Reviewing a case
+
 **FHIR Questionnaire** opens to the right of the Decision Tree when you launch Medical Validation. Use **Highlighted Source**, **Case Reviewer** and **FHIR Questionnaire** beside **Nautilus log** to show or hide these panels. Switching cases leaves a closed panel closed. **Flags** shows the policy-wide open count and opens the full list.
 
 Select a row in **Case Reviewer** to follow its path in the tree, see the cited source and load the questionnaire with the saved answers. Two cases can share the same terminal and citation. When a case has several paths, the tree highlights them together.
@@ -32,7 +41,7 @@ In Ad hoc mode, compare your answers with the selected case. Hover over **Case A
 
 **Continue** glows gold when the form is ready to submit. At a final Ad hoc result, **Reset** glows instead. Below the questions, use **Reset** to clear your answers or **Default** to return to the selected case with its saved answers.
 
-For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. **Continue** turns gray at a terminal result. Changing an answer clears the determination and lets you continue. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
+For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. **Continue** stays available when the result is final and the response is still **In progress**. It turns gray when the terminal response is **Complete**. Changing an answer clears the determination and lets you continue. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
 
 During loading, a spinner appears and the questionnaire controls are disabled. **Cancel** is available during a manual evaluation. Expand **Warnings** at the bottom to read any warnings.
 
@@ -40,24 +49,9 @@ Open **More** to see the current case name or choose an initial state. **Default
 
 After **Default**, the initial-state selector includes **Empty assessment — <case name>**. **Reset** or selecting that entry clears the editable answers while preserving the patient and background inputs. **Start** begins an empty assessment in that context. After restarting with changed definitions, use **Default** to load current inputs.
 
-Each successful `$apply` response supplies the current Questionnaire and
-QuestionnaireResponse. The client displays that returned pair without adding
-questions or answers from an earlier form. For independently extracted, non-repeating
-case-feature answers, the client submits intentional changes and retains successful
-native answer resources as session data. Untouched defaults and unanswered fields
-are not new assertions; earlier answers keep their original validity. A changed
-answer replaces its own session contribution; a clear contributes an unknown value.
-Native extraction owns the resource contents and timestamps. Initial source data
-remains unchanged. Verify progression, correction access and current-path applicability
-through the returned form and actual native results. No-form completion stays no-form;
-Reset starts a new assessment. Failed or cancelled evaluations retain the previous
-successful answer data and leave the edited form available.
+Each operation returns the current Questionnaire and QuestionnaireResponse. MV sends the complete retained response on Continue, including unchanged answers. It removes prior case facts for questions already shown so that an edit or clear cannot bring an old answer back. Unseen case answers and background facts remain available. MV leaves the original case files alone. A failed or cancelled evaluation retains the edited form.
 
-The tracked mode requires unique profile-bound singleton questions without extraction
-on a containing group or nested answer children. Forms without those bindings retain
-the existing full-response handling. A tracked session cannot silently transition to
-ambiguous extraction: it retains its successful data and asks for Reset. Repeated
-resource reconciliation remains a separate limitation.
+For cases that supply defaults, each independently editable answer needs a unique profile binding. A repeating or ambiguous binding cannot safely replace an individual case fact. Start an empty assessment to test those forms without seeded answers.
 
 For an empty interview with authored request context, put each initial state in the policy's own project, alongside its `src` folder:
 
@@ -94,7 +88,7 @@ For example, a communication request can be supplied as:
 
 The patient-field and code-field mappings follow the FHIR R4 definitions for [NutritionOrder](https://hl7.org/fhir/R4/nutritionorder.html), [ServiceRequest](https://hl7.org/fhir/R4/servicerequest.html), [MedicationRequest](https://hl7.org/fhir/R4/medicationrequest.html), [CommunicationRequest](https://hl7.org/fhir/R4/communicationrequest.html), and [Task](https://hl7.org/fhir/R4/task.html).
 
-One request state is selected automatically. Multiple states appear in a selector labelled with their request number and available request codes, references, or resource types. **Start** applies the policy to the selected state. Invalid request folders prevent request-state loading and show their error in the status area; Default remains independent of those optional folders. Answer the form and select **Continue** to submit the current QuestionnaireResponse to `$apply`. Returned activities appear in the **Result** area below the refreshed form. Definition and evaluation warnings appear in a separate **Warnings** section, collapsed initially; errors remain visible in the status area. A form without activities is not automatically a final policy disposition.
+One request state is selected automatically. Multiple states appear in a selector labelled with their request number and available request codes, references, or resource types. **Start** applies the policy to the selected state. Invalid request folders prevent request-state loading and show their error in the status area; Default remains independent of those optional folders. Answer the form and select **Continue** to submit the current QuestionnaireResponse to `$next-question`. Returned activities appear in the **Result** area below the refreshed form. Definition and evaluation warnings appear in a separate **Warnings** section, collapsed initially; errors remain visible in the status area. A form without activities is not automatically a final policy disposition.
 
 Editing or clearing an answer keeps its sibling questions and their answers, including later unanswered siblings. Question order alone does not establish a dependency. Editing a parent question removes its nested follow-up questions and answers from the current Q/QR pair. Flat downstream questions are also removed when the complete emitted PlanDefinition proves that every use depends on the edited input; grouped peers and independently used inputs remain. Incomplete delegation, ambiguous identities, repeats and unsafe enablement dependencies defer this optional pruning to native evaluation; changing it back does not restore them. Explicitly pruned singleton answers are withdrawn from session data after successful evaluation. A question omitted by the engine does not by itself withdraw its previously supplied answer. **Continue** lets `$apply` determine the applicable questions again. **Reset** or selecting another initial state discards the current form and session answers. Nothing is persisted as answer history or written into `tests/results`. A failed evaluation leaves the current form available for correction or retry; **Cancel** stops the pending evaluation.
 
@@ -102,23 +96,15 @@ If trimming would remove a question referenced by a retained question's `enableW
 
 Repeated groups share one question template. The pane preserves the occurrences exported by the form, including additions, removals and their remaining answers. It normalizes empty answer slots within surviving occurrences. LForms omits wholly unanswered occurrences from its export; their UI presence is not a submitted assertion or clear. The pane does not infer occurrence identity from array position or prune nested follow-ups inside repeated groups; their applicability is reevaluated on Continue. The shared template remains available even when all occurrences are removed. Editing an ordinary parent outside a repeated group still removes that entire nested group.
 
-The native engine performs extraction internally as part of `$apply`. The extension submits the unchanged background data, retained singleton answer resources and intentional edits, with the policy definitions and current retained Questionnaire. Legacy full-response sessions retain their existing handling. The extension does not extract clinical resources itself. LForms supplies the response's authored time on export; the extension does not assign timestamps to individual answers.
+The local runtime uses Smile’s in-memory DTR services. Orders are sent with the package request. The submission carries the retained Questionnaire and its current answers, including any projected order answer. Sending that order as an additional clinical fact can double-count a same-day answer. LForms supplies the response time. Smile can retain any submitted answer, so MV prunes dependent items **before** calling the service.
 
-For available-value checks, the emitter includes conditional standard PlanDefinition inputs that retain currently supplied answer slots after its preceding route is established, including when the consumer itself remains unresolved. Missing slots are not gathered through the passive check. A definitively excluded parent route removes its downstream state. The synthetic native acceptance resubmits only returned Q/QR pairs, including supplied-later qualification, both uncertainty directions, an unused retained uncertain alternative, explicit clear and route exclusion. The maintained Bleph browser check verifies immediate client pruning and the same native outcome from an unpruned submission. These checks use the pinned engine; they do not certify every third-party client's rendering or every alternative engine.
-
-The displayed native metadata, question identities, answers and canonical binding are preserved. The client does not restore or merge omitted display items. Changed-only submissions use a fresh response id so native extraction produces distinct resource identities; retained resources keep their native ids and validity. Local edit preparation does not infer decision dependencies from flat item order.
-
-This differs from the stateless `buildSessionResponse` API's explicit `full` mode,
-which intentionally reasserts every supplied answer at the response authored time.
-Echoing a date-only source default in that mode can create overlapping validity and
-fail selection. `edits-only` omits passive defaults; its caller must retain successful
-earlier answer resources when needed. See [native apply sessions](../packages/crl/docs/apply-session.md).
+The separate [direct apply API](../packages/crl/docs/apply-session.md) still supports edits-only submission and retains its own timing rules. It does not establish completion for a saved review case.
 
 The loader accepts the five request types above as input data. The compiler currently supports natural CodeableConcept source projections from ServiceRequest and MedicationRequest for active orders with inline system/code codings. Loading another request type does not establish support for every CRL projection from it; unsupported projections still report compiler errors.
 
 For policies with case lists, opening a saved form works across extension updates. If a case has missing or mismatched answers, you can still review other cases. Select **Default** to reload a corrected form.
 
-Running a live assessment with **Start** or **Continue** requires the extension's hash-pinned native engine and Java 17 or newer. The form uses the extension's bundled LForms renderer. Unsupported form features are displayed and prevent submission while they remain in the form. Removing an unsupported nested follow-up can remove that block; an unsupported sibling remains and continues to block submission. Each session currently supports one returned Questionnaire/QuestionnaireResponse pair, including multiple resulting activities; ambiguous multiple forms produce an explicit error. Definition changes retain the old form for inspection and offer Restart with current definitions. Reopen the panel after changing initial-state files to load those changes.
+Running a live assessment with **Start** or **Continue** requires the extension's hash-pinned native engine, Java 17 or newer and the matching Smile DTR module. Provide the original `cdr-prior-auth-dtr-2026.11.R01.jar` beside the engine or via `CRL_DTR_JAR`. The Bleph F5 configuration uses `tmp/crl-dtr/` in this checkout. This licensed dependency is provisioned separately. No server or PAS setup is required. The form uses the extension's bundled LForms renderer. Unsupported form features are displayed and prevent submission while they remain in the form. Removing an unsupported nested follow-up can remove that block; an unsupported sibling remains and continues to block submission. Each session currently supports one returned Questionnaire/QuestionnaireResponse pair, including multiple resulting activities; ambiguous multiple forms produce an explicit error. Definition changes retain the old form for inspection and offer Restart with current definitions. Reopen the panel after changing initial-state files to load those changes.
 
 Developer validation: `interactiveQuestionnaire.test.mjs` tests discovery, pruning and request ownership. `test/interactiveQuestionnaire.browser.cjs` runs the shipped renderer in an isolated Chromium profile; set `BROWSER_EXE` for your installed browser and `CRL_IQ_NATIVE=1` to include the browser-to-native round trip using the synthetic fixture under `src/testdata/interactive-questionnaire`. Set TEMP/TMP to the desired scratch drive before running.
 

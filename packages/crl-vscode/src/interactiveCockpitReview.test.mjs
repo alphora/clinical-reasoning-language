@@ -43,19 +43,25 @@ function fixture(){
  vm.runInContext(transformSync(code,{loader:'ts',target:'es2022'}).code,c);
  return{c,context,target,writes,paints,actions,payloads,pick:p=>pick=p,deny:()=>allow=false,failPersist:()=>failPersist=true};
 }
-it('requires a reached terminal and keeps Continue available while another branch awaits an answer',()=>{
+// REFACTOR:grounded. Completion is returned independently of optional answers.
+it('recognizes a reached terminal with blank items and a produced route alongside a pause',()=>{
  const f=fixture();
  const terminal=()=>f.c.describeInteractiveReview(f.context).terminal;
- expect(terminal()).toBe(false);
+ expect(terminal()).toBe(true);
  f.context.result.response={item:[{linkId:'group',item:[{linkId:'q',answer:[{valueBoolean:false}]}]}]};
  expect(terminal()).toBe(true);
  f.c.nativeReviewRoutes=()=>[{reason:'Unmatched'}];f.c.interactiveRouteCache=undefined;
+ expect(terminal()).toBe(false);
+ f.c.nativeReviewRoutes=()=>[{keys:['root','match']},{reason:'Unmatched'}];f.c.interactiveRouteCache=undefined;
+ f.context.result.activities.push('Other');
+ expect(f.c.describeInteractiveReview(f.context).determinationReached).toBe(true);
  expect(terminal()).toBe(false);
  f.context.result.nativeDeterminations=true;
  expect(terminal()).toBe(true);
  f.context.caseId='one';f.context.savedResult='Met';f.c.canReviewCase=()=>true;
  expect(terminal()).toBe(true);
  f.c.entries.push({caseId:'one',route:{terminalKind:'paused'}});
+ expect(f.c.describeInteractiveReview(f.context).determinationReached).toBe(true);
  expect(terminal()).toBe(false);
  f.c.entries=[];f.context.savedResult='No result';
  expect(terminal()).toBe(false);

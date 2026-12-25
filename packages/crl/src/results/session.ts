@@ -5,7 +5,7 @@ import { performance } from "node:perf_hooks";
 import { JsonDocument, SessionInputError, sha256 } from "./sessionJson";
 import { validateSessionBundles } from "./sessionValidation";
 import { inspectSessionOutcome, type SessionDiagnostic } from "./sessionErrors";
-import { driverArgs, driverDir, driverReady } from "./driver";
+import { driverArgs, driverDir, driverReady, verifiedDtrJar } from "./driver";
 import { runNativeProcess } from "./nativeProcess";
 import { DEFAULT_BOUNDS, ENGINE_JAR_SOURCE, defaultEngineJarPath, verifyJar, resolveJavaAsync, jvmFlags } from "./spawn";
 import { runtimeFingerprint } from "./runtimeFingerprint";
@@ -19,6 +19,8 @@ export interface ApplySessionRequestV1 {
   schemaVersion: 1; requestId: string; caseId: string; stepId: string;
   planDefinitionId: string; subjectReference: string;
   repositoryJson: string; requestDataJson: string;
+  /** Omit for the existing direct apply API. DTR requires the pinned Smile module. */
+  questionnaireOperation?: "questionnaire-package" | "next-question";
   engine?: { path: string; sha256: string };
 }
 export interface SessionLimits { inputBytes: number; fileBytes: number; artifactBytes: number; logBytes: number; timeoutMs: number; maxHeapMb: number }
@@ -26,6 +28,7 @@ export const DEFAULT_SESSION_LIMITS: Readonly<SessionLimits> = Object.freeze({ i
 export interface SessionArtifact { path: string; bytes: number; sha256: string; jsonStatus?: "valid" | "invalid" | "not-validated" }
 export interface SessionRuntime { packageVersion: string; enginePath: string; engineSha256: string; driverSha256: string; driverSourceSha256: string; javaExe: string; javaMajor: number; fingerprint: string; workerPid?:number }
 interface SessionResultBase {
+  questionnaireOperation?: ApplySessionRequestV1["questionnaireOperation"];
   schemaVersion: 1; requestId?: string; caseId?: string; stepId?: string; runtime?: SessionRuntime;
   artifacts: Record<string, SessionArtifact>; diagnostics: SessionDiagnostic[]; elapsedMs: number; nativeMs?: number; cleanupConfirmed: boolean;
 }
@@ -101,6 +104,13 @@ async function executeSession(request:ApplySessionRequestV1,options:ApplySession
     if (!jarPath || !/^[a-fA-F0-9]{64}$/.test(expectedHash)) throw new SessionInputError("engine-configuration", "Supply a hash-pinned engine or install this package's default engine.");
     const jar = verifyJar(jarPath, expectedHash);
     if (!jar.ok || !jar.hasLauncher) throw new SessionInputError("engine-verification", "Engine jar failed verification: " + (jar.ok ? "missing launcher" : jar.reason));
+    // REFACTOR:grounded. Never fall back from DTR to raw apply.
+    const operation = request.questionnaireOperation;
+    if (operation !== undefined && operation !== "questionnaire-package" && operation !== "next-question")
+      throw new SessionInputError("questionnaire-operation", "Unknown questionnaire operation.");
+    let dtrJar: string | undefined;
+    try { if (operation) dtrJar = verifiedDtrJar(jarPath, environment); }
+    catch (error) { throw new SessionInputError("dtr-unavailable", String(error)); }
     const driver = driverReady();
     if (!driver.ok) throw new SessionInputError("driver-unavailable", driver.reason);
     let probeFailure: string | undefined;
@@ -115,15 +125,15 @@ async function executeSession(request:ApplySessionRequestV1,options:ApplySession
     if (!java.ok) throw new SessionInputError("java-unavailable", java.reason);
     const bounds = { ...DEFAULT_BOUNDS, maxHeapMb: limits.maxHeapMb, batchTimeoutMs: limits.timeoutMs, maxCapturedBytes: limits.logBytes };
     const preparedLimits=limits;
-    return await withNativeRuntime<ApplySessionResult>({javaExe:java.javaExe,engineJarPath:jarPath,engineSha256:jar.sha256,bounds,env:environment,signal:options.signal,nativeMode:options.nativeMode},async runtime=>{
+    return await withNativeRuntime<ApplySessionResult>({dtrJar,javaExe:java.javaExe,engineJarPath:jarPath,engineSha256:jar.sha256,bounds,env:environment,signal:options.signal,nativeMode:options.nativeMode},async runtime=>{
     const limits=preparedLimits;
-    const fingerprint = await runtimeFingerprint(java.javaExe, jarPath, bounds, options.signal, environment,runtime);
+    const fingerprint = await runtimeFingerprint(java.javaExe, jarPath, bounds, options.signal, environment,runtime,dtrJar);
     base.cleanupConfirmed = fingerprint.cleanupConfirmed;
     if (!fingerprint.sha256) throw new SessionInputError(options.signal?.aborted ? "cancelled" : "runtime-fingerprint", fingerprint.reason ?? "Native runtime fingerprint unavailable.");
     base.runtime = { packageVersion: version, enginePath: path.resolve(jarPath), engineSha256: jar.sha256, driverSha256: sha256(readFileSync(path.join(driverDir(), "ApplyDriver.class"))), driverSourceSha256: sha256(readFileSync(path.join(driverDir(), "ApplyDriver.java"))), javaExe: java.javaExe, javaMajor: java.major, fingerprint: fingerprint.sha256 };
-    const args = driverArgs({ jvmFlags: [...jvmFlags(bounds), "-Djava.io.tmpdir=" + output], engineJarPath: path.resolve(jarPath), loaderPath: driver.loaderPath,
+    const args = driverArgs({ dtrJar, jvmFlags: [...jvmFlags(bounds), "-Djava.io.tmpdir=" + output], engineJarPath: path.resolve(jarPath), loaderPath: driver.loaderPath,
       repoPath, planDefinitionId: request.planDefinitionId, subjectReference: request.subjectReference,
-      session: { dataPath, outputPrefix: path.join(output!, "native"), fileByteLimit: limits.fileBytes, totalByteLimit: limits.artifactBytes } });
+      session: { operation, dataPath, outputPrefix: path.join(output!, "native"), fileByteLimit: limits.fileBytes, totalByteLimit: limits.artifactBytes } });
     const nativeStart = performance.now();
     const processResult = await runtime.run(args, { timeoutMs: limits!.timeoutMs, maxBytes: limits!.logBytes, signal: options.signal, env: environment });
     if(runtime.pid)base.runtime.workerPid=runtime.pid;
@@ -162,6 +172,12 @@ async function executeSession(request:ApplySessionRequestV1,options:ApplySession
       }
     }
     if (outputError) throw outputError;
+    if (operation) {
+      const params = (result as {parameter?:{name?:string;valueCode?:string}[]})?.parameter;
+      if (!params?.some(p=>p.name==="dtr-operation" && p.valueCode===operation))
+        throw new SessionInputError("dtr-response", "Missing or incorrect Smile operation result.");
+      base.questionnaireOperation = operation;
+    }
     base.diagnostics = inspectSessionOutcome(result, processResult.stdout, processResult.stderr);
     if (base.diagnostics.some(d => d.severity === "error")) throw new SessionInputError("native-error", "Native apply returned errors; see diagnostics and raw artifacts.");
     return finish();

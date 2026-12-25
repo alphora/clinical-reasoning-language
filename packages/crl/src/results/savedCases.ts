@@ -5,6 +5,7 @@ import { projectCaseList } from "../cel/caseLists";
 import type { CelSuite } from "../cel/suite";
 import { emitCelSuite } from "../cel/suiteEmit";
 import { buildProducerInputs } from "./caseInput";
+import { DTR_SHA256 } from "./driver";
 import { suiteResultsManifestPath, type ProducerCaseEntry, type ProducerManifest } from "./manifest";
 import { assertSafePath, readVerifiedPair } from "./retry";
 import { digest } from "./runtimeFingerprint";
@@ -51,7 +52,9 @@ export function openSavedCases(suite: CelSuite) {
     }
     const pair = readVerifiedPair(root, row, { input, planDefinitionId });
     if (!pair) throw Error(`The saved questionnaire or answers for case "${id}" are missing, damaged or mismatched.`);
-    return { ...pair, input, identity: digest([definitions, row.inputSha256, row.artifacts]) };
+    // REFACTOR:grounded. Opening an older form must never imply that Smile verified its status.
+    const dtr = manifest.provenance.questionnaireMode === "dtr" && manifest.provenance.dtrSha256 === DTR_SHA256;
+    return { ...pair, input, dtr, identity: digest([definitions, row.inputSha256, row.artifacts, dtr]) };
   }
 
   // Search and list edits need a per-case answer, never an all-or-nothing inventory verdict.

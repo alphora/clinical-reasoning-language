@@ -23,7 +23,8 @@ it.skipIf(!process.env.CRL_IQ_NATIVE)('native same-day source default, cumulativ
   for(const [name,a]of Object.entries(result.artifacts))writeFileSync(join(dir,name),readFileSync(a.path));
   results.push(result);return result;
  },out);
- const session=new InteractiveSession(emitted.bundle,plan,runner);
+ // Keep the direct SDK extraction checks. The DTR wire and completion checks use the default mode.
+ const session=new InteractiveSession(emitted.bundle,plan,runner,'apply');
  const observations=r=>r.nativeData.entry.map(e=>e.resource).filter(r=>r.resourceType==='Observation');
  const slot=(r,k)=>r.response.item.find(i=>i.definition?.includes('-'+k+'#'));
  async function edit(k,code,minute,activity){
@@ -34,15 +35,15 @@ it.skipIf(!process.env.CRL_IQ_NATIVE)('native same-day source default, cumulativ
  session.reset(initial);const start=await session.evaluate();expect(slot(start,'requested-service').answer).toHaveLength(1);
  const a=await edit('condition-a','yes',0,[]),savedA=structuredClone(observations(a)[0]);
  expect(observations(a)).toHaveLength(1);expect(savedA.code.coding[0].code).toBe('condition-a');
- const b=await edit('condition-b','yes',1,['certify.Met']);expect(observations(b)).toHaveLength(2);
+ const b=await edit('condition-b','yes',1,['Met']);expect(observations(b)).toHaveLength(2);
  expect(new Set(observations(b).map(r=>r.id)).size).toBe(2);
  expect(observations(b).find(r=>r.code.coding[0].code==='condition-a')).toEqual(savedA);
- const unchanged=await edit(undefined,undefined,2,['certify.Met']);expect(observations(unchanged)).toEqual(observations(b));
+ const unchanged=await edit(undefined,undefined,2,['Met']);expect(observations(unchanged)).toEqual(observations(b));
  expect(requests.at(-1).entry.some(e=>e.resource.resourceType==='QuestionnaireResponse')).toBe(false);
- const no=await edit('condition-b','no',3,['not-certify.Unmet']);
+ const no=await edit('condition-b','no',3,['Unmet']);
  await expect(edit('condition-b','invalid',4,[])).rejects.toThrow(/native-error/);
  expect(session.result).toBe(no);
- const rollback=await edit(undefined,undefined,5,['not-certify.Unmet']);expect(observations(rollback)).toEqual(observations(no));
+ const rollback=await edit(undefined,undefined,5,['Unmet']);expect(observations(rollback)).toEqual(observations(no));
  const clear=await edit('condition-b',null,6,[]);
  expect(observations(clear).find(r=>r.code.coding[0].code==='condition-b')).not.toHaveProperty('valueCodeableConcept');
  expect(slot(clear,'condition-b').answer??[]).toHaveLength(0);

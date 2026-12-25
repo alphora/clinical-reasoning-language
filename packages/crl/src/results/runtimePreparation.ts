@@ -1,9 +1,9 @@
 // REFACTOR:grounded: context probes and batches select the same pinned bounded runtime.
-import {driverReady} from './driver';
+import {driverReady,verifiedDtrJar} from './driver';
 import {DEFAULT_BOUNDS,ENGINE_JAR_SOURCE,LAUNCHER_ENTRY,MIN_JAVA_MAJOR,defaultEngineJarPath,engineJarFetchCommand,engineJarHelp,resolveJavaAsync,verifyJar,type JvmBounds} from './spawn';
 import {runNativeProcess,nativeQuarantined,reportNativeCleanup} from './nativeProcess';
 import {checkNativeAdmission,type NativeMode,type NativeSpec} from './nativeWorker';
-export interface NativePreparationOptions {jarPath?:string;jarSha256?:string;bounds:JvmBounds;signal?:AbortSignal;nativeMode?:NativeMode}
+export interface NativePreparationOptions {questionnaireMode?:"dtr";jarPath?:string;jarSha256?:string;bounds:JvmBounds;signal?:AbortSignal;nativeMode?:NativeMode}
 export async function prepareNativeRuntime(req:NativePreparationOptions) {
   const environment={...process.env};
   const jarPath = req.jarPath ?? defaultEngineJarPath(environment);
@@ -72,7 +72,9 @@ export async function prepareNativeRuntime(req:NativePreparationOptions) {
     };
   }
 
-  const spec:NativeSpec={javaExe:java.javaExe,engineJarPath:jarPath,engineSha256:jarCheck.sha256,bounds:req.bounds,signal:req.signal,nativeMode:req.nativeMode,env:environment};
+  if(req.questionnaireMode!==undefined && req.questionnaireMode!=="dtr")return {ok:false as const,reason:"Unknown questionnaire mode."};
+  const dtrJar=req.questionnaireMode==="dtr"?verifiedDtrJar(jarPath,environment):undefined;
+  const spec:NativeSpec={dtrJar,javaExe:java.javaExe,engineJarPath:jarPath,engineSha256:jarCheck.sha256,bounds:req.bounds,signal:req.signal,nativeMode:req.nativeMode,env:environment};
   return {ok:true as const,java,jarPath,jarSha256:jarCheck.sha256,environment,spec};
 }
 export type PreparedNativeRuntime=Extract<Awaited<ReturnType<typeof prepareNativeRuntime>>,{ok:true}>;

@@ -128,8 +128,11 @@ public class ApplyDriver {
             System.out.flush();
             return;
         }
-        boolean session = args.length == 8 && "--session".equals(args[3]);
-        if (args.length != 3 && !session) {
+        // REFACTOR:grounded. DTR goes through the same native capability checks and output budgets.
+        boolean cached = args.length == 4 && args[3].startsWith("--dtr-case=");
+        boolean session = args.length == 8 && List.of("--session", "--questionnaire-package", "--next-question").contains(args[3]);
+        boolean dtr = cached || session && !"--session".equals(args[3]);
+        if (args.length != 3 && !session && !cached) {
             System.err.println("usage: ApplyDriver <repo.json> <planDefinitionId> <Patient/id> [--session <data.json> <output-prefix> <file-byte-limit> <total-byte-limit>]");
             System.exit(1);
         }
@@ -137,7 +140,7 @@ public class ApplyDriver {
 
         FhirContext ctx = FhirContext.forR4Cached();
         ca.uhn.fhir.parser.IParser parser = ctx.newJsonParser();
-        if (session) parser.setParserErrorHandler(new ca.uhn.fhir.parser.StrictErrorHandler());
+        if (session || cached) parser.setParserErrorHandler(new ca.uhn.fhir.parser.StrictErrorHandler());
         Bundle bundle = parser.parseResource(Bundle.class,
                 new String(Files.readAllBytes(Paths.get(repoFile)), StandardCharsets.UTF_8));
         boolean choiceGroups = false;
@@ -177,13 +180,22 @@ public class ApplyDriver {
         long fileLimit = session ? Long.parseLong(args[6]) : 0;
         long totalLimit = session ? Long.parseLong(args[7]) : 0;
         if (session && (fileLimit <= 0 || totalLimit <= 0)) throw new IllegalArgumentException("Positive artifact byte limits required");
-        InMemoryFhirRepository repo = new InMemoryFhirRepository(ctx, bundle);
+        if (cached) {
+            int split = Integer.parseInt(args[3].substring("--dtr-case=".length()));
+            requestData = new Bundle().setType(Bundle.BundleType.COLLECTION);
+            var entries = bundle.getEntry().subList(split, bundle.getEntry().size());
+            requestData.getEntry().addAll(entries);
+            entries.clear();
+        }
         // Resolve the standard qualified helper include without a FHIR Library resource.
         org.opencds.cqf.fhir.cr.CrSettings settings = compilationSettings(ctx, bundle, requestData);
         settings.getEvaluationSettings().addRegisteredNamespace("hl7.fhir.uv.cql", "http://hl7.org/fhir/uv/cql");
-        PlanDefinitionProcessor processor = new PlanDefinitionProcessor(repo, settings);
-
-        IBaseParameters result = processor.applyR5(
+        IBaseParameters result;
+        if (dtr) {
+            result = new DtrDriver(ctx, settings, bundle, requestData, pdId, subject).run(cached ? "--dtr-case" : args[3], repoFile);
+        } else {
+            var processor = new PlanDefinitionProcessor(new InMemoryFhirRepository(ctx, bundle), settings);
+            result = processor.applyR5(
                 Eithers.forMiddle3(new IdType("PlanDefinition", pdId)),
                 List.of(subject),
                 (String) null,                       // encounter
@@ -201,6 +213,7 @@ public class ApplyDriver {
                 (IBaseResource) null,                // dataEndpoint
                 (IBaseResource) null,                // contentEndpoint
                 (IBaseResource) null);               // terminologyEndpoint
+        }
 
         finishCompilation(ctx, result);
 

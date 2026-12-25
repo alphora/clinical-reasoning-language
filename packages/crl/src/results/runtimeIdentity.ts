@@ -9,7 +9,7 @@ export const fileSha256=(file:string)=>createHash('sha256').update(readFileSync(
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function runtimeFileIdentities():Record<string,string>{
   const files=[...readdirSync(__dirname).filter(n=>n.endsWith('.js')).map(n=>path.join(__dirname,n)),
-    ...['ApplyDriver.class','ApplyWorker.class','windows-owned-process.ps1'].map(n=>path.join(driverDir(),n))];
+    ...['ApplyDriver.class','ApplyWorker.class','DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class','windows-owned-process.ps1'].map(n=>path.join(driverDir(),n))];
   if(process.argv[1]&&existsSync(process.argv[1]))files.push(path.resolve(process.argv[1]));
   return Object.fromEntries([...new Set(files)].sort().map(file=>[file,fileSha256(file)]));
 }

@@ -2,6 +2,28 @@
 
 `@smile-digital-health/crl/session` exports `applySession`, `buildSessionResponse`, and their TypeScript types. `crl-apply-session` runs the same operation from a JSON request file. The VSIX carries equivalent standalone CommonJS bundles in `dist/apply-session.js` and `dist/crl-apply-session.js`, with this guide beside them. These tools require Node and JRE 17 or newer; users do not compile Java or unpack the engine.
 
+### Local DTR sessions
+
+MV uses `applySession` with `questionnaireOperation: "questionnaire-package"` for Start and `"next-question"` for Continue. Omit the field for direct apply. Require the corresponding operation on a successful result when calling an older SDK. A missing service gives `dtr-unavailable` and an unknown operation gives `questionnaire-operation`. There is no implicit fallback.
+
+Provide the original licensed `cdr-prior-auth-dtr-2026.11.R01.jar` via `CRL_DTR_JAR` or next to the engine (SHA-256 `3ef27b610b7413e45d580d49d094890d62b80ebdbef8685e26a58136439eed7b`). The adapter build also uses that environment variable. Only the adapter ships with CRL. No server, PAS or network lookup is involved.
+
+For package, supply the plan definitions in the repository and the Patient, orders and case resources in request data. A local patient can be identified without inventing Coverage. For next-question, include the retained Questionnaire in the repository and the full pruned QuestionnaireResponse in request data. Keep the same subject and plan. Drop previous case facts for all questions already shown, including removed branches. Smile can retain any answers the client sends. On continuation the caller supplies only background orders and facts that have not already been projected into a question. MV and the saved-case producer use the authored source bindings for each question. A code offered as an answer on another question is insufficient to remove its source. If a source is also needed independently, submission stops with a diagnostic. If the Patient has details beyond its ID, the adapter supplies that Patient through Smile’s data-aware evaluation hook to avoid a duplicate Patient.
+
+Read `native-result.json` as a projection for MV. Its return Bundle carries the service’s detached Questionnaire and QuestionnaireResponse alongside the Task and RequestGroups from the same evaluation. No second evaluation is used to obtain a route. The service status, including `in-progress` or `completed`, is independent of the Task. An activity or a confirmed local canonical handoff without a form has no response status. The `dtr-operation` parameter identifies the operation. In DTR mode `native-data.json` describes request inputs, not a collection of newly extracted answers.
+
+### Saved questionnaires and upgrades
+
+Pass `questionnaireMode: "dtr"` to `produceRegressionResults` and to `inspectNativeRuntime` if binding a probe. The equivalent command is `crl-run-regression --project POLICY --native --dtr`. Each case gets a package and, when a form is returned, one submission of the prefilled answers. Route changes between those steps fail the case. Manifest provenance carries the operation mode and module digest. Retry must use the same mode. The single-apply evidence format is unavailable for DTR generation.
+
+Preview the inventory with `crl-upgrade-questionnaires --project POLICY`. Repeat `--project` to process several policies. Add `--stage` to regenerate the complete list-based regression inventory at its saved CEL clock. The script verifies the prior inputs and definitions, compares the questions and typed answers for each case and reports the new manifest and response statuses. Current verified DTR inventories are skipped. A changed policy or an incomplete inventory needs a fresh regression run. CEL input time is preserved, but live CQL time can differ. Old manifests usually omit historical decisions. Where a prior `actualDisposition` exists, the upgrade also requires a matching native decision. Use the staged tree only through the policy owner's normal validation and adoption process. A staged upgrade does not qualify a new authoring run.
+
+If a project still has only `questionnaire-manifest-mv.json`, first run `crl-upgrade-case-lists --project POLICY --out STAGING_PARENT`. Use `crl-run-regression --project STAGED_POLICY --native --dtr` for that staged copy and compare it with the original cases. The MV-only files predate the full regression inventory. Keep the original project until the policy owner has verified the replacement.
+
+Use only a successful `staged` result for normal Pipeline adoption of that policy’s entire `tests/results` tree. The script never writes inside the source policy, its lists, flags or verdicts. A failed policy returns a nonzero exit and does not block preview or staging of the next policy.
+
+### Direct apply
+
 Each call performs one native R4 PlanDefinition `$r5.apply`. The caller supplies its current data explicitly. There is no hidden session, persistence service, inferred timestamp, or automatic reconciliation of previously extracted resources.
 
 The process-default pool starts with one reusable JVM. Independent jobs can run on

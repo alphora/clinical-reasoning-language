@@ -141,6 +141,21 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
   assert.equal(await evaluate(`document.getElementById('warnings').hidden`),false);
   assert.equal(await evaluate(`document.getElementById('warnings').open`),false);
   assert.equal(await evaluate(`document.getElementById('status').textContent.includes('Definition warning')`),false);
+  // REFACTOR:grounded. Real renderer exports drafts, while only returned DTR state owns completion.
+  const receipt=()=>evaluate(`[document.querySelector('#completion').textContent,document.querySelector('#completion-warning').hidden,document.querySelector('#continue').disabled]`);
+  const outcome={type:'result',token:1,questionnaire,activities:['Met'],subject:'Patient/p',responseSource:'next-question',terminal:true,determinationReached:true,evaluationId:'test'};
+  await post({...outcome,response:{...response,status:'in-progress'}});await mounted();
+  assert.deepEqual(await receipt(),['Response: In progress',false,false]);
+  await post({type:'review',token:1,evaluationId:'test',review:{terminal:true,questions:[],outcomes:[]}});
+  assert.deepEqual(await receipt(),['Response: In progress',false,false]);
+  await post({...outcome,response:{...response,status:'completed'}});
+  await until(()=>evaluate(`document.getElementById('loading').hidden`),'completed form');
+  assert.deepEqual(await receipt(),['Response: Complete',true,true]);
+  await input(0,'edit');
+  await until(()=>evaluate(`document.getElementById('results').hidden && !document.getElementById('continue').disabled`),'edited response');
+  await post({...outcome,savedForm:true,savedResult:'Met',responseSource:'legacy',response:{...response,status:'in-progress'}});
+  await until(()=>evaluate(`document.getElementById('loading').hidden`),'legacy form');
+  assert.deepEqual(await receipt(),['Response: Not verified',true,true]);
   await post({type:'result',token:1,questionnaire,response,activities:['Complete'],warnings:['Evaluation warning'],subject:'Patient/p'});await mounted();
   assert.equal(await evaluate(`document.getElementById('warning-list').children.length`),2);
   assert.equal(await evaluate(`document.getElementById('results').hidden`),false);
@@ -236,8 +251,9 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
   assert.equal(await evaluate(`document.getElementById('continue').disabled`),true);
   assert.match(await evaluate(`document.getElementById('status').textContent`),/renderer does not support.*preferredTerminologyServer/);
   fs.writeFileSync(path.join(root,'panel.png'),Buffer.from((await rpc('Page.captureScreenshot',{format:'png'})).data,'base64'));
-  await post({type:'result',token:4,activities:['Complete'],subject:'Patient/p'});
-  await until(()=>evaluate(`document.getElementById('status').textContent==='Evaluation complete. Select Reset to start again.'`),'native no-form completion');
+  await post({type:'result',token:4,activities:['Complete'],subject:'Patient/p',responseSource:'questionnaire-package',terminal:true});
+  assert.deepEqual(await receipt(),['Response: Unavailable',false,true]);
+  await until(()=>evaluate(`document.getElementById('status').textContent==='Select Reset to start again.'`),'native no-form completion');
   assert.equal(await evaluate(`document.getElementById('form').childElementCount`),0,'no prior form is reconstructed');
   assert.equal(await evaluate(`document.getElementById('continue').disabled`),true,'no form to resubmit');
   assert.equal(await evaluate(`document.getElementById('reset').disabled`),false,'Reset remains available');

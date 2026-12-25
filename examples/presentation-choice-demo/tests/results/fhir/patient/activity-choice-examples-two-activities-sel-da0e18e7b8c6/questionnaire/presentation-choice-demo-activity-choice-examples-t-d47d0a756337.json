@@ -22,6 +22,10 @@
           "valueCode": "Patient"
         }
       ]
+    },
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-questionnaireAdaptive",
+      "valueBoolean": true
     }
   ],
   "url": "http://example.org/crl/presentation-choice-demo/Questionnaire/presentation-choice-demo-activity-choice-examples-two-activities-sel-da0e18e7b8c6",

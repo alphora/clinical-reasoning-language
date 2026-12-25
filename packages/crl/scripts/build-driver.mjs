@@ -56,18 +56,23 @@ for (const tool of ["javac", "jar"]) {
   }
 }
 
+// REFACTOR:grounded. Build against the provisioned service. Only our adapter ships.
+const dtr = process.env.CRL_DTR_JAR;
+if (!dtr || createHash('sha256').update(readFileSync(dtr)).digest('hex') !== '3ef27b610b7413e45d580d49d094890d62b80ebdbef8685e26a58136439eed7b') {
+  throw Error('Set CRL_DTR_JAR to the pinned cdr-prior-auth-dtr-2026.11.R01.jar');
+}
 const work = mkdtempSync(path.join(tmpdir(), "crl-driver-build-"));
 try {
   console.log("extracting engine libs (nested jars are invisible to javac)…");
   execFileSync(bin("jar"), ["xf", path.resolve(jar), "BOOT-INF/lib", "BOOT-INF/classes"], { cwd: work, stdio: "inherit" });
-  const cp = [path.join(work, "BOOT-INF", "classes"), path.join(work, "BOOT-INF", "lib", "*")].join(path.delimiter);
+  const cp = [dtr, path.join(work, "BOOT-INF", "classes"), path.join(work, "BOOT-INF", "lib", "*")].join(path.delimiter);
 
   console.log("compiling ApplyDriver at --release 17…");
-  execFileSync(bin("javac"), ["--release", "17", "-cp", cp, "-d", DRIVER_DIR, ...["ApplyDriver.java","ApplyWorker.java"].map(f=>path.join(DRIVER_DIR,f))], { stdio: "inherit" });
+  execFileSync(bin("javac"), ["--release", "17", "-cp", cp, "-d", DRIVER_DIR, ...["ApplyDriver.java","ApplyWorker.java","DtrDriver.java"].map(f=>path.join(DRIVER_DIR,f))], { stdio: "inherit" });
 
   // REFACTOR:grounded: every compiled class must be carried by all installed payloads.
   const produced = readdirSync(DRIVER_DIR).filter((f) => f.endsWith(".class")).sort();
-  if (JSON.stringify(produced)!==JSON.stringify(["ApplyDriver.class","ApplyWorker.class"])) {
+  if (JSON.stringify(produced)!==JSON.stringify(["ApplyDriver.class","ApplyWorker.class","DtrDriver$NextService.class","DtrDriver$NoForm.class","DtrDriver$PackageService.class","DtrDriver.class"])) {
     console.error(`Unexpected Java class set: ${produced.join(', ')}. Update every packaging step before shipping.`);
     process.exit(1);
   }
@@ -91,6 +96,8 @@ try {
     classFileMajor: major,
     workerJavaSha256: createHash('sha256').update(readFileSync(path.join(DRIVER_DIR,'ApplyWorker.java'))).digest('hex'),
     workerClassSha256: createHash('sha256').update(readFileSync(path.join(DRIVER_DIR,'ApplyWorker.class'))).digest('hex'),
+    dtr: Object.fromEntries(['DtrDriver.java', ...produced.filter(f=>f.startsWith('DtrDriver'))].map(file =>
+      [file, createHash('sha256').update(readFileSync(path.join(DRIVER_DIR, file))).digest('hex')])),
     engineJar: path.basename(jar),
     engineJarSha256: createHash("sha256").update(readFileSync(path.resolve(jar))).digest("hex"),
   };

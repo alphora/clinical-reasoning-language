@@ -39,7 +39,7 @@ export async function probeRuntimeContext(req:RuntimeProbeRequest,busy=false){
       const p=await prepareNativeRuntime({...req,bounds:resultBounds(req.bounds,req.caseTimeoutMs),signal});
       if(!p.ok)return {...base,ok:false as const,status:'unavailable' as const,reason:p.reason};
       return withNativeRuntime(p.spec,async runtime=>{
-        const f=await runtimeFingerprint(p.java.javaExe,p.jarPath,p.spec.bounds,signal,p.environment,runtime);
+        const f=await runtimeFingerprint(p.java.javaExe,p.jarPath,p.spec.bounds,signal,p.environment,runtime,p.spec.dtrJar);
         if(!f.cleanupConfirmed)reportNativeCleanup(false);
         if(!f.cleanupConfirmed||!f.sha256)throw new Error(f.reason??'Runtime fingerprint unavailable.');
         const files=assertRuntimeCodeUnchanged(),execution=executionIdentity(p);

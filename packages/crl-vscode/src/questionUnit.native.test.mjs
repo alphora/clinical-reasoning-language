@@ -42,7 +42,7 @@ function interview(f, suffix, initial = []) {
   }
   return result;
  }, f.root);
- const session = new InteractiveSession(f.bundle, f.plan, runner);
+ const session = new InteractiveSession(f.bundle, f.plan,runner,'apply');
  session.reset({ id: 'synthetic', label: 'Synthetic', subject: 'Patient/p', bundle: { resourceType: 'Bundle', type: 'collection', entry: [{ resource: { resourceType: 'Patient', id: 'p' } }, ...initial.map(resource => ({ resource }))] } });
  session.qualificationReceipts=receipts; return session;
 }
@@ -270,6 +270,7 @@ it.skipIf(!enabled)('stateless untouched full responses preserve the undeclared 
     const direct = async (step, q, qr) => {
      const dir = join(f.root, `${populated}-${step}`);
      const request = { ...interactiveRequest(f.bundle, f.plan, initial, q, qr), engine: engine() };
+     delete request.questionnaireOperation; // This test measures direct $apply extraction.
      const r = await applySession(request, { outDir: dir, limits: { maxHeapMb: 512, timeoutMs: 90000 } }); expect(r.ok, JSON.stringify(r)).toBe(true);
      const result = { ...readInteractiveResult(JSON.parse(readFileSync(r.artifacts['native-result.json'].path, 'utf8'))), nativeData: JSON.parse(readFileSync(r.artifacts['native-data.json'].path, 'utf8')) };
      if (process.env.CRL_QUESTION_UNIT_EVIDENCE) {
@@ -290,7 +291,9 @@ it.skipIf(!enabled)('stateless untouched full responses preserve the undeclared 
       expect(comparable).toEqual(expected);
     } else snapshots.set(populated,values);
     if(populated) expect(observations(echoed).find(o=>o.id==='prior').valueQuantity).toEqual(resources[1].valueQuantity);
-    for(const value of values.filter(v=>v.id!=='prior'&&v.effectiveDateTime)) expect(Date.parse(value.effectiveDateTime)).toBe(Date.parse(qr.authored));
+    const extracted=values.filter(v=>v.id!=='prior');
+    if(populated) expect(extracted.length).toBeGreaterThan(0);
+    for(const value of extracted) expect(Date.parse(value.effectiveDateTime)).toBe(Date.parse(qr.authored));
    }
   } finally { rmSync(f.root, { recursive: true, force: true }); }
  }

@@ -22,7 +22,7 @@ async function main(){
  receipt.kit={schema:installed.schemaVersion,hash:installed.contentHash,audit:installed.audit};stage('installed kit identity');
  // Bind source lifecycle controls to the actual installed runtime bytes.
  receipt.runtimeFiles={};
- for(const relative of [...['session','nativeWorker','ownedProcess','driver','runtimeFingerprint','produce','runProducer','spawn','batchEvidence','nativeOutput','nativeWorkerOwner','runtimePreparation','runtimeContext','runtimeIdentity'].map(n=>'results/'+n+'.js'),'results/batch-evidence.schema.json',...['ApplyDriver.class','ApplyDriver.java','ApplyWorker.class','ApplyWorker.java','ApplyDriver.build.json','windows-owned-process.ps1'].map(n=>'results/driver/'+n)]){
+ for(const relative of [...['session','nativeWorker','ownedProcess','driver','runtimeFingerprint','produce','runProducer','spawn','batchEvidence','nativeOutput','nativeWorkerOwner','runtimePreparation','runtimeContext','runtimeIdentity'].map(n=>'results/'+n+'.js'),'results/batch-evidence.schema.json',...['ApplyDriver.class','ApplyDriver.java','ApplyWorker.class','ApplyWorker.java','DtrDriver.java','DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class','ApplyDriver.build.json','windows-owned-process.ps1'].map(n=>'results/driver/'+n)]){
   const bytes=fs.readFileSync(path.join(pkg,'dist',relative));
   assert.deepEqual(bytes,fs.readFileSync(path.join(repo,'packages/crl/dist',relative)),relative+' differs from source controls');
   receipt.runtimeFiles[relative]=hash(bytes);

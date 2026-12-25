@@ -97,6 +97,9 @@ export interface ProducerManifest {
     crlVersion: string;
     /** sha256 of the producer jar actually launched. */
     producerJarSha256?: string;
+    /** REFACTOR:grounded. Omitted for older/raw pairs whose status has not been verified by DTR. */
+    questionnaireMode?: "dtr";
+    dtrSha256?: string;
     /** Digest over the emitted definition closure (PD + Libraries + SDs + CodeSystems). */
     definitionClosureSha256?: string;
     /** CEL replay clock, separate from live JVM execution time. */

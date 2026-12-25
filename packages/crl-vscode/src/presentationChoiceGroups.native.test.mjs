@@ -34,7 +34,7 @@ it.skipIf(!enabled)('native grouped host session retains independent answers, no
    if(process.env.CRL_CHOICE_GROUP_EVIDENCE){const out=join(process.env.CRL_CHOICE_GROUP_EVIDENCE,'host-'+results.length);mkdirSync(out,{recursive:true});for(const [name,a] of Object.entries(result.artifacts))writeFileSync(join(out,name),readFileSync(a.path));}
    results.push(result);return result;
   },f.root);
-  const session=new InteractiveSession(emitted.bundle,plan.id,runner);session.reset({id:'synthetic',label:'Synthetic',subject:'Patient/p',bundle:{resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:'p'}}]}});
+  const session=new InteractiveSession(emitted.bundle,plan.id,runner,'apply');session.reset({id:'synthetic',label:'Synthetic',subject:'Patient/p',bundle:{resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:'p'}}]}});
   const start=await session.evaluate();expect(flat(start.questionnaire.item).filter(i=>i.extension?.some(e=>e.url===marker))).toHaveLength(1);expect(singletonAnswerBindings(start.questionnaire).size).toBe(2);expect(flat(start.questionnaire.item).filter(i=>i.type==='boolean').map(i=>i.text)).toEqual(['Authored question?','Other question?']);
   const observations=r=>r.nativeData.entry.map(e=>e.resource).filter(r=>r.resourceType==='Observation');
   async function edit(code,value,minute){const qr=structuredClone(session.result.response);qr.authored=`2026-10-15T16:${String(minute).padStart(2,'0')}:00Z`;

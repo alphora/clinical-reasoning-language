@@ -34,7 +34,7 @@ interface BuildMeta {
 }
 
 describe("the committed driver binary", () => {
-  const meta = JSON.parse(read("ApplyDriver.build.json").toString("utf8")) as BuildMeta;
+  const meta = JSON.parse(read("ApplyDriver.build.json").toString("utf8")) as BuildMeta & {dtr:Record<string,string>};
 
   // ⭐ THE DRIFT GATE. Editing ApplyDriver.java without rebuilding the class leaves the source
   // documenting behaviour the shipped binary does not have, with nothing anywhere disagreeing. This is
@@ -60,7 +60,12 @@ describe("the committed driver binary", () => {
     const extras = require("node:fs")
       .readdirSync(SRC_DRIVER_DIR)
       .filter((f: string) => f.endsWith(".class"));
-    expect(extras.sort()).toEqual(["ApplyDriver.class","ApplyWorker.class"]);
+    // REFACTOR:grounded. Every local DTR adapter class must match the committed source/build.
+    expect(extras.sort()).toEqual(["ApplyDriver.class","ApplyWorker.class",'DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class']);
+    for (const name of ['DtrDriver.java','DtrDriver$NextService.class','DtrDriver$NoForm.class','DtrDriver$PackageService.class','DtrDriver.class']) {
+      expect(sha(read(name))).toBe(meta.dtr[name]);
+      if(name.endsWith('.class')) expect(read(name).readUInt16BE(6)).toBe(EXPECTED_CLASS_MAJOR);
+    }
     expect(sha(read('ApplyWorker.java'))).toBe(meta.workerJavaSha256);
     expect(sha(read('ApplyWorker.class'))).toBe(meta.workerClassSha256);
     expect(read('ApplyWorker.class').readUInt16BE(6)).toBe(EXPECTED_CLASS_MAJOR);

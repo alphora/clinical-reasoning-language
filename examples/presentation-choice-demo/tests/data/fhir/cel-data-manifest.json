@@ -3,7 +3,7 @@
   "cases": [
     {
       "caseName": "Two activities selected",
-      "sourceFile": "src/cel/mv/activities.cel",
+      "sourceFile": "src/cel/regression/mv/activities.cel",
       "caseId": "two-selected",
       "compartmentDir": "patient/activity-choice-examples-two-activities-sel-da0e18e7b8c6",
       "artifacts": [
@@ -53,7 +53,7 @@
     },
     {
       "caseName": "All activities answered No",
-      "sourceFile": "src/cel/mv/activities.cel",
+      "sourceFile": "src/cel/regression/mv/activities.cel",
       "caseId": "all-no",
       "compartmentDir": "patient/activity-choice-examples-all-activities-ans-3853ab94fc0b",
       "artifacts": [

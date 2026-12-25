@@ -33,6 +33,11 @@ export const STABLE_SERVER_ASSETS = [
   join("driver", "ApplyDriver.java"),
   join("driver", "ApplyWorker.class"),
   join("driver", "ApplyWorker.java"),
+  join("driver", "DtrDriver.java"),
+  join("driver", "DtrDriver$NextService.class"),
+  join("driver", "DtrDriver$NoForm.class"),
+  join("driver", "DtrDriver$PackageService.class"),
+  join("driver", "DtrDriver.class"),
   join("driver", "ApplyDriver.build.json"),
   join("driver", "windows-owned-process.ps1"),
 ] as const;

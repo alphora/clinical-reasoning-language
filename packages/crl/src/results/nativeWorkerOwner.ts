@@ -5,12 +5,12 @@ import path from 'node:path';
 import {createHash,randomBytes} from 'node:crypto';
 import {type OwnedProcessOptions,type OwnedProcessResult} from './ownedProcess';
 import {runNativeProcess,NativeRuntimeError,assertNativeHealthy,reportNativeCleanup,nativeQuarantined,joinNativeSignals,subscribeNativeAbort} from './nativeProcess';
-import {driverArgs,driverDir,PROPERTIES_LAUNCHER} from './driver';
+import {DTR_CLASSES,verifiedDtrJar,driverArgs,driverDir,PROPERTIES_LAUNCHER} from './driver';
 import {jvmFlags,verifyJar,type JvmBounds} from './spawn';
 import {captureWorkerOutput} from './nativeOutput';
 
 export type NativeMode='worker'|'isolated';
-export interface NativeSpec {javaExe:string;engineJarPath:string;engineSha256?:string;bounds:JvmBounds;env?:NodeJS.ProcessEnv;signal?:AbortSignal;nativeMode?:NativeMode}
+export interface NativeSpec {javaExe:string;engineJarPath:string;dtrJar?:string;engineSha256?:string;bounds:JvmBounds;env?:NodeJS.ProcessEnv;signal?:AbortSignal;nativeMode?:NativeMode}
 export interface NativeRuntime {
   mode:NativeMode;runtimeInfo?:string;pid?:number;calls?:number;
   run(args:readonly string[],options:OwnedProcessOptions):Promise<OwnedProcessResult>;
@@ -19,7 +19,7 @@ interface Worker {key:string;dir:string;abort:AbortController;exit?:OwnedProcess
 
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 export function nativeIdentity(spec:NativeSpec):string {
-  const files=[spec.javaExe,spec.engineJarPath,...['ApplyDriver.class','ApplyWorker.class'].map(f=>path.join(driverDir(),f))];
+  const files=[spec.javaExe,spec.engineJarPath,...(spec.dtrJar?[spec.dtrJar]:[]),...['ApplyDriver.class','ApplyWorker.class',...DTR_CLASSES].map(f=>path.join(driverDir(),f))];
   return digest({files:files.map(file=>{const s=statSync(file);return [path.resolve(file),s.size,s.mtimeMs,s.ctimeMs];}),flags:jvmFlags(spec.bounds),env:Object.entries(spec.env??process.env).sort(([a],[b])=>a.localeCompare(b))});
 }
 export interface NativeOwner {
@@ -43,7 +43,7 @@ async function prepare(spec:NativeSpec,key:string,expectedInfo?:string):Promise<
   if(worker?.key!==key||worker.exit){if(!await retire())checkStopped();}
   if(!worker){
     const dir=mkdtempSync(path.join(tmpdir(),'crl-native-worker-'));mkdirSync(path.join(dir,'tmp'));
-    const args=driverArgs({jvmFlags:[...jvmFlags(spec.bounds),'-Djava.io.tmpdir='+path.join(dir,'tmp')],engineJarPath:spec.engineJarPath,loaderPath:driverDir(),repoPath:dir,planDefinitionId:String(process.pid),subjectReference:'unused'});
+    const args=driverArgs({jvmFlags:[...jvmFlags(spec.bounds),'-Djava.io.tmpdir='+path.join(dir,'tmp')],engineJarPath:spec.engineJarPath,dtrJar:spec.dtrJar,loaderPath:driverDir(),repoPath:dir,planDefinitionId:String(process.pid),subjectReference:'unused'});
     const end=args.indexOf(PROPERTIES_LAUNCHER);const launch=args.slice(0,end+1).map(a=>a==='-Dloader.main=ApplyDriver'?'-Dloader.main=ApplyWorker':a);
     const abort=new AbortController(),current={} as Worker;
     Object.assign(current,{key,dir,abort});worker=current;
@@ -67,7 +67,7 @@ async function runWorker(spec:NativeSpec,key:string,info:string,args:readonly st
   try{
     checkStopped(options.signal);current=await prepare({...spec,signal:options.signal},key,info);
     const launcher=args.indexOf(PROPERTIES_LAUNCHER);if(launcher<0)throw new NativeRuntimeError('worker-protocol','Missing native launcher.');
-    const call=args.slice(launcher+1);if(call.length!==3&&call.length!==8)throw new NativeRuntimeError('worker-protocol','Invalid native driver argument count.');
+    const call=args.slice(launcher+1);if(call.length!==3&&call.length!==4&&call.length!==8)throw new NativeRuntimeError('worker-protocol','Invalid native driver argument count.');
     const token=randomBytes(16).toString('hex');logs=path.join(current.dir,token);mkdirSync(logs);
     const body=[token,String(options.maxBytes),String(options.timeoutMs),Buffer.from(logs).toString('base64'),...call.map(s=>Buffer.from(s).toString('base64'))].join('\n')+'\n';
     if(options.captureOutput)requestControl=Buffer.from(body);
@@ -120,6 +120,8 @@ function reserve<T>(input:NativeSpec,use:(runtime:NativeRuntime)=>Promise<T>,exp
       try{
         checkStopped(spec.signal);
         if(nativeIdentity(spec)!==key)throw new NativeRuntimeError('runtime-changed','Native runtime files changed while queued.');
+        // REFACTOR:grounded. A worker launched for raw apply cannot accept a DTR request.
+        if(spec.dtrJar) verifiedDtrJar(spec.engineJarPath,{CRL_DTR_JAR:spec.dtrJar});
         if(spec.engineSha256){const verified=verifyJar(spec.engineJarPath,spec.engineSha256);if(!verified.ok||!verified.hasLauncher)throw new NativeRuntimeError('engine-verification','Native engine no longer matches its verified SHA256.');}
         if(spec.nativeMode==='isolated'){
           if(!await retire())checkStopped();

@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import type {InitialState,Fhir} from './interactiveQuestionnaire';
 
 export interface SavedDefault {
+  dtr:boolean;
   q:Fhir;
   qr:Fhir;
   planId:string;
@@ -63,7 +64,7 @@ export class SavedRowDefaults {
       throw Error('Install the verified regression results before opening this saved form.');
     }
     const {index,stamp}=this.inventory(selected.suite);
-    const {input,q,qr,identity}=index.load(id);
+    const {input,q,qr,identity,dtr}=index.load(id);
     if(input.sourceFile!==scenario.case.sourceFile || input.caseName!==scenario.case.name ||
         input.compartmentDir!==scenario.compartmentDir) {
       throw Error("The saved form does not match the selected case.");
@@ -78,7 +79,7 @@ export class SavedRowDefaults {
         return this.inventory(latest.suite).index.load(id).identity===identity;
       } catch {return false;}
     };
-    const saved:SavedDefault={q,qr,planId:index.planDefinitionId,sourceSha256:index.definitionClosureSha256,
+    const saved:SavedDefault={q,qr,dtr,planId:index.planDefinitionId,sourceSha256:index.definitionClosureSha256,
       executionSha256:index.executionDefinitionClosureSha256,matches};
     return {initial:initialState(input),saved,current:matches};
   }

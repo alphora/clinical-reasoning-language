@@ -1,7 +1,11 @@
 // REFACTOR:grounded: native answer contributions preserve validity independently of displayed defaults.
 import { describe, expect, it } from 'vitest';
 import { singletonAnswerBindings, prepareSingletonAnswers, adoptSingletonAnswers } from './interactiveQuestionnaireAnswers';
-import { InteractiveSession } from './interactiveQuestionnaire';
+import { InteractiveSession as Session } from './interactiveQuestionnaire';
+// REFACTOR:grounded. Keep direct SDK extraction coverage independent of MV's DTR response flow.
+class InteractiveSession extends Session {
+ constructor(defs,plan,run){super(defs,plan,run,'apply');}
+}
 
 const base='https://example.org/StructureDefinition/';
 const profile=k=>base+k;

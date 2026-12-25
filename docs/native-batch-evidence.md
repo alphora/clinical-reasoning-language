@@ -150,7 +150,9 @@ The nested `fingerprintSha256` is calculated by `runtimeFingerprint.ts` as
   JavaScript's default `.sort()`. In an extension this is the staged bundle
   directory; in the SDK it is the results-module directory.
 - `shipped`: `[basename, sha256(fileBytes)]` pairs in this exact order:
-  `ApplyDriver.class`, `ApplyWorker.class`, `windows-owned-process.ps1`.
+  `ApplyDriver.class`, `ApplyWorker.class`, `DtrDriver$NextService.class`,
+  `DtrDriver$NoForm.class`, `DtrDriver$PackageService.class`, `DtrDriver.class`,
+  `windows-owned-process.ps1`.
 
 Those nested arrays use basenames, not absolute paths. Environment **values**
 such as classpaths or JVM options can contain machine paths and are not
@@ -207,8 +209,8 @@ expected/verified values alongside its existing fields. Independently compare in
 and full raw outcomes with the retained receipt/oracles; no producer-made audit verdict.
 
 `files` inventories every immediate `.js` file in the executing results-module directory
-(SDK) or staged bundle directory (VSIX), plus `ApplyDriver.class`, `ApplyWorker.class`
-and `windows-owned-process.ps1` in its driver directory, plus the actual `process.argv[1]`
+(SDK) or staged bundle directory (VSIX), plus the six Java classes and
+`windows-owned-process.ps1` listed under `shipped` in its driver directory, plus the actual `process.argv[1]`
 entrypoint if present. Resolve the entrypoint absolutely, deduplicate path labels, sort
 using JavaScript default string `.sort()`, and insert `[absolutePath,sha256(fileBytes)]`
 pairs into an object in that order. `startupFilesSha256 = digest(thatObject)` at module

@@ -77,7 +77,7 @@ public final class ApplyWorker extends OutputStream {
             if (Files.size(request) > 65536) throw new IllegalArgumentException("Worker request exceeds limit");
             List<String> lines = Files.readAllLines(request, StandardCharsets.UTF_8);
             Files.delete(request);
-            if (lines.size() != 7 && lines.size() != 12) throw new IllegalArgumentException("Invalid worker request");
+            if (lines.size() != 7 && lines.size() != 8 && lines.size() != 12) throw new IllegalArgumentException("Invalid worker request");
             String token = lines.get(0);
             if (!token.matches("[a-f0-9]{32}")) throw new IllegalArgumentException("Invalid request token");
             long maxBytes = Long.parseLong(lines.get(1)), timeout = Long.parseLong(lines.get(2));

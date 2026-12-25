@@ -1,4 +1,5 @@
 import { emitCrlTwoLane } from "./emit-two-lane";
+import { dtrSources, type DtrSources } from "./results/dtrSources";
 import { buildEngineRepoBundle, cqlIndex, type RepoBundleResult } from "./results/repoBundle";
 import { localCanonicalReview, type LocalCanonicalReviewProjection } from './results/localCanonicalReview';
 
@@ -15,7 +16,7 @@ export interface DefinitionOrigin {
   actions?: readonly import('./fhir-emitter/types').SourceActionBinding[];
 }
 export type EmitCrlBundleResult =
-  | { success: true; bundle: RepoBundleResult["bundle"]; resourceCount: number; inlinedLibraries: string[]; diagnostics: BundleDiagnostic[]; definitionOrigins?: DefinitionOrigin[]; localReview?: LocalCanonicalReviewProjection; executionDefinitionClosureSha256?: string }
+  | { success: true; bundle: RepoBundleResult["bundle"]; resourceCount: number; inlinedLibraries: string[]; diagnostics: BundleDiagnostic[]; definitionOrigins?: DefinitionOrigin[]; dtrSources?: DtrSources; localReview?: LocalCanonicalReviewProjection; executionDefinitionClosureSha256?: string }
   | { success: false; diagnostics: BundleDiagnostic[]; missingCql?: string[] };
 
 /** REFACTOR:grounded (#111): definitions-only collection using the native repository
@@ -60,7 +61,7 @@ export function emitCrlBundle(filePath: string, options: NonNullable<Parameters<
       ? [{ canonical: r.resource.url, ...(typeof r.resource.version === 'string' ? { version: r.resource.version } : {}),
           library: r.sourceLibraryName, name: r.sourceName, kind: r.sourceKind,
           ...(r.sourceDecision ? { decision: r.sourceDecision, conditions: r.sourceConditions, ...(r.sourceActions?.length ? { actions: r.sourceActions } : {}) } : {}) }] : []);
-  return { success: true, bundle: result.bundle, resourceCount: result.bundle.entry.length, ...(sourceOrigins ? {definitionOrigins} : {}), ...(review?.projection ? { localReview: review.projection } : {}),
+  return { success: true, bundle: result.bundle, resourceCount: result.bundle.entry.length, ...(localReview ? {dtrSources:dtrSources(emitted)} : {}), ...(sourceOrigins ? {definitionOrigins} : {}), ...(review?.projection ? { localReview: review.projection } : {}),
     // REFACTOR:grounded: editing an installed pair requires the original execution definitions.
     ...(review && sourceOrigins ? {executionDefinitionClosureSha256: review.definitionClosureSha256} : {}),
     inlinedLibraries: result.inlined, diagnostics };

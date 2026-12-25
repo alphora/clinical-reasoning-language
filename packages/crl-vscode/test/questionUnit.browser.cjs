@@ -76,7 +76,7 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
     for(const [name,a]of Object.entries(r.artifacts))fs.copyFileSync(a.path,path.join(dir,name+'.json'));
     return r;
   },policyRoot);
-  const session=new InteractiveSession(emitted.bundle,plan.id,runner);
+  const session=new InteractiveSession(emitted.bundle,plan.id,runner,'apply');
   session.reset({id:'synthetic',label:'Synthetic',subject:'Patient/p',bundle:{resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:'p'}}]}});
   const obs=r=>(r.nativeData?.entry||[]).map(e=>e.resource).filter(r=>r.resourceType==='Observation');
   try{
@@ -99,7 +99,7 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
     // REFACTOR:grounded: explicit typed publication canonicalizes unit-only/styled values, without source renewal.
     const system=emitted.bundle.entry.map(e=>e.resource).find(r=>r.resourceType==='CodeSystem'&&r.concept?.some(c=>c.code==='bmi')).url;
     const original={resourceType:'Observation',id:'display-only-source',status:'final',subject:{reference:'Patient/p'},code:{coding:[{system,code:'bmi'}]},effectiveDateTime:'2026-10-01T00:00:00Z',valueQuantity:{value:40,unit:'kg/m2'}};
-    const displayOnly=new InteractiveSession(emitted.bundle,plan.id,runner);
+    const displayOnly=new InteractiveSession(emitted.bundle,plan.id,runner,'apply');
     displayOnly.reset({id:'display-only',label:'Display-only unit',subject:'Patient/p',bundle:{resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:'p'}},{resource:original}]}});
     const populated=await displayOnly.evaluate();
     await post({type:'result',token:1,questionnaire:populated.questionnaire,response:populated.response,activities:populated.activities,subject:'Patient/p'});await mounted();
@@ -109,7 +109,7 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
     const retained=await displayOnly.evaluate(untouched.response);assert.deepEqual(retained.activities,['Above']);assert.deepEqual(obs(retained),[original]);
     rows.push({entered:'untouched display-only source',submission:untouched,result:retained});
     const styledSource={...original,id:'styled-source',valueQuantity:{value:40,system:'http://unitsofmeasure.org',code:'kg/m2',unit:'kg/m²'}};
-    const styled=new InteractiveSession(emitted.bundle,plan.id,runner);
+    const styled=new InteractiveSession(emitted.bundle,plan.id,runner,'apply');
     styled.reset({id:'styled-unit',label:'Styled unit',subject:'Patient/p',bundle:{resourceType:'Bundle',type:'collection',entry:[{resource:{resourceType:'Patient',id:'p'}},{resource:styledSource}]}});
     const styledStart=await styled.evaluate();
     await post({type:'result',token:1,questionnaire:styledStart.questionnaire,response:styledStart.response,activities:styledStart.activities,subject:'Patient/p'});await mounted();
