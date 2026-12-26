@@ -14,7 +14,7 @@ try {
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
     if (flag === "--help") {
-      console.log(`crl-run-regression --project <policy> [--native [--dtr] [--jar <engine.jar>] [--case-timeout-ms <ms>] [--retry-from <manifest>] [--workers <n>] [--evidence-root <new-absolute-directory> [--evidence-batch-mib <1..4096>]]]\nRuns the full regression inventory once. Default: CRE checks only, no FHIR emission. --dtr uses the provisioned Smile DTR services for saved cases and cannot be combined with single-apply evidence. --native enables the JVM and writes results to a new temporary directory. --retry-from retains compatible successes in the original scratch directory under the same temporary parent. Evidence defaults to ${REGRESSION_EVIDENCE_MIB} MiB per batch.`);
+      console.log(`crl-run-regression --project <policy> [--native [--dtr] [--jar <engine.jar>] [--case-timeout-ms <ms>] [--retry-from <manifest>] [--workers <n>] [--evidence-root <new-absolute-directory> [--evidence-batch-mib <1..4096>]]]\nRuns the full regression inventory once. Default: CRE checks only, no FHIR emission. --dtr uses the provisioned Smile DTR services for saved cases and captures the same native case calls when --evidence-root is set. --native enables the JVM and writes results to a new temporary directory. --retry-from retains compatible successes in the original scratch directory under the same temporary parent. Evidence defaults to ${REGRESSION_EVIDENCE_MIB} MiB per batch.`);
       process.exit(0);
     }
     if (flag === "--native") options.native = true;

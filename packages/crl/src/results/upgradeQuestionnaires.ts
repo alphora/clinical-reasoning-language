@@ -59,8 +59,12 @@ export async function upgradeQuestionnaires(project:string, stage:boolean) {
      after.index.inputClock!==before.index.inputClock || after.index.cases.size!==before.index.cases.size)
     reject('Policy or inventory changed during the upgrade.');
   const oldRows=new Map(prior.cases.map(row=>[row.caseId,row]));
+  const unverifiedNoFormDispositionIds:string[]=[];
   for(const row of result.manifest.cases) {
     const previous=oldRows.get(row.caseId);
+    // Older manifests can omit the disposition even for a terminal action.
+    if(row.state==='no-questionnaire' && row.caseId && previous?.actualDisposition===undefined && row.actualDisposition===undefined)
+      unverifiedNoFormDispositionIds.push(row.caseId);
     if(previous?.actualDisposition!==undefined && previous.actualDisposition!==row.actualDisposition)
       reject('Determination changed for '+row.caseId);
   }
@@ -73,5 +77,5 @@ export async function upgradeQuestionnaires(project:string, stage:boolean) {
     if(!sameForm(before.index.load(id),pair)) reject('Questions or answers changed for '+id);
     statuses[id]=String(pair.qr.status ?? 'missing');
   }
-  return {...report,state:'staged',manifestPath:result.manifestPath,statuses};
+  return {...report,state:'staged',manifestPath:result.manifestPath,statuses,unverifiedNoFormDispositionIds};
 }

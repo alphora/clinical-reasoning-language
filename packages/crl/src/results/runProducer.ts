@@ -6,11 +6,12 @@
 import { uniqueCapSlug } from "../fhir-emitter/slug";
 import { runNativeProcess } from "./nativeProcess";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { caseResultsTypeDir } from "./useCases";
-import { parseDriverStdout } from "./repoBundle";
+import { hasDtrCaseEcho, parseDriverStdout } from "./repoBundle";
 import type { ProducerCaseEntry, ProducerCaseState } from "./manifest";
 import { jvmFlags, type JvmBounds } from "./spawn";
 import { driverArgs, driverReady } from "./driver";
@@ -33,6 +34,7 @@ export interface RunContext {
   engineJarPath: string;
   dtrJar?: string;
   dtrCaseSplit?: number;
+  dtrPlan?: Record<string, unknown>;
   localReview?: LocalCanonicalReviewProjection;
   bounds: JvmBounds;
   planDefinitionId: string;
@@ -42,6 +44,30 @@ export interface RunContext {
   evidence?: CaseEvidenceCapture;
   /** REFACTOR:grounded: a lone response is not an intentional no-form control. */
   listMode?: boolean;
+}
+
+// REFACTOR:grounded. A source-only guard can stop package before a form exists.
+// Only recognize the observed single root action. An unknown answerable input,
+// an empty result or a delegated branch cannot establish this no-form control.
+function sourceOnlyNoForm(params: any, plan: any, subject: string): boolean {
+  const single = (items: any) => Array.isArray(items) && items.length === 1 ? items[0] : undefined;
+  const result = single(params?.parameter?.filter((p: any) => p?.name === 'return'))?.resource;
+  const group = single(result?.entry)?.resource;
+  const action = single(group?.action);
+  const condition = single(action?.condition);
+  const emitted = single(plan?.action);
+  const guard = single(emitted?.condition);
+  if (!plan?.id || !plan.url || params?.parameter?.length !== 2 || result?.resourceType !== 'Bundle' ||
+      group?.resourceType !== 'RequestGroup' || group.id !== plan.id || group.subject?.reference !== subject ||
+      single(group.instantiatesCanonical) !== (plan.version ? plan.url + '|' + plan.version : plan.url) ||
+      group.contained?.length || action?.resource || action?.action?.length || emitted?.input?.length ||
+      guard?.kind !== 'applicability' || condition?.kind !== 'applicability' ||
+      !guard.expression?.expression || !isDeepStrictEqual(guard.expression, condition.expression)) return false;
+  const outcome = single(condition.extension);
+  const reason = single(outcome?.extension);
+  return outcome?.url === 'http://hl7.org/fhir/uv/cpg/StructureDefinition/cpg-action-condition-result' &&
+    outcome.valueBoolean === undefined &&
+    reason?.url === 'http://hl7.org/fhir/StructureDefinition/data-absent-reason' && reason.valueCode === 'asked-unknown';
 }
 
 // REFACTOR:grounded. Record a single unambiguous disposition from this very evaluation.
@@ -232,9 +258,11 @@ export async function runOneCase(ctx: RunContext, c: RunOneCase): Promise<Produc
     };
   const startedAt=new Date().toISOString(),started=performance.now();
   const mode=ctx.runtime?.mode??'isolated';
-  ctx.evidence?.request({schemaVersion:1,operation:'applyR5',kind:'invocation-descriptor',javaExe:ctx.javaExe,args,
+  ctx.evidence?.request({schemaVersion:1,operation:ctx.dtrJar ? 'dtr-case' : 'applyR5',kind:'invocation-descriptor',javaExe:ctx.javaExe,args,
     nativeMode:mode,reservedWorkerPid:ctx.runtime?.pid??null,planDefinitionId:ctx.planDefinitionId,subjectReference:c.subjectReference,
-    dataBundle:null,dataLocation:'repository',repositoryPath:c.repoPath,bounds:ctx.bounds,startedAt});
+    ...(ctx.dtrJar ? {dataLocation:'repository',dataBundle:{type:'collection',firstEntry:ctx.dtrCaseSplit}}
+      : {dataBundle:null,dataLocation:'repository'}),
+    repositoryPath:c.repoPath,bounds:ctx.bounds,startedAt});
   const proc=ctx.runtime?await ctx.runtime.run(args,options):await runNativeProcess(ctx.javaExe,args,options);
   const { stdout, stderr } = proc;
   const params = parseDriverStdout(stdout);
@@ -247,16 +275,16 @@ export async function runOneCase(ctx: RunContext, c: RunOneCase): Promise<Produc
   };
 
   // REFACTOR:grounded. A raw apply response cannot be promoted as a verified DTR case.
-  if (ctx.dtrJar && proc.status === 0 && (!Array.isArray(params?.parameter) ||
-      !params.parameter.some(p => p?.name === "dtr-operation" && p.valueCode === "dtr-case")))
+  if (ctx.dtrJar && proc.status === 0 && !hasDtrCaseEcho(params))
     return { caseName:c.caseName, compartmentDir:"patient/"+c.compartmentId, state:"failed", reason:"Missing DTR case result." };
   const results = params ? extractResults(params, ctx.listMode, ctx.planDefinitionId) : {};
   const { state, reason } = classify(results, stderr, timedOut, proc.status, params !== undefined);
 
   const decision=ctx.dtrJar && (state==='generated' || state==='no-questionnaire')
     ? dtrDecision(params,ctx.planDefinitionId,ctx.localReview) : undefined;
-  if(decision && state==='no-questionnaire' && !decision.terminal)
-    return {caseName:c.caseName,compartmentDir:'patient/'+c.compartmentId,state:'failed',reason:'No form or confirmed terminal action.'};
+  if(decision && state==='no-questionnaire' && !decision.terminal &&
+     (results.questionnaireResponse || !sourceOnlyNoForm(params,ctx.dtrPlan,c.subjectReference)))
+    return {caseName:c.caseName,compartmentDir:'patient/'+c.compartmentId,state:'failed',reason:'No form, source-only pause or confirmed terminal action.'};
   const entry: ProducerCaseEntry = {
     ...(decision?.actualDisposition ? {actualDisposition:decision.actualDisposition} : {}),
     caseName: c.caseName,

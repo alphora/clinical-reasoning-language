@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
 import { batchEvidenceJsonSchema, BatchEvidenceWriter, REGRESSION_EVIDENCE_MIB, validateEvidenceRoot } from '../batchEvidence';
 import { runOneCase } from '../runProducer';
+import { DTR_SHA256 } from '../driver';
 import { DEFAULT_BOUNDS } from '../spawn';
 import type { ProducerCaseInput } from '../caseInput';
 import type { OwnedProcessResult } from '../ownedProcess';
@@ -40,18 +41,18 @@ const params=(form=true)=>({resourceType:'Parameters',parameter:[{name:'return',
   {resource:{resourceType:'Task',id:'actual-task',status:'requested',code:{text:'ACTUAL, NOT EXPECTATION'}}},
   ...(form?[{resource:{resourceType:'Questionnaire',id:'q',item:[]}},{resource:{resourceType:'QuestionnaireResponse',id:'qr'}}]:[]),
 ]}}]});
-const result=(value=params()):OwnedProcessResult=>{
+const result=(value:Record<string,unknown>=params()):OwnedProcessResult=>{
   const bytes=Buffer.from(JSON.stringify(value));
   return {stdout:bytes.toString(),stderr:'',status:0,cleanupConfirmed:true,outputCapture:{origin:'worker-job-files',workerPid:123,status:{kind:'worker-request',code:0},
     stdout:{bytes,observedBytes:bytes.length,retained:'all',complete:true},stderr:{bytes:Buffer.alloc(0),observedBytes:0,retained:'all',complete:true}}};
 };
 beforeEach(()=>{parent=mkdtempSync(path.join(tmpdir(),'batch-evidence-'));source=path.join(parent,'source');out=path.join(parent,'out');mkdirSync(source);mkdirSync(out);control.failFile='';control.partialFile='';control.failRename=false;});
 afterEach(()=>{control.failFile='';control.partialFile='';control.failRename=false;control.simulateLarge=false;control.skipped=0;control.renames=0;rmSync(parent,{recursive:true,force:true});});
-function writer(inputs=[input('a')],limits?:{artifactBytes:number;batchBytes:number}){
+function writer(inputs=[input('a')],limits?:{artifactBytes:number;batchBytes:number},dtr=false){
   const root=validateEvidenceRoot(path.join(parent,'evidence'),[source,out]);
-  const w=new BatchEvidenceWriter(root,{producerVersion:'test',suite:'mv',useCase:'prior-auth',inputClock:'2026-11-09T00:00:00Z'},inputs,limits);
+  const w=new BatchEvidenceWriter(root,{producerVersion:'test',suite:dtr?'regression':'mv',useCase:'prior-auth',inputClock:'2026-11-09T00:00:00Z'},inputs,limits);
   w.definitions([{resourceType:'PlanDefinition',id:'policy'}],{'L.cql':'library L'},'a'.repeat(64),'policy',[]);
-  w.runtime({engineJarSha256:'engine',nativeMode:'worker'},'b'.repeat(64));
+  w.runtime({engineJarSha256:'engine',nativeMode:'worker',...(dtr?{questionnaireMode:'dtr',dtrSha256:DTR_SHA256}:{})},'b'.repeat(64));
   return w;
 }
 function repo(){const file=path.join(parent,'repository.json');writeFileSync(file,Buffer.from('{"resourceType":"Bundle","entry":[]}\n'));return file;}
@@ -104,6 +105,71 @@ it('a capture-write failure preserves successful clinical outputs and makes exac
   expect(w.index.cases[0].evaluation?.state).toBe('generated');
 });
 
+// REFACTOR:grounded. One saved case is one driver job, even when it performs both DTR operations.
+const dtrWriter=()=>writer(undefined,undefined,true);
+async function captureDtr(echoes: string[], failCopy=false) {
+  const w=dtrWriter(), repository=repo(), supplied=Buffer.from('[["urn:example:question"]]\n');
+  writeFileSync(repository+'.sources',supplied);
+  if (failCopy) control.failFile='repository.json.sources';
+  const capture=w.begin(0,input('a'),'policy',repository,'dtr');
+  const value=params();
+  const response={...value,parameter:[...value.parameter,...echoes.map(valueCode=>({name:'dtr-operation',valueCode}))]};
+  const run=vi.fn(async()=>result(response));
+  const options={javaExe:'unused',engineJarPath:'unused.jar',bounds:DEFAULT_BOUNDS,planDefinitionId:'policy',
+    dtrJar:'service.jar',dtrCaseSplit:1,runtime:{mode:'worker' as const,pid:123,run}};
+  const patient={caseName:'Same name',compartmentId:'a',subjectReference:'Patient/a',repoPath:repository};
+  const entry=await runOneCase({...options,artifactRoot:out,evidence:capture},patient);
+  expect(run).toHaveBeenCalledTimes(1);
+  w.finishCase(0,entry);
+  const receipt=w.finish(), row=w.index.cases[0];
+  expect(validate(JSON.parse(readFileSync(receipt.indexPath,'utf8'))).valid).toBe(true);
+  expect(row.evaluation).toEqual(entry);
+  const bytes=(name:string)=>readFileSync(path.join(w.root,row.files[name].path));
+  expect(bytes('stdout')).toEqual(Buffer.from(JSON.stringify(response)));
+  return {entry,receipt,row,bytes,supplied,options,patient};
+}
+
+it('describes the DTR case split and preserves the supplied profiles without changing the evaluation',async()=>{
+  const {entry,receipt,row,bytes,supplied,options,patient}=await captureDtr(['dtr-case']);
+  expect(receipt.complete).toBe(true);
+  expect(row.captureState).toBe('complete');
+  expect(bytes('dtrSources')).toEqual(supplied);
+  expect(row.files.dtrSources.sha256).toBe(hash(supplied));
+  expect(JSON.parse(bytes('request').toString())).toMatchObject({
+    operation:'dtr-case',dataBundle:{type:'collection',firstEntry:1},args:expect.arrayContaining(['--dtr-case=1']),
+  });
+  expect(entry.state).toBe('generated');
+  const without=await runOneCase({...options,artifactRoot:path.join(parent,'control')},patient);
+  expect(options.runtime.run).toHaveBeenCalledTimes(2);
+  expect(without).toEqual(entry);
+});
+
+it('preserves the primary native failure when a timed-out DTR job emits no Parameters',()=>{
+  const w=dtrWriter(), repository=repo();
+  writeFileSync(repository+'.sources','[]');
+  const capture=w.begin(0,input('a'),'policy',repository,'dtr');
+  capture.result({...result(),failure:'timeout'},undefined,{startedAt:'s',finishedAt:'f',elapsedMs:1},'worker');
+  expect(w.index.cases[0].native?.failure).toBe('timeout');
+  expect(w.index.cases[0].reason).not.toContain('DTR case result');
+  expect(w.finish().complete).toBe(false);
+});
+
+it('losing the DTR evidence copy makes capture incomplete without failing the native result',async()=>{
+  const {entry,receipt,row}=await captureDtr(['dtr-case'],true);
+  expect(entry.state).toBe('generated');
+  expect(receipt.complete).toBe(false);
+  expect(row.captureState).toBe('incomplete');
+  expect(receipt.errors.join()).toContain('capture disk failure');
+});
+
+it.each([[],['next-question'],['dtr-case','dtr-case'],['dtr-case','next-question']].map(echoes=>({echoes})))(
+  'preserves the bytes but rejects an invalid DTR echo list $echoes',async({echoes})=>{
+    const {entry,receipt,row}=await captureDtr(echoes);
+    expect(entry.state).toBe('failed');
+    expect(receipt.complete).toBe(false);
+    expect(row.captureState).toBe('incomplete');
+  });
+
 it('capture-off retains the old invocation options and clinical shape',async()=>{
   const run=vi.fn(async()=>result()),repository=repo();
   const entry=await runOneCase({javaExe:'unused',engineJarPath:'unused.jar',bounds:DEFAULT_BOUNDS,planDefinitionId:'policy',artifactRoot:out,runtime:{mode:'worker',run}},
@@ -111,10 +177,83 @@ it('capture-off retains the old invocation options and clinical shape',async()=>
   expect(run).toHaveBeenCalledTimes(1);expect(run.mock.calls[0]?.[1]).not.toHaveProperty('captureOutput');expect(entry.state).toBe('generated');
 });
 
+// REFACTOR:grounded. A missing source can pause before there is a local question.
+function sourceControl() {
+  const expression={language:'text/cql-identifier',expression:'CRL branch Ref L39C7'};
+  const guard={kind:'applicability',expression};
+  const plan={id:'policy',url:'urn:test:policy',version:'1',action:[{condition:[guard],action:[{input:[{type:'Observation'}]}]}]};
+  const outcome={url:'http://hl7.org/fhir/uv/cpg/StructureDefinition/cpg-action-condition-result',
+    extension:[{url:'http://hl7.org/fhir/StructureDefinition/data-absent-reason',valueCode:'asked-unknown'}]};
+  const group={resourceType:'RequestGroup',id:plan.id,instantiatesCanonical:['urn:test:policy|1'],
+    subject:{reference:'Patient/a'},action:[{condition:[{...guard,extension:[outcome]}]}]};
+  const response={resourceType:'Parameters',parameter:[{name:'dtr-operation',valueCode:'dtr-case'},
+    {name:'return',resource:{resourceType:'Bundle',entry:[{resource:group}]}}]};
+  return {plan,group,response};
+}
+async function savedControl({plan,response}:ReturnType<typeof sourceControl>,listMode:boolean,capture:boolean) {
+  const repository=repo(), w=capture ? dtrWriter() : undefined;
+  writeFileSync(repository+'.sources','[]');
+  const run=vi.fn(async()=>result(response));
+  const entry=await runOneCase({javaExe:'unused',engineJarPath:'unused.jar',bounds:DEFAULT_BOUNDS,planDefinitionId:'policy',
+    dtrJar:'service.jar',dtrPlan:plan,dtrCaseSplit:1,listMode,artifactRoot:out,runtime:{mode:'worker',run},
+    evidence:w?.begin(0,input('a'),'policy',repository,'dtr')},
+    {caseName:'Same name',compartmentId:'a',subjectReference:'Patient/a',repoPath:repository});
+  expect(run).toHaveBeenCalledTimes(1);
+  if(w) {
+    w.finishCase(0,entry);
+    expect(w.finish().complete).toBe(true);
+    expect(w.index.cases[0].evaluation).toEqual(entry);
+  }
+  return entry;
+}
+
+it.each([[true,true],[false,true],[true,false],[false,false]])(
+  'records a source guard with no form and no disposition (list %s, capture %s)',async(list,capture)=>{
+    const entry=await savedControl(sourceControl(),list,capture);
+    expect(entry).toMatchObject({state:'no-questionnaire',reason:'engine offered no questionnaire for this path'});
+    expect(entry).not.toHaveProperty('artifacts');
+    expect(entry).not.toHaveProperty('actualDisposition');
+  });
+
+it.each([[true,true],[false,true],[true,false],[false,false]])(
+  'rejects a stray response on an apparent no-form case (list %s, capture %s)',async(list,capture)=>{
+    const c=sourceControl();
+    Object.assign(c.group,{contained:[{resourceType:'QuestionnaireResponse'}]});
+    expect((await savedControl(c,list,capture)).state).toBe('failed');
+  });
+
+it.each([[true,'Task'],[false,'Task'],[true,'RequestGroup'],[false,'RequestGroup']] as const)(
+  'rejects a contained activity or group (capture %s, resource %s)',async(capture,resourceType)=>{
+    const c=sourceControl();
+    Object.assign(c.group,{contained:[{resourceType,id:'stray',status:'requested'}]});
+    expect((await savedControl(c,true,capture)).state).toBe('failed');
+  });
+
+it.each(['lost form','first wrapper','empty group','other plan','other subject','other condition','duplicate result','false sibling',
+  'unknown parent','linked group','extra response','error outcome'])('rejects an unproven no-form case (%s)',async kind=>{
+  const c=sourceControl(),action=c.group.action[0],condition=action.condition[0];
+  switch(kind) {
+    case 'lost form': Object.assign(c.plan.action[0],{input:[{type:'Observation'}]}); break;
+    case 'first wrapper': Object.assign(c.plan,{action:[{action:c.plan.action}]}); break;
+    case 'empty group': c.group.action=[]; break;
+    case 'other plan': c.group.instantiatesCanonical=['urn:test:other|1']; break;
+    case 'other subject': c.group.subject.reference='Patient/b'; break;
+    case 'other condition': condition.expression={...condition.expression,expression:'unrelated'}; break;
+    case 'duplicate result': condition.extension.push(condition.extension[0]); break;
+    case 'false sibling': action.condition.push(Object.assign({...condition},{extension:[{url:condition.extension[0].url,valueBoolean:false}]})); break;
+    case 'unknown parent': Object.assign(action,{action:[structuredClone(action)]}); break;
+    case 'linked group': Object.assign(action,{resource:{reference:'RequestGroup/delegated'}}); break;
+    case 'extra response': Object.assign(c.response,{parameter:[...c.response.parameter,{name:'other',resource:{resourceType:'QuestionnaireResponse'}}]}); break;
+    case 'error outcome': Object.assign(c.group,{contained:[{resourceType:'OperationOutcome',issue:[{severity:'error'}]}]}); break;
+  }
+  expect((await savedControl(c,false,false)).state).toBe('failed');
+});
+
 it('captures a no-form native Task without inventing a Questionnaire',async()=>{
   const w=writer(),repository=repo(),value=params(false);
   const entry=await runOneCase({javaExe:'unused',engineJarPath:'unused.jar',bounds:DEFAULT_BOUNDS,planDefinitionId:'policy',artifactRoot:out,evidence:w.begin(0,input('a'),'policy',repository),runtime:{mode:'worker',run:async()=>result(value)}},
     {caseName:'Same name',compartmentId:'a',subjectReference:'Patient/a',repoPath:repository});
+  expect(w.index.cases[0].files).not.toHaveProperty('dtrSources');
   expect(entry.state).toBe('no-questionnaire');w.finishCase(0,entry);expect(w.finish().complete).toBe(true);
 });
 

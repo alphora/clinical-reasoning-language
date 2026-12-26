@@ -143,11 +143,9 @@ async function guardedProduction(req: RegressionOptions, make: () => ProduceRequ
   if (nativeQuarantined()) return { ok: false, reason: "Native cleanup was not confirmed; restart this server after checking its reported process failure." };
   if (running || shuttingDown) return { ok: false, reason: "Native producer is busy or shutting down." };
   if (req.signal?.aborted) return { ok: false, reason: "Native production cancelled." };
-  // REFACTOR:grounded. The current evidence format describes exactly one raw apply per case.
+  // REFACTOR:grounded. Capture follows the selected native invocation. Only regression supports DTR.
   if (req.questionnaireMode !== undefined && (req.questionnaireMode !== "dtr" || purpose !== "regression"))
     return {ok:false,reason:"questionnaireMode dtr is only supported by regression production."};
-  if (req.questionnaireMode && req.evidenceRoot !== undefined)
-    return {ok:false,reason:"DTR case generation cannot write single-apply evidence."};
   if (req.savedInputClock!==undefined && (req.questionnaireMode!=="dtr" ||
       typeof req.savedInputClock!=="string" || !Number.isFinite(Date.parse(req.savedInputClock)) ||
       new Date(req.savedInputClock).toISOString()!==req.savedInputClock))
@@ -331,7 +329,8 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
   const definitionClosureSha256 = closure.definitionClosureSha256!;
   const runtimeSha256 = digest({ runtime: runtime.sha256, crlVersion: req.crlVersion, jar: prepared.jarSha256 });
   const context=req.expectedRuntimeContext?verifyExpectedContext(req.expectedRuntimeContext,prepared,runtime.sha256,req.crlVersion):undefined;
-  evidence?.runtime({processInstanceId,...context,javaExe:java.javaExe,javaMajor:java.major,engineJarPath:jarPath,engineJarSha256:prepared.jarSha256,
+  const questionnaire = spec.dtrJar ? {questionnaireMode: "dtr" as const, dtrSha256: DTR_SHA256} : {};
+  evidence?.runtime({processInstanceId,...context,...questionnaire,javaExe:java.javaExe,javaMajor:java.major,engineJarPath:jarPath,engineJarSha256:prepared.jarSha256,
     fingerprintSha256:runtime.sha256,bounds:spec.bounds,nativeMode:req.nativeMode??'worker'},runtimeSha256);
   if (previous && (previous.provenance.questionnaireMode !== req.questionnaireMode || previous.provenance.runtimeSha256 !== runtimeSha256 ||
       previous.provenance.definitionClosureSha256 !== definitionClosureSha256 || JSON.stringify(previous.provenance.localReview) !== JSON.stringify(closure.projection))) {
@@ -351,7 +350,7 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
     provenance: {
       crlVersion: req.crlVersion, producerJarSha256: prepared.jarSha256,
       inputClock: emission.clock, runtimeSha256, definitionClosureSha256,
-      ...(spec.dtrJar ? {questionnaireMode: "dtr" as const, dtrSha256: DTR_SHA256} : {}),
+      ...questionnaire,
       ...(closure.projection ? { localReview: closure.projection } : {}),
     },
     cases: [],
@@ -385,11 +384,12 @@ async function produceCandidate(req: ProduceRequest, suite: CelSuite, emission: 
           try { rmSync(repoPath, { force: true }); if(sources) rmSync(repoPath+'.sources',{force:true}); } catch { /* batch drain retries */ }
           return { ...notRun(input, String(error)), state: "failed", inputSha256 };
         }
-        const capture=evidence?.begin(index,input,planDefinitionId,repoPath);
+        const capture=evidence?.begin(index,input,planDefinitionId,repoPath,req.questionnaireMode);
         activeCases++;peakActiveCases=Math.max(peakActiveCases,activeCases);started=true;
         const before=native.calls??0;let counted=false;
         try{
-          const result=await runOneCase({javaExe:java.javaExe,signal:req.signal,engineJarPath:jarPath,dtrJar:spec.dtrJar,dtrCaseSplit:spec.dtrJar ? defs.length : undefined,localReview:closure.projection,bounds:spec.bounds,planDefinitionId,artifactRoot:req.outRoot,runtime:native,evidence:capture,listMode:!!suite.caseLists},
+          const result=await runOneCase({javaExe:java.javaExe,signal:req.signal,engineJarPath:jarPath,dtrJar:spec.dtrJar,dtrCaseSplit:spec.dtrJar ? defs.length : undefined,
+            dtrPlan:spec.dtrJar ? roots[0] : undefined,localReview:closure.projection,bounds:spec.bounds,planDefinitionId,artifactRoot:req.outRoot,runtime:native,evidence:capture,listMode:!!suite.caseLists},
             {caseName:input.caseName,compartmentId:input.compartmentId,subjectReference:input.subjectReference,repoPath});
           nativeCalls+=(native.calls===undefined?1:native.calls-before);counted=true;
           if(result.cleanupUncertain)reportNativeCleanup(false);

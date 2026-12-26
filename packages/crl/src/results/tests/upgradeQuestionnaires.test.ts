@@ -84,10 +84,8 @@ it('refuses missing and unrecognized sidecars before starting Smile',()=>{
   } finally { rmSync(root,{recursive:true,force:true}); }
 });
 
-it('never issues an apply receipt for a pair generated in DTR mode',async()=>{
+it('rejects an invalid saved input clock before DTR dispatch',async()=>{
   const args={projectPath:'.',crlPath:'file.crl',useCase:'prior-auth',crlVersion:'test',questionnaireMode:'dtr'} as const;
-  expect(await produceRegressionResults({...args,evidenceRoot:'unused'}))
-    .toMatchObject({ok:false,reason:expect.stringContaining('single-apply evidence')});
   expect(await produceRegressionResults({...args,savedInputClock:'not a timestamp'}))
     .toMatchObject({ok:false,reason:expect.stringContaining('savedInputClock')});
 });

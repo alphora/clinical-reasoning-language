@@ -120,3 +120,11 @@ export function parseDriverStdout(stdout: string): Record<string, unknown> | und
     return undefined;
   }
 }
+
+// REFACTOR:grounded. A saved DTR case has one unambiguous native operation echo.
+export function hasDtrCaseEcho(parameters: Record<string, unknown> | undefined): boolean {
+  const items = parameters?.parameter;
+  if (parameters?.resourceType !== "Parameters" || !Array.isArray(items)) return false;
+  const echoes = items.filter(item => item?.name === "dtr-operation");
+  return echoes.length === 1 && echoes[0].valueCode === "dtr-case";
+}

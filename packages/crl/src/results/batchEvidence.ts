@@ -8,6 +8,7 @@ import type { ProducerCaseEntry } from './manifest';
 import type { OwnedProcessResult } from './ownedProcess';
 import { assertSafePath, canonicalOutputRoot } from './retry';
 import { digest } from './runtimeFingerprint';
+import { hasDtrCaseEcho } from './repoBundle';
 import {runtimeFileIdentities} from './runtimeIdentity';
 export { default as batchEvidenceJsonSchema } from './batch-evidence.schema.json';
 
@@ -165,10 +166,15 @@ export class BatchEvidenceWriter {
     });
     this.checkpoint();
   }
-  begin(index: number, input: ProducerCaseInput, planDefinitionId: string, repoPath: string): CaseEvidenceCapture {
+  begin(index: number, input: ProducerCaseInput, planDefinitionId: string, repoPath: string, questionnaireMode?: 'dtr'): CaseEvidenceCapture {
     const row = this.index.cases[index], relative = 'cases/' + row.captureId + '/';
     row.inputSha256 = digest({ input, planDefinitionId }); row.captureState = 'capturing';
-    this.safe(() => { row.files.input = this.json(relative + 'input.json', input); row.files.repository = this.file(relative + 'repository.json', repoPath); }, row);
+    this.safe(() => {
+      row.files.input = this.json(relative + 'input.json', input);
+      row.files.repository = this.file(relative + 'repository.json', repoPath);
+      // REFACTOR:grounded. Supplied for DTR even when package returns without a form.
+      if (questionnaireMode === 'dtr') row.files.dtrSources = this.file(relative + 'repository.json.sources', repoPath + '.sources');
+    }, row);
     return {
       request: value => this.safe(() => { row.files.request = this.json(relative + 'request.json', value); }, row),
       result: (proc, parameters, timing, mode) => this.safe(() => {
@@ -188,6 +194,9 @@ export class BatchEvidenceWriter {
         if (parameters) row.files.parameters = this.json(relative + 'parameters.json', parameters);
         const complete = output.stdout.complete && output.stderr.complete && parameters?.resourceType === 'Parameters' && proc.cleanupConfirmed && !proc.failure && row.native.status !== null &&
           (row.native.statusKind === 'worker-request' || row.native.statusKind === 'process-exit');
+        if (complete && questionnaireMode === 'dtr' && !hasDtrCaseEcho(parameters)) {
+          row.captureState = 'incomplete'; row.reason ??= 'Missing or ambiguous DTR case result.'; return;
+        }
         if (complete) this.rawComplete.add(index);
         row.captureState = row.reason || !complete ? 'incomplete' : row.evaluation ? 'complete' : 'capturing';
         if (!complete) row.reason ??= 'Native output or request completion is incomplete; inspect raw bytes and status.';

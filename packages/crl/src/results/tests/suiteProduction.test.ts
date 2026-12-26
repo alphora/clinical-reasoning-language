@@ -19,6 +19,7 @@ import * as suites from "../../cel/suite";
 import { listPublicationOptions, verifyRegressionResults } from "../verifiedRegression";
 import { nativeResultsCurrent } from "../current";
 import { ENGINE_JAR_SOURCE } from "../spawn";
+import { DTR_SHA256 } from "../driver";
 import { uniqueCapSlug } from "../../fhir-emitter/slug";
 import type { ProducerManifest } from "../manifest";
 const listFixture = vi.hoisted(() => ({ enabled: false, noForm: "", omitQr: false }));
@@ -28,17 +29,17 @@ import { editSelectedCases } from "../../cel/editSelectedCases";
 
 const engine = vi.hoisted(() => ({ state: "generated" as ProducerCaseState, calls: 0, javaExe:"fake-java", hasInputs: true, inputChanged: undefined as (() => void) | undefined, wait: undefined as ((input?:{repoPath:string;caseName:string}) => Promise<void>) | undefined, active:0,peak:0,fingerprints:0,prepFailAt:0,prepGate:undefined as Promise<void>|undefined,onPrepFail:undefined as (()=>void)|undefined, probeWait: undefined as Promise<void> | undefined, uncertainAt: 0 }));
 vi.mock("../spawn", async original => ({ ...await original<typeof import("../spawn")>(), verifyJar: () => ({ ok: true, hasLauncher: true, sha256: ENGINE_JAR_SOURCE.sha256 }), resolveJavaAsync: async () => { await engine.probeWait; return { ok: true, javaExe: engine.javaExe, major: 21 }; } }));
-vi.mock("../runtimeFingerprint", async original => ({ ...await original<typeof import("../runtimeFingerprint")>(), runtimeFingerprint: async () => {engine.fingerprints++;if(engine.fingerprints===engine.prepFailAt){await engine.prepGate;engine.onPrepFail?.();throw new Error("preparation control failed");}return {sha256:"a".repeat(64),cleanupConfirmed:true};} }));
+vi.mock("../runtimeFingerprint", async original => ({ ...await original<typeof import("../runtimeFingerprint")>(), runtimeFingerprint: async (...args: unknown[]) => {engine.fingerprints++;if(engine.fingerprints===engine.prepFailAt){await engine.prepGate;engine.onPrepFail?.();throw new Error("preparation control failed");}return {sha256:(args[6] ? "b" : "a").repeat(64),cleanupConfirmed:true};} }));
 vi.mock('../nativeWorker',async original=>{
   const real=await original<typeof import('../nativeWorker')>();
   return {...real,withNativeRuntime:(spec:{signal?:AbortSignal},use:(runtime:unknown)=>Promise<unknown>)=>
     real.withDefaultNativeJob(()=>use({mode:'worker'}).catch(error=>{scratchFault.escaped++;throw error;}),spec.signal,undefined,false)};
 });
-vi.mock("../driver", async original => ({ ...await original<typeof import("../driver")>(), driverReady: () => ({ ok: true }) }));
-vi.mock("../../emit-two-lane", () => ({ emitCrlTwoLane: (_path: string, options: {date?: string} = {}) => ({ success: true, cqlLibraries: [], fhir: { resources: [
+vi.mock("../driver", async original => ({ ...await original<typeof import("../driver")>(), driverReady: () => ({ ok: true }), verifiedDtrJar: () => "test-service.jar" }));
+vi.mock("../../emit-two-lane", () => ({ emitCrlTwoLane: (_path: string, options: {date?: string} = {}) => ({ success: true, cql:{graph:{}}, cqlLibraries: [], fhir: { resources: [
   { resource: { resourceType: "PlanDefinition", id: "policy", type: { coding: [{ code: "workflow-definition" }] }, date: options.date ?? "2026-09-13", action: engine.hasInputs ? [{ input: [{ type: "Observation", profile: ["http://example.org/A"] }] }] : [] } },
 ] } }) }));
-vi.mock("../runProducer", () => ({ runOneCase: async (opts: { artifactRoot: string; evidence?: import("../batchEvidence").CaseEvidenceCapture }, input: { caseName: string; compartmentId: string;repoPath:string }) => {
+vi.mock("../runProducer", () => ({ runOneCase: async (opts: import("../runProducer").RunContext, input: { caseName: string; compartmentId: string;repoPath:string }) => {
   const call=++engine.calls;engine.active++;engine.peak=Math.max(engine.peak,engine.active);try{await engine.wait?.(input);}finally{engine.active--;}engine.inputChanged?.();
   if (listFixture.enabled) {
     const compartmentDir = "patient/" + input.compartmentId;
@@ -58,17 +59,23 @@ vi.mock("../runProducer", () => ({ runOneCase: async (opts: { artifactRoot: stri
     });
     return { caseName: input.caseName, compartmentDir, state: "generated", artifacts };
   }
-  const artifacts = ["Questionnaire", "QuestionnaireResponse"].map(resourceType => {
+  if(opts.dtrJar) {
+    expect(opts.dtrPlan?.id).toBe('policy');
+    expect(opts.dtrCaseSplit).toBe(1);
+  }
+  const noForm=opts.dtrJar && input.compartmentId.includes('control');
+  const artifacts = noForm ? undefined : ["Questionnaire", "QuestionnaireResponse"].map(resourceType => {
     const path = `tests/results/fhir/patient/${input.compartmentId}/${resourceType.toLowerCase()}/form.json`;
     const bytes = JSON.stringify({ resourceType, id: "form" }) + "\n";
     const file = join(opts.artifactRoot, path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
     return { path, resourceType, id: "form", sha256: suiteHash(bytes) };
   });
   if(opts.evidence){
-    opts.evidence.request({operation:'applyR5',dataBundle:null,dataLocation:'repository',repositoryPath:input.repoPath});
-    const value={resourceType:'Parameters',parameter:[{name:'return',resource:{resourceType:'Bundle',entry:[{resource:{resourceType:'Task',id:input.compartmentId}}]}}]},bytes=Buffer.from(JSON.stringify(value));
+    opts.evidence.request({operation:opts.dtrJar?'dtr-case':'applyR5',dataLocation:'repository',repositoryPath:input.repoPath});
+    const value={resourceType:'Parameters',parameter:[...(opts.dtrJar?[{name:'dtr-operation',valueCode:'dtr-case'}]:[]),{name:'return',resource:{resourceType:'Bundle',entry:[{resource:{resourceType:'Task',id:input.compartmentId}}]}}]},bytes=Buffer.from(JSON.stringify(value));
     opts.evidence.result({stdout:bytes.toString(),stderr:'',status:0,cleanupConfirmed:true,outputCapture:{origin:'worker-job-files',workerPid:1000+call,status:{kind:'worker-request',code:0},stdout:{bytes,observedBytes:bytes.length,retained:'all',complete:true},stderr:{bytes:Buffer.alloc(0),observedBytes:0,retained:'all',complete:true}}},value,{startedAt:'start',finishedAt:'finish',elapsedMs:1},'worker');
   }
+  if(noForm)return {caseName:input.caseName,compartmentDir:'patient/'+input.compartmentId,state:'no-questionnaire',reason:'engine offered no questionnaire for this path'};
   return { caseName: input.caseName, compartmentDir: `patient/${input.compartmentId}`, state: engine.state, artifacts, ...(call === engine.uncertainAt ? {cleanupUncertain: true, state: "failed", reason: "cleanup unconfirmed"} : {}) };
 } }));
 
@@ -517,15 +524,48 @@ it('unsafe evidence root refuses before any native evaluation or result replacem
 });
 
 // REFACTOR:grounded: the prebatch control plane is independent of captured results.
-async function observedContext(){
+async function observedContext(questionnaireMode?: "dtr"){
  engine.javaExe=join(root,'java.exe');writeFileSync(engine.javaExe,'synthetic executable');
  const jarPath=join(root,'engine.jar');writeFileSync(jarPath,'synthetic engine');
- const probe=await inspectNativeRuntime({challenge:'independent-before-batch',crlVersion:'test',jarPath});
+ const probe=await inspectNativeRuntime({challenge:'independent-before-batch',crlVersion:'test',jarPath,questionnaireMode});
  if(!probe.ok)throw Error(probe.reason);expect(probe.ok).toBe(true);
  expect(engine.calls).toBe(0);expect(probe.clinicalEvaluations).toBe(0);
  const {processInstanceId,fingerprintSha256,runtimeSha256,executionSha256}=probe;
  return {jarPath,expectedRuntimeContext:{processInstanceId,fingerprintSha256,runtimeSha256,executionSha256}};
 }
+// REFACTOR:grounded. Verify the public batch API passes DTR identity and input to every capture.
+it('binds the DTR probe, supplies the source file and retains form and no-form successes without replay',async()=>{
+  const ordinary=await observedContext(), context=await observedContext("dtr");
+  const evidenceRoot=root+'-dtr', retryRoot=root+'-retry';
+  roots.push(evidenceRoot,retryRoot);
+  const args={...request(),projectPath:root,questionnaireMode:'dtr' as const,workerLimit:1};
+  const wrong=await produceRegressionResults({...args,...ordinary});
+  expect(wrong).toMatchObject({ok:false,reason:expect.stringContaining('context mismatch')});
+  expect(engine.calls).toBe(0);
+  const first=await produceRegressionResults({...args,...context,evidenceRoot});
+  if(!first.ok)throw new Error(first.reason);
+  roots.push(dirname(dirname(dirname(first.manifestPath))));
+  expect(first.evidence?.complete).toBe(true);
+  const batch=JSON.parse(readFileSync(first.evidence!.indexPath,'utf8'));
+  const expected={questionnaireMode:'dtr',dtrSha256:DTR_SHA256};
+  expect(batch.runtime).toMatchObject(expected);
+  expect(first.manifest.provenance).toMatchObject(expected);
+  expect(batch.runtimeSha256).toBe(context.expectedRuntimeContext.runtimeSha256);
+  expect(batch.cases).toHaveLength(3);
+  for(const row of batch.cases) {
+    const supplied=readFileSync(join(evidenceRoot,row.files.dtrSources.path),'utf8');
+    expect(suiteHash(supplied)).toBe(row.files.dtrSources.sha256);
+  }
+  expect(first.manifest.cases.map(c=>c.state).sort()).toEqual(['generated','generated','no-questionnaire']);
+  const retry=await produceRegressionResults({...args,...context,evidenceRoot:retryRoot,retryFrom:first.manifestPath});
+  if(!retry.ok)throw new Error(retry.reason);
+  expect(engine.calls).toBe(3);
+  expect(retry.evidence?.complete).toBe(false);
+  const index=JSON.parse(readFileSync(retry.evidence!.indexPath,'utf8'));
+  expect(index.cases.map((c:any)=>c.evaluation)).toEqual(JSON.parse(JSON.stringify(retry.manifest.cases)));
+  expect(index.cases.every((c:any)=>c.evaluation.reused&&c.captureState==='unavailable')).toBe(true);
+});
+
 // @kit produce-results:independent-runtime-context
 it('independently probes before binding the same process and exact execution settings without clinical calls',async()=>{
  const context=await observedContext();

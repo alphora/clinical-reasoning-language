@@ -1,8 +1,8 @@
 # Native batch evidence
 
-CRL 6.4.52 adds this opt-in producer feature; it is absent from 6.4.51. It preserves evidence
-from the native calls already made by a batch; it never calls `$apply` again to
-obtain evidence and does not modify policy logic or certify clinical outcomes.
+CRL captures evidence from the native calls a batch already makes. Enabling
+capture never replays a case. A complete capture can include a failed case.
+Capture does not certify clinical outcomes.
 
 Pass `evidenceRoot` to `produceResults`, `produceRegressionResults`, or MCP
 `emit_results`. The CLI equivalents are `crl-emit-results --evidence-root <dir>`
@@ -45,10 +45,11 @@ contract exported by the SDK as `batchEvidenceJsonSchema` (source:
   relative `path`, actual byte count and SHA-256 of written bytes.
 
 The repository is the *execution* Bundle, with CQL inlined and that case's data.
-It is not the original source package. The native batch invocation passes
-`dataBundle:null`; the case data are in this repository. `request.json` is an
-invocation descriptor with the actual arguments/bounds/mode/subject and reserved worker
-PID when known (`reservedWorkerPid`, advisory until dispatch), not a fabricated applySession request. The optional transport
+The default `applyR5` invocation reads the case data directly from this
+repository and passes `dataBundle:null`. For DTR the driver splits the repository
+as described below. `request.json` describes the actual arguments, bounds,
+mode, subject and reserved worker PID when known (`reservedWorkerPid`,
+advisory until dispatch). The optional transport
 control uses `worker-mailbox-utf8` or `windows-supervisor-base64-json`, explicitly
 identified by `requestControlFormat`. `parameters.json` is a parsed/reserialized
 derivative of stdout; the raw carrier remains authoritative. Inspect its full
@@ -118,6 +119,44 @@ containment/size/hash, matching input/definition/runtime context, request status
 and full raw outcomes. A matching filename, case name, form or summary is not
 proof. Do not trust expected dispositions as observations.
 
+## DTR regression cases
+
+For saved DTR cases use `crl-run-regression --project POLICY --native --dtr
+--evidence-root DIR` or pass `questionnaireMode: "dtr"` and `evidenceRoot` to
+`produceRegressionResults`. Use that same mode for `inspectNativeRuntime` when
+binding a probe. A probe from the default mode cannot authorize a DTR batch.
+
+The v1 batch operation stays `emit_results`. The runtime and manifest
+provenance both identify `questionnaireMode: "dtr"` and the verified module
+hash `dtrSha256`. Each case has one native job.
+
+- In `request.json`, `operation` is `dtr-case`. The zero-based
+  `dataBundle.firstEntry` matches the `--dtr-case` argument. The driver keeps
+  the preceding definitions and puts the remaining repository entries in
+  a collection Bundle for the patient.
+- `files.dtrSources` records the supplied `repository.json.sources` bytes.
+  Each array entry names the source profiles for the corresponding patient
+  data entry. Preserve `""` for unknown ownership. An empty array means no
+  matching profile was found. The driver reads this input only if a form is submitted.
+- The job runs `$questionnaire-package` and, if it returns a form, one
+  `$next-question` with the saved answers. Capture includes the final
+  Parameters with a single `dtr-operation` echo of `dtr-case`. The intermediate
+  package response is not recorded separately. A no-form result alone does
+  not identify which step returned it.
+- Read completion from the returned QuestionnaireResponse status. A complete
+  evidence receipt does not imply a completed form. A retained case on retry
+  has no new capture.
+
+A regression control can return no form and no determination if the root
+condition needs missing source data. CRL recognizes the observed case of
+one top-level applicability condition marked `asked-unknown` on the returned
+RequestGroup, matching the subject and emitted plan, with no question input
+on that action. It records `no-questionnaire`, which stays out of review lists.
+The exception does not cover a missing form on an answerable condition,
+an empty group, a delegated pause or a pause nested under a top-level
+`first:` wrapper. These cases still need a form or a confirmed terminal
+action. Authors verify expected outcomes independently.
+
 ## Runtime digest verification
 
 The producer retains its existing retry fingerprints. `digest(value)` means
@@ -134,7 +173,10 @@ runtimeSha256 = digest({
 ```
 
 The nested `fingerprintSha256` is calculated by `runtimeFingerprint.ts` as
-`digest({fields, environment, code, shipped})`, in that property order:
+`digest({fields, environment, code, shipped})` for ordinary apply. DTR uses
+`digest({fields, environment, code, shipped, dtr})` in that order. `dtr` is
+`runtime.dtrSha256`, the SHA-256 of the separately provisioned Smile module.
+The property is omitted entirely for ordinary apply.
 
 - `fields`: the nine **base64-encoded strings**, in order, from the original
   `CRL_RUNTIME_INFO:` line: `java.version`, `java.runtime.version`, `java.vendor`,

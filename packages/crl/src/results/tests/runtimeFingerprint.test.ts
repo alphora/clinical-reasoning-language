@@ -15,6 +15,14 @@ it("fingerprints effective Java defaults while allowing operational timeout incr
  expect(native.mock.calls[0][1]).toContain("-Djava.awt.headless=true");
  expect(native.mock.calls[0][1]).toContain("--runtime-info");
 });
+// REFACTOR:grounded. The verified Smile module changes the digest even with identical Java defaults.
+it("distinguishes a saved DTR batch from ordinary apply",async()=>{
+  native.mockResolvedValue(reply());
+  const ordinary=await runtimeFingerprint("java","engine.jar",DEFAULT_BOUNDS);
+  const dtr=await runtimeFingerprint("java","engine.jar",DEFAULT_BOUNDS,undefined,process.env,undefined,"service.jar");
+  expect(dtr.sha256).toMatch(/^[a-f0-9]{64}$/);
+  expect(dtr.sha256).not.toBe(ordinary.sha256);
+});
 it.each([{...reply(),stdout:"broken"},{...reply(),failure:"timeout"},{...reply(),cleanupConfirmed:false,failure:"cleanup-unconfirmed"}])("does not fall back after an invalid runtime probe",async result=>{
  native.mockResolvedValue(result);
  const r=await runtimeFingerprint("java","engine.jar",DEFAULT_BOUNDS);
