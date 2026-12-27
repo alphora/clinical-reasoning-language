@@ -58,6 +58,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   // separately, even when LForms replaces the editable response while mounting.
   let responseSource='', returnedStatus='', reached=false, terminalDecision=false;
   const completion=doc.getElementById('completion'), notice=doc.getElementById('completion-warning');
+  const completionValue=doc.getElementById('completion-value');
   const updateCompletion=()=>{
     const legacy=responseSource==='legacy';
     const verified=!!responseSource && !legacy;
@@ -67,8 +68,10 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     const label=legacy?'Not verified':complete?'Complete':inProgress?'In progress':
       missing?'Unavailable':returnedStatus.replace(/-/g,' ');
     terminal=terminalDecision && !(q && inProgress);
+    outcomes.toggleAttribute('data-determined',reached);
     completion.hidden=!responseSource;
-    completion.textContent=responseSource?'Response: '+label:'';
+    completionValue.textContent=responseSource?label:'';
+    completionValue.dataset.status=verified?returnedStatus:'';
     notice.hidden=!(verified && reached && !complete);
     notice.textContent=notice.hidden?'':!q || missing
       ? 'A decision was reached without a response status. Completion cannot be confirmed.'
@@ -121,7 +124,6 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     else next.removeAttribute('title');
     select.disabled = transitioning;
     defaults.disabled=busy||stale||!!defaultReason;defaults.title=defaultReason||`Load selected row: ${defaultLabel}`;
-    content.toggleAttribute('data-ad-hoc',adHoc);
     doc.getElementById('ad-hoc').hidden=!adHoc;
     reset.disabled = !select.value || transitioning;
     if (stale) start.disabled = next.disabled = reset.disabled = select.disabled = true;
@@ -371,6 +373,8 @@ nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{padding
 #results:not([hidden]){display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;margin-top:16px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}
 #completion,#completion-warning{flex-basis:100%;line-height:1.45;margin:0}
 #completion{color:var(--vscode-foreground)}
+#outcomes[data-determined] p,#completion-value[data-status="in-progress"]{text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
+#completion-value[data-status="completed"]{color:var(--vscode-testing-iconPassed,#73c991)}
 #completion-warning{border-left:3px solid var(--vscode-editorWarning-foreground,#cca700);padding-left:8px;color:var(--vscode-editorWarning-foreground,#cca700)}
 #results h2{font-size:16px;line-height:24px;margin:0}
 #outcomes{flex:1;min-width:0}#outcomes p{line-height:24px;margin:0;overflow-wrap:anywhere}
@@ -401,7 +405,6 @@ lhc-item-question:has(>.crl-question-review-tools)>.lhc-de-input-unit{width:100%
 #continue:disabled{background:var(--vscode-button-secondaryBackground,#383838);color:var(--vscode-disabledForeground,#aaa);opacity:1}
 #form-actions button.recommended:enabled{background:var(--vscode-button-secondaryHoverBackground,rgba(255,255,255,.06));border-color:var(--vscode-button-border,#297aa0);color:var(--vscode-foreground,#eee);filter:drop-shadow(0 0 3px #ffd54f) drop-shadow(0 0 6px #ffd54f)}
 #form-actions button.recommended:enabled:hover{background:var(--vscode-button-secondaryBackground,transparent)}
-#questionnaire[data-ad-hoc] h1{color:var(--vscode-foreground,#333);text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
 #ad-hoc{font:600 12px/18px var(--vscode-font-family,sans-serif);color:#362600;background:#ffe393;border-radius:3px;padding:1px 5px;white-space:nowrap}
 #form-actions{margin-top:12px}.assessment-actions{display:flex;gap:6px;margin-inline-start:auto;flex-wrap:wrap}#status{flex:1 1 11em;overflow-wrap:anywhere;margin:8px 0}
 @media(max-width:340px){#form-actions button{padding-inline:5px}}
@@ -435,7 +438,7 @@ header h1{margin:0 0 8px}
 </div>
 <div id="form-feedback" aria-live="polite"></div>
 <section id="results" aria-labelledby="result-heading" aria-live="polite" hidden><h2 id="result-heading">Result</h2><div id="outcomes"></div>
-<p id="completion" hidden></p><p id="completion-warning" role="alert" hidden></p></section>
+<p id="completion" hidden>Response: <span id="completion-value"></span></p><p id="completion-warning" role="alert" hidden></p></section>
 <footer>
 <details id="warnings" hidden><summary id="warning-summary">Warnings</summary><ul id="warning-list"></ul></details>
 <a class="jump" id="jump-top" href="#jump-bottom">↑ Top</a>

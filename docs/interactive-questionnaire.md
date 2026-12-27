@@ -3,7 +3,7 @@
 <!-- REFACTOR:grounded. The local DTR service owns response status. -->
 ## Determination and completion
 
-**Result** is the policy decision. **Response** tells you whether the questionnaire is **In progress** or **Complete**. A policy can reach Met or Unmet while the response is still in progress. If a decision has been reached and completion is missing, check the warning before relying on the result. A saved response from an older evaluation may have no verified completion status.
+**Result** shows the policy decision with a gold glow. **Response** shows **In progress** with a gold glow or **Complete** in green. A policy can reach Met or Unmet while the response is still in progress. If a decision has been reached and completion is missing, check the warning before relying on the result. A saved response from an older evaluation may have no verified completion status.
 
 **Start** uses Smile’s local `$questionnaire-package` service. **Continue** submits the current form to `$next-question`. Changing an earlier answer removes dependent follow-ups before submission. Unrelated answers stay in place. Saved examples generated in DTR mode use the same two steps with the case answers already supplied. Opening an example reads the saved form without rerunning it.
 
@@ -35,7 +35,7 @@ When the same question appears in several branches under one top-level **ALL OF*
 
 Green means the condition that owns the group evaluated true. Red means it evaluated false. Either type of group can have either color. When the result is unknown, the highlight stays neutral. After you edit an answer, labels that depended on the previous route disappear until the new route is known.
 
-Editing an answer, starting a manual assessment or submitting an incomplete example puts the questionnaire in **Ad hoc** mode. The heading and selected case row turn gold. The form stays in Ad hoc mode until you reset it, select **Default**, or select another case.
+Editing an answer, starting a manual assessment or submitting an incomplete example puts the questionnaire in **Ad hoc** mode. A gold **Ad hoc** badge appears beside the title, and the selected case row turns gold. The form stays in Ad hoc mode until you reset it, select **Default**, or select another case.
 
 In Ad hoc mode, compare your answers with the selected case. Hover over **Case Answer** or tab to it to see the saved answer when a field is blank. A different answer shows **Ad hoc · Case Answer**. Matching answers have no marker. **Not in case** means the new question was absent from the saved example. If you answer a question without a saved answer, it shows **Ad hoc**.
 
