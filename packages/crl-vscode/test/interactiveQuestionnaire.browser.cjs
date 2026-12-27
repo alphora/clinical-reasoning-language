@@ -146,12 +146,17 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
   const style=(selector,property)=>evaluate(`getComputedStyle(document.querySelector('${selector}')).${property}`);
   const gold=/rgb\(255, 213, 79\)/;
   const outcome={type:'result',token:1,questionnaire,activities:['Met'],subject:'Patient/p',responseSource:'next-question',terminal:true,determinationReached:true,evaluationId:'test'};
+  await post({...outcome,activities:[],terminal:false,determinationReached:false,response:{...response,status:'in-progress'}});await mounted();
+  assert.deepEqual(await receipt(),['Response: In progress',true,false]);
+  assert.match(await style('#completion-value','textShadow'),gold);
   await post({...outcome,response:{...response,status:'in-progress'}});await mounted();
   assert.deepEqual(await receipt(),['Response: In progress',false,false]);
   await post({type:'review',token:1,evaluationId:'test',review:{terminal:true,questions:[],outcomes:[]}});
   assert.deepEqual(await receipt(),['Response: In progress',false,false]);
   assert.match(await style('#outcomes p','textShadow'),gold);
-  assert.match(await style('#completion-value','textShadow'),gold);
+  assert.equal(await style('#completion-value','textShadow'),'none');
+  assert.equal(await style('#completion-value','color'),'rgb(244, 135, 113)');
+  assert.notEqual(await style('#completion','color'),await style('#completion-value','color'));
   for(const selector of ['#result-heading','#completion','#outcomes button'])assert.equal(await style(selector,'textShadow'),'none');
   await post({...outcome,activities:['EIU'],response:{...response,status:'completed'}});
   await until(()=>evaluate(`document.getElementById('loading').hidden`),'completed form');

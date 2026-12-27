@@ -68,7 +68,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     const label=legacy?'Not verified':complete?'Complete':inProgress?'In progress':
       missing?'Unavailable':returnedStatus.replace(/-/g,' ');
     terminal=terminalDecision && !(q && inProgress);
-    outcomes.toggleAttribute('data-determined',reached);
+    results.toggleAttribute('data-determined',reached);
     completion.hidden=!responseSource;
     completionValue.textContent=responseSource?label:'';
     completionValue.dataset.status=verified?returnedStatus:'';
@@ -373,7 +373,8 @@ nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{padding
 #results:not([hidden]){display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;margin-top:16px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}
 #completion,#completion-warning{flex-basis:100%;line-height:1.45;margin:0}
 #completion{color:var(--vscode-foreground)}
-#outcomes[data-determined] p,#completion-value[data-status="in-progress"]{text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
+#results[data-determined] #outcomes p,#results:not([data-determined]) #completion-value[data-status="in-progress"]{text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
+#results[data-determined] #completion-value[data-status="in-progress"]{color:var(--vscode-errorForeground,#f48771);font-weight:600}
 #completion-value[data-status="completed"]{color:var(--vscode-testing-iconPassed,#73c991)}
 #completion-warning{border-left:3px solid var(--vscode-editorWarning-foreground,#cca700);padding-left:8px;color:var(--vscode-editorWarning-foreground,#cca700)}
 #results h2{font-size:16px;line-height:24px;margin:0}

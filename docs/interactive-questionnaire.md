@@ -3,7 +3,7 @@
 <!-- REFACTOR:grounded. The local DTR service owns response status. -->
 ## Determination and completion
 
-**Result** shows the policy decision with a gold glow. **Response** shows **In progress** with a gold glow or **Complete** in green. A policy can reach Met or Unmet while the response is still in progress. If a decision has been reached and completion is missing, check the warning before relying on the result. A saved response from an older evaluation may have no verified completion status.
+**Result** shows the policy decision with a gold glow. Under **Response**, **In progress** glows gold while the decision is pending. If the policy reaches a decision while the questionnaire is still unfinished, **In progress** turns red. Check the warning before relying on the result. **Complete** appears in green. A saved response from an older evaluation may have no verified completion status.
 
 **Start** uses Smile’s local `$questionnaire-package` service. **Continue** submits the current form to `$next-question`. Changing an earlier answer removes dependent follow-ups before submission. Unrelated answers stay in place. Saved examples generated in DTR mode use the same two steps with the case answers already supplied. Opening an example reads the saved form without rerunning it.
 
