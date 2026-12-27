@@ -1526,7 +1526,7 @@ check("node-filter: openNodeFlags — single-skip on length===1, >1 filtered pic
   // openOne re-finds by id (ghost guard + store-warning keep — disc 355), used by BOTH the skip and the picker paths
   assert.match(m[1], /const live = flagsList\.find\(\(f\) => f\.id === snap\.id\);/);
   assert.match(m[1], /if \(!live && !flagStoreWarning\) return flagNote\("the flag changed on disk/);
-  assert.match(m[1], /await navigateToFlag\(snap,current,session,gid\);/);
+  assert.match(m[1], /await navigateToFlag\(snap,current,session,gid,eligible\);/);
   // >1 → a filtered QuickPick with a post-pick stale guard + shared flagPickItems
   assert.match(m[1], /const items = flagPickItems\(flags\);/);
   assert.match(m[1], /showQuickPick\(items, \{ placeHolder: "Flags on this node/);

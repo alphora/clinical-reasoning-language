@@ -1,8 +1,30 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.67.
+Updates since CRL 6.4.41 through 6.4.68.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.68 — Check whether the questionnaire is complete
+
+### Read the result and response together
+
+Result shows the decision for the case\. Response shows whether the questionnaire is finished\. A green Complete means the response is finished\. A gold In progress means you can keep working\.
+
+![FHIR Questionnaire showing Met in gold and Complete in green\. Continue is disabled\.](terminal-complete.png)
+
+This example has both a decision and a completed response\.
+
+### Spot an unfinished response after a decision
+
+Red In progress means a decision appeared before the response was complete\. Read the warning and flag the issue if it persists\. Continue runs a new check\. In Ad hoc mode, a verdict can apply to several cases on the same route\. Select Default to return to the saved answers and result\. Older responses may show Not verified until they are updated\.
+
+![Met appears above In progress in red\. A warning says the response is incomplete and Continue is available\.](terminal-in-progress.png)
+
+In this example the case met the criteria, but the questionnaire is still open\.
+
+### See which flags are open
+
+The FHIR Questionnaire highlights only open flags\. The Decision Tree case picker counts every flag linked to each case, including resolved flags, just like Case Reviewer\.
 
 ## 6.4.67 — Follow a flag to the question
 

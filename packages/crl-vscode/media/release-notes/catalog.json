@@ -1,6 +1,6 @@
 {
   "baselineVersion": "6.4.41",
-  "deployedBaselineVersion": "6.4.66",
+  "deployedBaselineVersion": "6.4.67",
   "releases": [
     {
       "version": "6.4.46",
@@ -358,6 +358,30 @@
           "image": "direct-question.png",
           "alt": "The same question has a gold flag under INPUT on the left and under ALL OF in the criterion on the right.",
           "caption": "Both copies keep their gold flags. Here the tree takes you to the question under ALL OF."
+        }
+      ]
+    },
+    {
+      "version": "6.4.68",
+      "title": "Check whether the questionnaire is complete",
+      "features": [
+        {
+          "title": "Read the result and response together",
+          "description": "Result shows the decision for the case. Response shows whether the questionnaire is finished. A green Complete means the response is finished. A gold In progress means you can keep working.",
+          "image": "terminal-complete.png",
+          "alt": "FHIR Questionnaire showing Met in gold and Complete in green. Continue is disabled.",
+          "caption": "This example has both a decision and a completed response."
+        },
+        {
+          "title": "Spot an unfinished response after a decision",
+          "description": "Red In progress means a decision appeared before the response was complete. Read the warning and flag the issue if it persists. Continue runs a new check. In Ad hoc mode, a verdict can apply to several cases on the same route. Select Default to return to the saved answers and result. Older responses may show Not verified until they are updated.",
+          "image": "terminal-in-progress.png",
+          "alt": "Met appears above In progress in red. A warning says the response is incomplete and Continue is available.",
+          "caption": "In this example the case met the criteria, but the questionnaire is still open."
+        },
+        {
+          "title": "See which flags are open",
+          "description": "The FHIR Questionnaire highlights only open flags. The Decision Tree case picker counts every flag linked to each case, including resolved flags, just like Case Reviewer."
         }
       ]
     }

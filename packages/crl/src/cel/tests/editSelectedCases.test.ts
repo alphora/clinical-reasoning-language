@@ -10,7 +10,7 @@ import { openSavedCases } from "../../results/savedCases";
 
 vi.mock("../../results/savedCases", () => ({ openSavedCases: vi.fn() }));
 // REFACTOR:grounded: only new IDs need saved results.
-const verified = { eligible: new Set(["left","right"]) } as ReturnType<typeof openSavedCases>;
+const verified = { reviewable: new Set(["left","right"]) } as ReturnType<typeof openSavedCases>;
 const check = vi.mocked(openSavedCases);
 const add = { expectedCaseIds: ["left"], caseIds: ["left","right"] };
 let root: string, selected: string, baseline: string, history: string, lock: string;
