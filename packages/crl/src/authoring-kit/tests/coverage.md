@@ -1,6 +1,7 @@
 ## Medical Validation owns the review selection, schema 2.57
 
 REFACTOR:grounded. Audit baseline 6a1711c309f0a1c15f56bf8ad162e52cfdea32db.
+Audited revision 6f5eec2ae6ff723fe37f34e57e257557de3ed336.
 Content a1a25b69a79f93aad4d2f29ce8e69e5286edccbc5aad0e9ba5845599469db096.
 The authored baseline stays in src/cel/mv/default.json. The reviewer changes
 src/medical-validation/case-examples/selected.json within the MV save scope.

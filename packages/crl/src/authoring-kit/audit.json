@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "6a1711c309f0a1c15f56bf8ad162e52cfdea32db",
-  "auditedSchemaVersion": "2.56",
-  "auditedContentHash": "0c31b4d6b2a8fc360e4095a121ff8d7ea498881fc3e7a5f92de996a5f70bef80",
-  "scope": "Schema 2.56 covers managed DTR and legacy direct apply, original native evidence, response completion, and Test Case placement and selection. Checks use synthetic regression, saved examples, interactive controls and native operations. Hosted behavior, deployment and customer conversion are outside this audit.",
+  "auditedRevision": "6f5eec2ae6ff723fe37f34e57e257557de3ed336",
+  "auditedSchemaVersion": "2.57",
+  "auditedContentHash": "a1a25b69a79f93aad4d2f29ce8e69e5286edccbc5aad0e9ba5845599469db096",
+  "scope": "Schema 2.57 moves the working Case Examples list to Medical Validation and retains the authored defaults in CEL. Covers legacy reads, review writes and flag reconciliation, fixture upgrades, authoring guidance and the split paths. Hosted deployment and customer migration are outside this audit.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }
