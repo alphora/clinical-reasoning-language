@@ -3,7 +3,7 @@
 REFACTOR:grounded. Audit baseline 16dde79347a2d23032b44eeb443153f1b63a80bc.
 The intervening sections below cover earlier maintenance through 6.4.67.
 The current review covers a40295d746267e85fb5ff70d4c9c785d9cd135bb through
-the reviewed 2.56 source. The audit stamp records the content commit.
+6a1711c309f0a1c15f56bf8ad162e52cfdea32db.
 Kit content 0c31b4d6b2a8fc360e4095a121ff8d7ea498881fc3e7a5f92de996a5f70bef80.
 
 **New owning checks in packages/crl/src/results/tests**

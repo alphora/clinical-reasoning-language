@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "16dde79347a2d23032b44eeb443153f1b63a80bc",
-  "auditedSchemaVersion": "2.55",
-  "auditedContentHash": "c941e21cbfc5bc54997a17f4463d07621586dab13cc29ff1a8e6543731771c3e",
-  "scope": "Schema 2.55 adds the opt-in complete System URI limit and SDK guidance for new answer vocabularies. It covers stable generated identities, authored and external URI diagnostics, and migration of existing answers when identifiers change. Checks include component and routing emission, local case fixtures and synthetic native output. Hosted client behavior, final consumer packages and deployment are outside this audit.",
+  "auditedRevision": "6a1711c309f0a1c15f56bf8ad162e52cfdea32db",
+  "auditedSchemaVersion": "2.56",
+  "auditedContentHash": "0c31b4d6b2a8fc360e4095a121ff8d7ea498881fc3e7a5f92de996a5f70bef80",
+  "scope": "Schema 2.56 covers managed DTR and legacy direct apply, original native evidence, response completion, and Test Case placement and selection. Checks use synthetic regression, saved examples, interactive controls and native operations. Hosted behavior, deployment and customer conversion are outside this audit.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }
