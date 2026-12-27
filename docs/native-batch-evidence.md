@@ -157,6 +157,31 @@ an empty group, a delegated pause or a pause nested under a top-level
 `first:` wrapper. These cases still need a form or a confirmed terminal
 action. Authors verify expected outcomes independently.
 
+### Decisions and review lists
+
+For new DTR authoring, check every case before choosing examples. Use the
+original final Parameters from this job, validate a single return Bundle and
+call `dtrDecision(parameters, planDefinitionId, manifest.provenance.localReview)`.
+Compare `terminal`, any unambiguous `actualDisposition` and the returned
+QuestionnaireResponse status with the manifest and saved response. A local
+canonical handoff can be a terminal without a Task. A Task can lack a label.
+
+A terminal with a form needs a `completed` response. Correct an unfinished
+terminal or stop authoring. Pauses without a decision and valid no-form
+controls stay in regression. Preserve the original capture on failure.
+Resolve an unusable initial selection, missing example or conflicting
+flag before saving. Never rerun a case just to collect evidence.
+
+`verifyRegressionResults` and `openSavedCases` expose `eligible` for all
+verified pairs. Use `reviewable.has(id)` for new Case Examples. This requires
+a completed terminal pair for DTR. The project-relative directory
+`src/cel/regression/tests/` and its subdirectories hold explicit Test Cases.
+Run and check them all, including the terminal completion check. Exclude
+them from new DTR lists even if completed. Use `isTestOnly(sourceFile)`
+on the canonical CEL source path. Existing lists and historical forms
+remain readable. An older DTR manifest without a terminal field can use
+an unambiguous saved disposition. A legacy response status alone is unverified.
+
 ## Runtime digest verification
 
 The producer retains its existing retry fingerprints. `digest(value)` means

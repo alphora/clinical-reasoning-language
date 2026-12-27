@@ -4,7 +4,8 @@ import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {cpSync,mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {resolveCelSuite,buildSuiteExecutionModel,emitCelSuite,buildProducerInputs,editSelectedCases} from '@smile-digital-health/crl';
+import {resolveCelSuite,buildSuiteExecutionModel,emitCelSuite,buildProducerInputs,editSelectedCases,savedCasesUseDtr} from '@smile-digital-health/crl';
+import {searchExamples} from './caseReviewer';
 import {SavedRowDefaults,rowQuestionnaireDefaults} from './rowQuestionnaireDefaults';
 import {resolveLaunchTarget} from './policyLaunchTarget';
 import {prepareInteractivePolicy} from './interactiveQuestionnaire';
@@ -25,6 +26,8 @@ it('opens two saved Bleph cases and adds a control from the other file without a
  copy('tests/results');
  const baseline=join(policy,'src/cel/mv/default.json');
  const bytes=readFileSync(baseline,'utf8');
+ // Isolate the starting selection from changes made in the F5 window.
+ writeFileSync(join(policy,'src/cel/mv/selected.json'),bytes);
  const ids=JSON.parse(bytes).caseIds;
  const other='mixed-session-upper-met';
  expect(ids).not.toContain(other);
@@ -32,7 +35,12 @@ it('opens two saved Bleph cases and adds a control from the other file without a
  const forms=new SavedRowDefaults();
  const verified=forms.inventory(inventory).index;
  expect(verified.eligible.has(other)).toBe(true);
+ expect(verified.reviewable.has(other)).toBe(true);
+ const paused='upper-missing-procedure';
+ expect(verified.eligible.has(paused)).toBe(true);
+ expect(verified.reviewable.has(paused)).toBe(false);
  const first=resolveCelSuite(policy).suite.caseLists.selected;
+ expect(editSelectedCases(policy,{expectedCaseIds:first,caseIds:[...first,paused]})).toMatchObject({ok:false,code:'ineligible'});
  const order=[other,...ids];
  expect(editSelectedCases(policy,{expectedCaseIds:first,caseIds:order})).toMatchObject({ok:true});
  const current=resolveCelSuite(policy).suite;
@@ -50,12 +58,31 @@ it('opens two saved Bleph cases and adds a control from the other file without a
   expect(form.saved.executionSha256).toBe(prepared.executionDefinitionClosureSha256);
   expect(form.saved.qr.subject.reference).toBe(form.initial.subject);
   expect(form.saved.qr).toEqual(verified.load(id).qr);
+  expect(form.saved.terminal).toBe(true);
   expect(form.current()).toBe(true);
  }
  expect(editSelectedCases(policy,{expectedCaseIds:order,caseIds:ids})).toMatchObject({ok:true});
  expect(resolveCelSuite(policy).suite.caseLists.selected).toEqual(ids);
  expect(readFileSync(baseline,'utf8')).toBe(bytes);
 },90000);
+
+it('keeps the DTR search filter when policy definitions are stale',t=>{
+ const {copy,policy}=isolated(t);
+ copy('src/cel');copy('tests/results');
+ const manifest=join(policy,'tests/results/questionnaire-manifest-regression.json');
+ const data=JSON.parse(readFileSync(manifest,'utf8'));
+ data.provenance.definitionClosureSha256='0'.repeat(64);
+ const suite=resolveCelSuite(policy,'regression').suite;
+ const technical=['selected','other'].map(id=>({case:{caseId:id,name:id,sourceFile:'src/cel/regression/tests/controls.cel'},status:'pass',produced:[],tree:[]}));
+ for(const mode of ['dtr',undefined]){
+   data.provenance.questionnaireMode=mode;
+   if(!mode)delete data.provenance.dtrSha256;
+   writeFileSync(manifest,JSON.stringify(data));
+   expect(()=>new SavedRowDefaults().inventory(suite)).toThrow(/definitions/);
+   expect(searchExamples(technical,['selected'],savedCasesUseDtr(suite)).map(c=>c.id))
+     .toEqual(mode?['selected']:['selected','other']);
+ }
+});
 
 // REFACTOR:grounded: real artifacts and list edits, including a replacement that is itself valid.
 it('isolates damaged answers while binding the displayed answers to the current case',t=>{

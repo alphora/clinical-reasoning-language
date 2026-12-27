@@ -139,6 +139,7 @@ it('describes the DTR case split and preserves the supplied profiles without cha
     operation:'dtr-case',dataBundle:{type:'collection',firstEntry:1},args:expect.arrayContaining(['--dtr-case=1']),
   });
   expect(entry.state).toBe('generated');
+  expect(entry.terminal).toBe(true); // Unlabelled Task, no actualDisposition needed.
   const without=await runOneCase({...options,artifactRoot:path.join(parent,'control')},patient);
   expect(options.runtime.run).toHaveBeenCalledTimes(2);
   expect(without).toEqual(entry);
@@ -213,6 +214,7 @@ it.each([[true,true],[false,true],[true,false],[false,false]])(
     expect(entry).toMatchObject({state:'no-questionnaire',reason:'engine offered no questionnaire for this path'});
     expect(entry).not.toHaveProperty('artifacts');
     expect(entry).not.toHaveProperty('actualDisposition');
+    expect(entry.terminal).toBe(false);
   });
 
 it.each([[true,true],[false,true],[true,false],[false,false]])(

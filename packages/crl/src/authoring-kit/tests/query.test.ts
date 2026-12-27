@@ -24,7 +24,8 @@ describe("one authoring kit: discovery and complete guidance", () => {
     for(const [term,id] of [["selected.json","mv-case-authoring"],["default.json","mv-case-authoring"],
       ["crl-upgrade-case-lists","mv-case-authoring"],["editSelectedCases","mv-case-authoring"],["evidenceBatchMiB","produce-results"],["verifyRegressionResults","produce-results"],
       ["crl.date","produce-results"],["publication date","produce-results"],["crl-run-regression","produce-results"],
-      ["--native","produce-results"],["produceRegressionResults","produce-results"]]){
+      ["test-only","mv-case-authoring"],["src/cel/regression/tests/","mv-case-authoring"],
+      ["isTestOnly","mv-case-authoring"],["--dtr","produce-results"],["--native","produce-results"],["produceRegressionResults","produce-results"]]){
       expect(query({view:"search",query:term}).results[0].id).toBe("rule:"+id);
     }
     const rule=(id:string)=>{
@@ -34,6 +35,17 @@ describe("one authoring kit: discovery and complete guidance", () => {
     };
     const selection=rule("mv-case-authoring");
     expect(selection).toContain("expectedDefaultCaseIds");
+    expect(selection).toContain("reviewable.has(caseId)");
+    expect(rule("produce-results")).toContain("--native --dtr");
+    expect(rule("produce-results")).toContain("A terminal with a form requires QuestionnaireResponse.status completed");
+    expect(rule("interactive-questionnaire")).toContain("$next-question");
+    const interactive=kit.rules.find(r=>r.id==="interactive-questionnaire")!;
+    const guidance=JSON.stringify(interactive.clauses);
+    expect(guidance).toContain("complete retained Questionnaire and QuestionnaireResponse");
+    expect(guidance).toContain("For direct $apply only");
+    expect(guidance).toContain("For DTR, verify each retained pair with independent and unseen facts");
+    expect(guidance).toContain("For direct $apply, verify unchanged initial source data and retained successful native singleton contributions");
+    expect(JSON.stringify(kit.verifyLoop)).toContain("single top-level asked-unknown");
     expect(selection).toContain("even after the flag is resolved");
     expect(selection).toContain("If the flag records cannot be verified, removal is blocked");
     for(const id of ["mv-case-authoring","cel-cases","verify-loop"]) {

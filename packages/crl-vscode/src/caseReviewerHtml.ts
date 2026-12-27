@@ -167,7 +167,7 @@ function installCaseReviewer() {
       for(const item of m.items){
         const btn=nameButton(item,()=>{clearSearch();send('add',{id:item.id});});
         const detail=document.createElement('small');
-        detail.textContent=[item.selected?'On list':item.available?'Add':'No saved form',item.result,item.id].join(' · ');
+        detail.textContent=[item.selected?'On list':item.available?'Add':'Unavailable for review',item.result,item.id].join(' · ');
         btn.disabled=!item.available && !item.selected;
         btn.append(detail);results.append(btn);
       }

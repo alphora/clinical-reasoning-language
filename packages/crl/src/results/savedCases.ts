@@ -5,22 +5,32 @@ import { projectCaseList } from "../cel/caseLists";
 import type { CelSuite } from "../cel/suite";
 import { emitCelSuite } from "../cel/suiteEmit";
 import { buildProducerInputs } from "./caseInput";
-import { DTR_SHA256 } from "./driver";
 import { suiteResultsManifestPath, type ProducerCaseEntry, type ProducerManifest } from "./manifest";
 import { assertSafePath, readVerifiedPair } from "./retry";
 import { digest } from "./runtimeFingerprint";
-import { regressionDefinitions } from "./verifiedRegression";
+import { regressionDefinitions, savedReviewState } from "./verifiedRegression";
+
+function savedManifest(root:string) {
+  const manifestPath = join(root, suiteResultsManifestPath("regression"));
+  function readManifest() {
+    assertSafePath(manifestPath, root);
+    return readFileSync(manifestPath, "utf8");
+  }
+  return {manifestPath, readManifest};
+}
+
+/** REFACTOR:grounded. Search visibility only, even when saved definitions are stale. */
+export function savedCasesUseDtr(suite: CelSuite): boolean {
+  try { return JSON.parse(savedManifest(suite.projectRoot).readManifest())?.provenance?.questionnaireMode === "dtr"; }
+  catch { return false; }
+}
 
 /** A snapshot of the manifest. Only a requested case reads files or reconstructs inputs. */
 export function openSavedCases(suite: CelSuite) {
   const { projectRoot: root, caseLists } = suite;
   if (!caseLists || suite.purpose !== "regression") throw Error("Choose a regression suite with both review lists.");
   const lists = caseLists;
-  const manifestPath = join(root, suiteResultsManifestPath("regression"));
-  function readManifest() {
-    assertSafePath(manifestPath, root);
-    return readFileSync(manifestPath, "utf8");
-  }
+  const {manifestPath,readManifest}=savedManifest(root);
   const text = readManifest();
   const manifest: ProducerManifest = JSON.parse(text);
   const clock = new Date(manifest?.provenance?.inputClock ?? "");
@@ -53,13 +63,16 @@ export function openSavedCases(suite: CelSuite) {
     const pair = readVerifiedPair(root, row, { input, planDefinitionId });
     if (!pair) throw Error(`The saved questionnaire or answers for case "${id}" are missing, damaged or mismatched.`);
     // REFACTOR:grounded. Opening an older form must never imply that Smile verified its status.
-    const dtr = manifest.provenance.questionnaireMode === "dtr" && manifest.provenance.dtrSha256 === DTR_SHA256;
-    return { ...pair, input, dtr, identity: digest([definitions, row.inputSha256, row.artifacts, dtr]) };
+    const state = savedReviewState(manifest.provenance, row, pair);
+    return { ...pair, input, ...state, identity: digest([definitions, row.inputSha256, row.artifacts, state]) };
   }
 
   // Search and list edits need a per-case answer, never an all-or-nothing inventory verdict.
   const eligible = { has(id: string) {
     try { load(id); return true; } catch { return false; }
   } };
-  return { ...definitions, manifestPath, load, eligible, current: () => readManifest() === text };
+  const reviewable = { has(id: string) {
+    try { return load(id).reviewable; } catch { return false; }
+  } };
+  return { ...definitions, manifestPath, dtr: manifest.provenance.questionnaireMode === "dtr", load, eligible, reviewable, current: () => readManifest() === text };
 }

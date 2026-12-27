@@ -815,7 +815,7 @@ export function createServer(): McpServer {
     {
       title: "Run an engine over an emitted artifact and write the results (JVM)",
       description:
-        "Produce results for every case under legacy src/cel/mv. Refuses case lists, an installed regression manifest in the destination, and regression or unclassified input. For case lists use full native regression with crl-run-regression --native. The normal results manifest reports each case's generated, no-questionnaire or failure state. For " +
+        "Produce results for every case under legacy src/cel/mv. Refuses case lists, an installed regression manifest in the destination, and regression or unclassified input. For case lists use full native regression with crl-run-regression --native --dtr for managed DTR or --native alone for direct $apply. The normal results manifest reports each case's generated, no-questionnaire or failure state. For " +
         "`prior-auth` that is a Questionnaire + QuestionnaireResponse per case, from " +
         "`PlanDefinition/$apply`. ⚠ THIS IS NOT AN `emit_*` IN THE PURE SENSE: every other `emit_*` here " +
         "is a function of source, while this SPAWNS A JVM. Results are not case data — CEL emits the " +

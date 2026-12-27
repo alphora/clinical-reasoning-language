@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { sameForm } from '../upgradeQuestionnaires';
-import { verifiedDtrJar } from '../driver';
+import { DTR_SHA256, verifiedDtrJar } from '../driver';
+import { savedReviewState } from '../verifiedRegression';
 import { produceRegressionResults } from '../produce';
 import { dtrDecision } from '../runProducer';
 import { dtrSources, dtrSourceProfiles } from '../dtrSources';
@@ -43,6 +44,27 @@ it('records one unambiguous native determination and never infers one from an em
   const referral={resourceType:'RequestGroup',action:[{title:'Refer',resource:{reference:'ServiceRequest/one'}}]};
   expect(decision(referral,{resourceType:'ServiceRequest',id:'one'})).toEqual({terminal:true,actualDisposition:'Refer'});
   expect(decision(group,task,{...task,id:'another'})).toEqual({terminal:true,actualDisposition:undefined});
+});
+
+// @kit mv-case-authoring:dtr-reviewable
+it('offers completed DTR terminals only, without turning older pairs into verified responses',()=>{
+  const dtr={questionnaireMode:'dtr',dtrSha256:DTR_SHA256};
+  const label={actualDisposition:'certify.Met'};
+  const state=(row:object,status='completed',provenance:object=dtr)=>
+    savedReviewState(provenance as any,row as any,{q:{},qr:{status}});
+  expect(state(label)).toEqual({dtr:true,terminal:true,reviewable:true});
+  expect(state({terminal:true})).toEqual(state(label));
+  const nested={terminal:true,sourceFile:'src/cel/regression/tests/nested/boundary.cel'};
+  expect(state(nested)).toEqual({dtr:true,terminal:true,reviewable:false});
+  expect(state(nested,'completed',{}).reviewable).toBe(true);
+  expect(state({...nested,sourceFile:'src/cel/regression/tests-extra/boundary.cel'}).reviewable).toBe(true);
+  expect(state({terminal:true},'in-progress')).toEqual({dtr:true,terminal:true,reviewable:false});
+  expect(state({},'in-progress').reviewable).toBe(false);
+  for(const row of [{},{actualDisposition:' '},{actualDisposition:1},...['false',null,false].map(terminal=>({...label,terminal}))])
+    expect(state(row).reviewable).toBe(false);
+  for(const p of [{questionnaireMode:'dtr'},{...dtr,dtrSha256:'wrong'},{dtrSha256:DTR_SHA256}])
+    expect(state(label,'completed',p)).toEqual({dtr:false,terminal:false,reviewable:false});
+  expect(state(label,'in-progress',{})).toEqual({dtr:false,terminal:false,reviewable:true});
 });
 
 function pair() {

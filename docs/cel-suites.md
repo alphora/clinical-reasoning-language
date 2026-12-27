@@ -124,7 +124,15 @@ definitions. Canonical handoffs terminate locally on a private execution
 copy. The delivered definitions retain their targets. For a policy with
 handoffs, `provenance.localReview` records the source and execution hashes.
 
-Run `crl-run-regression --project <policy> --native --evidence-root <new-absolute-directory>`
+Place intentional Test Cases under `src/cel/regression/tests/` in managed
+DTR policies. They run in full regression and stay outside new MV selections.
+Place potential Case Examples elsewhere under `src/cel/regression/`.
+Every terminal with a questionnaire requires a completed response, including
+in Test Cases. A legitimate pause or a verified case without a form stays
+in regression. Existing review selections remain readable.
+
+For direct `$apply` omit `--dtr`. For managed DTR run
+`crl-run-regression --project <policy> --native --dtr --evidence-root <new-absolute-directory>`
 on the seeded policy. Before installing results check the CRE tests,
 `native.ok`, zero clinical failures, `native.readiness.ok` and requested
 evidence completeness. Replace the whole `tests/results` directory with

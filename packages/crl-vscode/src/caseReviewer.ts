@@ -1,5 +1,5 @@
 // REFACTOR:grounded: case identity, actual clinical result and human verdict are independent.
-import { determinationCategory, displayDetermination, isOpen, MV_CASE_ID_FIELD as CASE_FIELD,
+import { determinationCategory, displayDetermination, isOpen, isTestOnly, MV_CASE_ID_FIELD as CASE_FIELD,
   MV_CASE_ADDED_FIELD as AUTOMATIC_FIELD, requiredCaseIdsForFlags,
   type CaseLists, type MvFlag, type ScenarioViewModel, type ViewNode } from '@smile-digital-health/crl';
 import { caseDisplayName } from './caseDisplayName';
@@ -33,6 +33,16 @@ export interface ReviewerView extends CaseFilters {
 }
 
 const words = (value:string) => value.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+// REFACTOR:grounded. Preserve access to an existing selection even when a file moves to tests/.
+export function searchExamples(scenarios:readonly ScenarioViewModel[], selected:readonly string[], dtr:boolean):CaseExample[] {
+  const listed=new Set(selected);
+  return scenarios.flatMap(s=>{
+    const {caseId,sourceFile}=s.case;
+    if(!caseId || (dtr && isTestOnly(sourceFile??'') && !listed.has(caseId)))return [];
+    return [caseExample(caseId,s)];
+  });
+}
 
 export function caseExample(id:string, scenario:ScenarioViewModel): CaseExample {
   const {name,description=''}=scenario.case;

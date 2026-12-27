@@ -28,7 +28,7 @@ it('never resends a pruned default as a separate fact or drops an unseen case fa
  const session=new InteractiveSession(data(),'plan',async r=>{requests.push(r);return {questionnaire:q,response:qr,activities:[]};});
  const profiles=['a','b','c'];
  session.resetWithDefaults({...initial,bundle:data(...initial.bundle.entry.map(e=>e.resource),...profiles.map(fact))},new Set(profiles.map(profile)));
- expect(session.adoptSavedForm(q,qr,true).responseSource).toBe('saved');
+ expect(session.adoptSavedForm(q,qr,true,true)).toMatchObject({responseSource:'saved',determinationReached:true});
  const retained={...q,item:[item('a')]};
  const edited={...qr,status:'in-progress',item:[qr.item[0]]};
  await session.evaluate(edited,retained);

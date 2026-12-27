@@ -1,6 +1,6 @@
 // REFACTOR:grounded: persist only selected IDs and explicit case ownership, never infer from shared paths.
 import {it,expect,vi} from 'vitest';
-import {caseExample,findExamples,reviewerRows,chooseFocus,linkCase,flagSelection,rememberFlagSelection,matchesFilters,revealFilters,planListReset} from './caseReviewer';
+import {caseExample,searchExamples,findExamples,reviewerRows,chooseFocus,linkCase,flagSelection,rememberFlagSelection,matchesFilters,revealFilters,planListReset} from './caseReviewer';
 import {caseReviewerHtml} from './caseReviewerHtml';
 import {browserExecutable,browserFixture} from '../test/browserHarness.mjs';
 import {createCaseReviewer} from './caseReviewerPanel';
@@ -18,6 +18,15 @@ function sample(id,result='certify.Met'){
     produced:result?[{recommendation:result}]:[],tree:[{evaluated:true,label:'Procedure type',children:[
       {evaluated:true,label:'Threshold reached'},{evaluated:false,label:'Unvisited'}]}]});
 }
+it('omits test-only files from DTR search while retaining existing selections and legacy examples',()=>{
+  const scenarios=['tests/nested','tests-extra','tests','examples'].map((dir,i)=>({
+    case:{caseId:String(i),name:'Example '+i,sourceFile:'src/cel/regression/'+dir+'/cases.cel'},
+    status:'pass',produced:[],tree:[]
+  }));
+  const ids=(dtr,selected)=>searchExamples(scenarios,selected,dtr).map(e=>e.id);
+  expect(ids(true,['2'])).toEqual(['1','2','3']);
+  expect(ids(false,['2'])).toEqual(['0','1','2','3']);
+});
 const examples=[sample('a-one'),sample('b'),sample('c'),sample('d','not-certify.Unmet'),sample('e',''),sample('f','pended.Wait')];
 const filters={outcome:'Met',review:'Open'};
 const baseline=['a-one','b'];
@@ -223,7 +232,8 @@ it('restores the policy order, retaining each flagged addition once in selection
 it('resets across empty filters, ignores webview IDs and invalidates approval if hidden links swap',async()=>{
   controls.confirm.mockReset();
   const resetList=vi.fn();
-  const reviewer=createCaseReviewer({focus(){},resetList,layout(){}});
+  const eligible=new Set(['a-one']);
+  const reviewer=createCaseReviewer({focus(){},resetList,layout(){},inventory:()=>({eligible})});
   reviewer.open(1);
   const lists={default:baseline,selected:['b','c','d']};
   const update=(flags,incomplete=false)=>reviewer.update(
@@ -236,6 +246,12 @@ it('resets across empty filters, ignores webview IDs and invalidates approval if
   await controls.receive({type:'filter',filter:'review',value:'Reviewed',token:latest().token});
   expect(latest().view.rows).toEqual([]);
   expect(latest().view.resetList.enabled).toBe(true);
+  eligible.clear();
+  await send();
+  expect(controls.confirm).not.toHaveBeenCalled();
+  expect(resetList).not.toHaveBeenCalled();
+  expect(latest().view.message).toContain('unavailable for review');
+  eligible.add('a-one');
   await send();
   expect(resetList).not.toHaveBeenCalled();
   let complete;

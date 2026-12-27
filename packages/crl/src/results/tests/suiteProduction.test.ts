@@ -17,6 +17,7 @@ import { produceResults, produceRegressionResults, inspectNativeRuntime } from "
 import { readSuiteResult } from "../readSuiteResult";
 import * as suites from "../../cel/suite";
 import { listPublicationOptions, verifyRegressionResults } from "../verifiedRegression";
+import { openSavedCases } from "../savedCases";
 import { nativeResultsCurrent } from "../current";
 import { ENGINE_JAR_SOURCE } from "../spawn";
 import { DTR_SHA256 } from "../driver";
@@ -52,12 +53,12 @@ vi.mock("../runProducer", () => ({ runOneCase: async (opts: import("../runProduc
     const artifacts = types.map(resourceType => {
       const path = `tests/results/fhir/${compartmentDir}/${resourceType.toLowerCase()}/${id}.json`;
       const bytes = JSON.stringify({ resourceType, id, ...(resourceType === "Questionnaire" ? { url } :
-        { questionnaire: url, subject: { reference: "Patient/" + input.compartmentId } }) });
+        { questionnaire: url, ...(opts.dtrJar ? { status: "completed" } : {}), subject: { reference: "Patient/" + input.compartmentId } }) });
       const file = join(opts.artifactRoot, path);
       mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, bytes);
       return { path, resourceType, id, sha256: suiteHash(bytes) };
     });
-    return { caseName: input.caseName, compartmentDir, state: "generated", artifacts };
+    return { caseName: input.caseName, compartmentDir, state: "generated", artifacts, ...(opts.dtrJar ? { terminal: true } : {}) };
   }
   if(opts.dtrJar) {
     expect(opts.dtrPlan?.id).toBe('policy');
@@ -133,18 +134,38 @@ it.each([false, true])("protects installed inventory independently of the input 
   expect(engine.calls).toBe(0);
 });
 
-async function listedRun() {
+async function listedRun(questionnaireMode?: "dtr") {
   listFixture.enabled = true;
   put("package.json", JSON.stringify({ name: "results", version: "1.0.0", crl: { canonicalBase: "http://example.org/results", date: "2026-10-03" } }));
   for (const id of ["a", "b"]) renameSync(join(root, "src/cel/mv", id + ".cel"), join(root, "src/cel/regression", id + ".cel"));
   for (const [name, id] of [["default", "a"], ["selected", "b"]]) put("src/cel/mv/" + name + ".json", JSON.stringify({schemaVersion: 1, caseIds: [id]}));
-  const args = { ...request(), projectPath: root, crlVersion: require("../../../package.json").version, jarSha256: ENGINE_JAR_SOURCE.sha256 };
+  const args = { ...request(), projectPath: root, crlVersion: require("../../../package.json").version, jarSha256: ENGINE_JAR_SOURCE.sha256, questionnaireMode };
   const result = await produceRegressionResults(args);
   if (!result.ok) throw new Error(result.reason);
   const resultsRoot = dirname(dirname(dirname(result.manifestPath)));
   roots.push(resultsRoot);
   return { result, args, resultsRoot, pins: { resultsRoot } };
 }
+
+// @kit mv-case-authoring:test-only
+it.each([true,false])("runs nested Test Cases and keeps their pairs without offering new DTR selection (DTR %s)", async dtr => {
+  put("src/cel/regression/tests/nested/pause.cel",cel("Nested","nested"));
+  put("src/cel/regression/tests-extra/sibling.cel",cel("Sibling","sibling"));
+  const { pins, resultsRoot }=await listedRun(dtr?"dtr":undefined);
+  const checked=verifyRegressionResults(root,pins);
+  if(!checked.ok)throw Error(checked.reason);
+  expect(engine.calls).toBe(5);
+  cpSync(join(resultsRoot,"tests/results"),join(root,"tests/results"),{recursive:true});
+  const full=suites.resolveCelSuite(root,"regression");
+  if(!full.ok)throw Error("Cannot resolve test inventory");
+  const saved=openSavedCases(full.suite);
+  for(const index of [checked.index,saved]){
+    expect(index.eligible.has("nested")).toBe(true);
+    expect(index.reviewable.has("nested")).toBe(!dtr);
+    expect(index.reviewable.has("sibling")).toBe(true);
+  }
+  expect(editSelectedCases(root,{expectedCaseIds:["b"],caseIds:["b","nested"]})).toMatchObject(dtr?{ok:false,code:"ineligible"}:{ok:true});
+});
 
 // @kit mv-case-authoring:installed-selection
 it("edits the working list against the real verifier without changing the installed run",async()=>{
@@ -175,6 +196,7 @@ it("verifies staged pairs with original identity and distinguishes independent r
   const checked = verifyRegressionResults(root, pins);
   if (!checked.ok) throw new Error(checked.reason);
   expect([...checked.index.eligible]).toEqual(["a","b"]);
+  expect([...checked.index.reviewable]).toEqual(["a","b"]);
   expect(checked.index.runtimeVerified).toBe(false);
   expect(checked.index.cases.size).toBe(3);
   expect(() => checked.index.load("control")).toThrow(/no valid/);

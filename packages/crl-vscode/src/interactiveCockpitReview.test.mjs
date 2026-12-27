@@ -65,6 +65,8 @@ it('recognizes a reached terminal with blank items and a produced route alongsid
  expect(terminal()).toBe(false);
  f.c.entries=[];f.context.savedResult='No result';
  expect(terminal()).toBe(false);
+ f.context.result.determinationReached=true;
+ expect(f.c.describeInteractiveReview(f.context)).toMatchObject({terminal:false,determinationReached:true});
 });
 it('resolves repeated questions against the saved or live path, never an earlier case',()=>{
  const f=fixture(),{context,c}=f;

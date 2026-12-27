@@ -285,14 +285,15 @@ export class InteractiveSession {
     this.reset({...initial,bundle:JSON.parse(JSON.stringify({...initial.bundle,entry:base}))});this.answers=answers;
   }
   // REFACTOR:grounded: adopt the original pair and initialize the same editing rules as a native response.
-  adoptSavedForm(q:Fhir, qr:Fhir, dtr=false):InteractiveResult {
+  adoptSavedForm(q:Fhir, qr:Fhir, dtr=false, terminal=false):InteractiveResult {
     if (!this.initial || q.resourceType!=="Questionnaire" || qr.resourceType!=="QuestionnaireResponse" ||
         !q.url || qr.questionnaire!==q.url || (qr.subject && qr.subject.reference!==this.initial.subject)) {
       throw Error("This questionnaire does not match the selected case.");
     }
     this.retainUnseen(q);
     this.trackSingletons=this.mode==="apply" && !!singletonAnswerBindings(q);
-    return this.result={questionnaire:q,response:qr,activities:[],responseSource:dtr?"saved":"legacy"};
+    return this.result={questionnaire:q,response:qr,activities:[],responseSource:dtr?"saved":"legacy",
+      determinationReached:dtr && terminal};
   }
   async evaluate(response?: Fhir, retainedQuestionnaire?: Fhir): Promise<InteractiveResult | undefined> {
     if (!this.initial) throw new Error("Select an initial state.");

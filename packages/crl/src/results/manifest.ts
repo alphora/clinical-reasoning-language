@@ -73,6 +73,8 @@ export interface ProducerCaseEntry {
   /** The `result is` oracle and what `$apply` actually produced. */
   expectedDisposition?: string;
   actualDisposition?: string;
+  /** DTR only. A terminal activity or local handoff can lack a unique display label. */
+  terminal?: boolean;
   /** Why, for every non-`generated` state. Always present when the state is not `generated`. */
   reason?: string;
   /** The queue/server must stop: owned-process cleanup could not be confirmed. */

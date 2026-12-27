@@ -75,7 +75,7 @@ export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): 
       try {
         const saved = openSavedCases(full.suite);
         for (const id of additions) {
-          if (!saved.eligible.has(id)) return refuse("ineligible", "No saved questionnaire for case " + id);
+          if (!saved.reviewable.has(id)) return refuse("ineligible", "No reviewable questionnaire for case " + id);
         }
       } catch (error) { return refuse("unverified", String(error)); }
     }

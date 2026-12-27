@@ -1,3 +1,29 @@
+## 6.4.68 managed DTR and Case Examples, schema 2.56
+
+REFACTOR:grounded. Audit baseline 16dde79347a2d23032b44eeb443153f1b63a80bc.
+The intervening sections below cover earlier maintenance through 6.4.67.
+The current review covers a40295d746267e85fb5ff70d4c9c785d9cd135bb through
+the reviewed 2.56 source. The audit stamp records the content commit.
+Kit content 0c31b4d6b2a8fc360e4095a121ff8d7ea498881fc3e7a5f92de996a5f70bef80.
+
+**New owning checks in packages/crl/src/results/tests**
+
+- `suiteProduction.test.ts`, “runs nested Test Cases and keeps their pairs without offering new DTR selection”, owns `mv-case-authoring:test-only`. Both modes run five synthetic frozen cases with a published date, including one under tests/nested and one under tests-extra. Both indexes retain their pairs. With a substituted driver returning completed terminals, only the DTR run excludes nested from review and refuses a new addition. The same list edit succeeds in legacy mode. Existing installed-selection and verified-forms checks still protect the control without a form.
+- `upgradeQuestionnaires.test.ts`, “offers completed DTR terminals only, without turning older pairs into verified responses”, owns `mv-case-authoring:dtr-reviewable`. A terminal bit or the unambiguous older DTR label and a completed response allow a new example. A pause, partial identity, malformed terminal, unfinished form or Test Case cannot become a new example. The test passes synthetic returned status and the implementation digest. It does not certify a client.
+- `authoring-kit/tests/query.test.ts` extends `mv-case-authoring:list-discovery` for the directory, predicate and --dtr. The kit content and both server pins change together. No prior test tag was removed. Two case-selection tags were added.
+
+| Other evidence since 6.4.67 | Disposition and limits |
+|---|---|
+| results/tests/batchEvidence, suiteProduction, upgradeQuestionnaires | Updated produce-results, cel-cases, verification loop and outcome instructions. Same-call evidence distinguishes a DTR case from direct apply. The tests check operation echo, original input split, failure vs lost capture, a no-form result, Task linkage, repair refusals and response status. Keep the independent pre-run context, native result and no-replay obligations. A clean pause can remain in regression. The consuming pipeline checks original terminal and completion evidence for every case. |
+| results/tests/driver, runtimeIdentity, runtimeFingerprint, compiled cache checks and qualification scripts | Internal packaging and runtime checks. Direct apply and DTR have separate identities. Compiled definitions may be reused without carrying a previous patient's answers. The new adapter is shipped with CRL. Live DTR still requires the matching runtime. No new clinical syntax or terminology guidance. |
+| crl-vscode interactiveQuestionnaireDtr, interactiveCockpitReview, rowQuestionnaireDefaults, caseReviewer | Updated interactive-questionnaire and mv-case-authoring. Opening the saved pair does no live evaluation. Start and Continue use local DTR. Test doubles exercise answer pruning, independent guard facts, missing operation echo, switching, historical selections and separate decision and response state. The optional native check uses a synthetic blank, edit and return to the route. A screen result alone cannot establish a completed response. |
+| canonicalTerminal, interactiveQuestionnaireAnswers, questionUnit and presentationChoiceGroups | Keep the explicitly direct apply tests for extraction and emission. They do not establish DTR completion. Projected local handoffs identify the canonical only. No claim about running the remote policy. BMI teaching identifies the intended native mode while retaining its coded resubmission limit. |
+| interactiveReview, questionnaireNavigation, nodeFlagAction, browser controls, reader, two engineering reference purposes and release metadata | Existing flag lifecycle and clinical assertions stand. Open badges and picker behavior affect navigation only. Keep engineering demonstrations separate from new clinician examples. Only placement guidance changed in the shared examples. No new source semantics. |
+
+This audit covers CRL behavior and teaching. Existing saved responses retain their
+historical status until conversion. Hosted EPIC behavior, sandbox delivery and
+customer conversion require separate verification.
+
 ## 6.4.67 maintenance review, schema 2.55
 
 REFACTOR:grounded. Audit baseline 16dde79347a2d23032b44eeb443153f1b63a80bc.

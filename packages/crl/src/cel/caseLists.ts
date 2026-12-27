@@ -6,6 +6,11 @@ import { CASE_ID_RE, DERIVED_CASE_ID_RE } from "./ast/caseId";
 import type { CelSuite, CelSuiteFile } from "./suite";
 import { parseTree } from "jsonc-parser";
 
+/** REFACTOR:grounded. Match canonical project-relative CEL paths as emitted by resolveCelSuite. */
+export function isTestOnly(sourceFile: string): boolean {
+  return sourceFile.startsWith("src/cel/regression/tests/");
+}
+
 export type CaseListName = "default" | "selected";
 export const CASE_LIST_BYTES = 2 * 1024 * 1024;
 export interface CaseLists {

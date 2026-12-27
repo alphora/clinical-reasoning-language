@@ -286,6 +286,7 @@ export async function runOneCase(ctx: RunContext, c: RunOneCase): Promise<Produc
      (results.questionnaireResponse || !sourceOnlyNoForm(params,ctx.dtrPlan,c.subjectReference)))
     return {caseName:c.caseName,compartmentDir:'patient/'+c.compartmentId,state:'failed',reason:'No form, source-only pause or confirmed terminal action.'};
   const entry: ProducerCaseEntry = {
+    ...(decision ? {terminal:decision.terminal} : {}),
     ...(decision?.actualDisposition ? {actualDisposition:decision.actualDisposition} : {}),
     caseName: c.caseName,
     compartmentDir: `patient/${c.compartmentId}`,

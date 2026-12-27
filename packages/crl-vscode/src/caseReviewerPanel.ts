@@ -106,6 +106,14 @@ export function createCaseReviewer(host:ReviewerHost) {
         // Capture the host's complete list, even if filters leave no rows on screen.
         const plan=reset;
         if(plan && 'caseIds' in plan){
+          const selected=new Set(all.map(row=>row.id));
+          const additions=plan.caseIds.filter(id=>!selected.has(id));
+          if(additions.length){
+            const {eligible}=host.inventory();
+            if(additions.some(id=>!eligible.has(id))){
+              throw Error('A default case is unavailable for review. Your list has not changed.');
+            }
+          }
           await confirmListChange('Reset your review list?',plan.detail,'Reset list',()=>host.resetList(plan.caseIds));
         }
         return;

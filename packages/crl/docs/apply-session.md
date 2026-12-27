@@ -8,6 +8,12 @@ MV uses `applySession` with `questionnaireOperation: "questionnaire-package"` fo
 
 Provide the original licensed `cdr-prior-auth-dtr-2026.11.R01.jar` via `CRL_DTR_JAR` or next to the engine (SHA-256 `3ef27b610b7413e45d580d49d094890d62b80ebdbef8685e26a58136439eed7b`). The adapter build also uses that environment variable. Only the adapter ships with CRL. No server, PAS or network lookup is involved.
 
+Within one worker, the two operations reuse compiled libraries and models for
+unchanged definitions. The submitted form, answers and results remain local
+to the request. A detached continuation form alone does not replace the
+compiled definitions. If a form can change which request definitions are
+visible, its contents remain part of the cache key.
+
 For package, supply the plan definitions in the repository and the Patient, orders and case resources in request data. A local patient can be identified without inventing Coverage. For next-question, include the retained Questionnaire in the repository and the full pruned QuestionnaireResponse in request data. Keep the same subject and plan. Drop previous case facts for all questions already shown, including removed branches. Smile can retain any answers the client sends. On continuation the caller supplies only background orders and facts that have not already been projected into a question. MV and the saved-case producer use the authored source bindings for each question. A code offered as an answer on another question is insufficient to remove its source. If a source is also needed independently, submission stops with a diagnostic. If the Patient has details beyond its ID, the adapter supplies that Patient through Smile’s data-aware evaluation hook to avoid a duplicate Patient.
 
 Read `native-result.json` as a projection for MV. Its return Bundle carries the service’s detached Questionnaire and QuestionnaireResponse alongside the Task and RequestGroups from the same evaluation. No second evaluation is used to obtain a route. The service status, including `in-progress` or `completed`, is independent of the Task. An activity or a confirmed local canonical handoff without a form has no response status. The `dtr-operation` parameter identifies the operation. In DTR mode `native-data.json` describes request inputs, not a collection of newly extracted answers.

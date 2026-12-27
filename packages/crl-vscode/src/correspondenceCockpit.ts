@@ -2,8 +2,8 @@ import { buildAnswerContributions, contributionsForOccurrences } from "./answerC
 import { caseReviewReach, criterionReviewMembership, projectCriterionReview } from './criterionReviewProjection';
 import { createRouteReviewMatcher } from './routeReviewMatch';
 import { createMvPaneLayout } from './mvPaneLayout';
-import { editSelectedCases } from '@smile-digital-health/crl';
-import { CASE_FIELD, caseExample, caseFlags, flagSelection, linkCase, planListReset, rememberFlagSelection, reviewerRows, type CaseExample } from './caseReviewer';
+import { editSelectedCases, savedCasesUseDtr } from '@smile-digital-health/crl';
+import { CASE_FIELD, caseExample, searchExamples, caseFlags, flagSelection, linkCase, planListReset, rememberFlagSelection, reviewerRows, type CaseExample } from './caseReviewer';
 import { createCaseReviewer } from './caseReviewerPanel';
 import { listSourceDocuments, resolveSourceDocument, showSourceDocuments, type SourceDocument } from './sourceDocuments';
 import { openReadonlySourceDocument, ReadonlyDocumentError } from './sourceDocumentOpener';
@@ -549,7 +549,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const questions=questionsFor(entry && [...entry.conditions,...entry.guards]);
       const terminal=reached.some(r=>r.terminalKind==='produced') &&
         !reached.some(r=>r.terminalKind==='paused'||r.terminalKind==='error');
-      return {questions,terminal,determinationReached:reached.some(r=>r.terminalKind==='produced'),
+      // A saved native decision can show a completion warning without enabling a verdict.
+      return {questions,terminal,determinationReached:!!ctx.result.determinationReached || reached.some(r=>r.terminalKind==='produced'),
         outcomes:[{label:pinnedVerdict([ctx.caseId]).label,reason}]};
     }
     const questions=questionsFor(mapped && routes.length===1 ? routes[0].conditions : undefined);
@@ -888,19 +889,21 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if(!isDeepStrictEqual(full.suite.caseLists,reviewLists))throw Error('Cases changed. Reload the review list.');
     const models=buildSuiteExecutionModel(full.suite);
     if(!models)throw Error('No cases found.');
-    const examples=models.scenarios.scenarios.flatMap(s=>s.case.caseId?[caseExample(s.case.caseId,s)]:[]);
+    let dtr=false;
     // Search all examples even when no verified answer pairs have been installed.
     // REFACTOR:grounded: cache offers only until the watcher fires. The SDK rechecks additions on write.
     let eligible:Pick<ReadonlySet<string>,'has'>;
     try {
       const saved=savedDefaults.inventory(full.suite).index;
+      dtr=saved.dtr;
       const offers=new Map<string,boolean>();
       eligible={has(id){
-        if(!offers.has(id))offers.set(id,saved.eligible.has(id));
+        if(!offers.has(id))offers.set(id,saved.reviewable.has(id));
         return offers.get(id)!;
       }};
     }
-    catch { eligible=new Set<string>(); }
+    catch { dtr=savedCasesUseDtr(full.suite); eligible=new Set<string>(); }
+    const examples=searchExamples(models.scenarios.scenarios,reviewLists.selected,dtr);
     return searchInventory={examples,eligible};
   }
   function refreshReviewer(requested?:string,policyLoaded=false) {
@@ -1839,7 +1842,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const eligible=additions.length ? reviewerInventory().eligible : undefined;
       const next=eligible ? proposed.filter(id=>selected.includes(id)||eligible.has(id)) : proposed;
       const missing=observed.some(flag=>flag.fields[CASE_FIELD]&&!inventory.includes(flag.fields[CASE_FIELD]));
-      const problem=missing?'Some flags refer to cases missing from this policy.':next.length<proposed.length?'Some flagged cases have no verified answers and could not be added.':'';
+      const problem=missing?'Some flags refer to cases missing from this policy.':next.length<proposed.length?'Some flagged cases are unavailable for review and could not be added.':'';
       if(isDeepStrictEqual(next,selected)){
         knownCaseFlags=rememberFlagSelection(selected,next,knownCaseFlags,observed);
         reportFlagSelection(problem);return;

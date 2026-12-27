@@ -679,7 +679,7 @@ function toCrlError(v: ValidationError): CRLError {
 export { resolveCelSuite, suiteCaseKey } from "./cel/suite";
 export { suiteResultsManifestPath } from "./results/manifest";
 // REFACTOR:grounded: clients can select either ordered list from the one authoritative inventory.
-export { projectCaseList, parseCaseList, type CaseLists, type CaseListName } from "./cel/caseLists";
+export { projectCaseList, parseCaseList, isTestOnly, type CaseLists, type CaseListName } from "./cel/caseLists";
 export { upgradeCaseLists, type CaseListUpgrade } from "./cel/upgradeCaseLists";
 export { editSelectedCases, type CaseSelectionEdit, type CaseSelectionResult } from "./cel/editSelectedCases";
 export type { CelSuite, CelSuiteFile } from "./cel/suite";
@@ -689,7 +689,8 @@ export { caseViewKey } from "./cre/viewModel";
 export { inspectNativeRuntime, type RuntimeProbeRequest, type RuntimeProbeOutcome, type ExpectedRuntimeContext, produceRegressionResults, produceResults, type ProduceRequest, type ProduceOutcome } from "./results/produce";
 export { nativeResultsCurrent } from './results/current';
 // REFACTOR:grounded: independent saved form reader for MV.
-export { openSavedCases } from "./results/savedCases";
+export { dtrDecision } from "./results/runProducer";
+export { openSavedCases, savedCasesUseDtr } from "./results/savedCases";
 export { verifyRegressionResults, listPublicationOptions, type RegressionCaseIndex, type RegressionCheck, type RegressionPins } from "./results/verifiedRegression";
 export type { SavedPair } from "./results/retry";
 export { emitCelSuite } from './cel/suiteEmit';

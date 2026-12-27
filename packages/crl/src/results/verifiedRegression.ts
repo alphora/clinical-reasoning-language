@@ -2,11 +2,13 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveCelSuite, type CelSuite } from "../cel/suite";
+import { isTestOnly } from "../cel/caseLists";
 import { emitCelSuite } from "../cel/suiteEmit";
 import { buildProducerInputs, type ProducerCaseInput } from "./caseInput";
 import { digest } from "./runtimeFingerprint";
 import { readRetry, readVerifiedPair, validNoForm, type SavedPair } from "./retry";
 import { emitResultDefinitionClosure, type DefinitionPublicationOptions } from "./definitionClosure";
+import { DTR_SHA256 } from "./driver";
 import { ENGINE_JAR_SOURCE } from "./spawn";
 import { suiteResultsManifestPath, type ProducerCaseEntry, type ProducerManifest } from "./manifest";
 
@@ -26,7 +28,10 @@ export interface RegressionCaseIndex {
   readonly planDefinitionId: string;
   readonly runtimeVerified: boolean;
   readonly cases: ReadonlyMap<string, ProducerCaseInput>;
+  /** All verified pairs, including paused regression controls. */
   readonly eligible: ReadonlySet<string>;
+  /** Cases that may be added to a review list. */
+  readonly reviewable: ReadonlySet<string>;
   /** Reads and verifies the exact bytes returned. No native execution. */
   load(caseId: string): SavedPair;
 }
@@ -81,6 +86,17 @@ export function regressionDefinitions(suite: CelSuite, p: ProducerManifest["prov
     executionDefinitionClosureSha256: closure.definitionClosureSha256 };
 }
 
+// REFACTOR:grounded. An existing list remains readable even when a new list
+// would exclude one of its cases. Only old DTR rows lack the terminal bit.
+export function savedReviewState(p: ProducerManifest["provenance"], row: ProducerCaseEntry, pair: SavedPair) {
+  const legacy = p.questionnaireMode === undefined && p.dtrSha256 === undefined;
+  const dtr = p.questionnaireMode === "dtr" && p.dtrSha256 === DTR_SHA256;
+  const terminal = dtr && (row.terminal === undefined
+    ? typeof row.actualDisposition === "string" && row.actualDisposition.trim().length > 0
+    : row.terminal === true);
+  return { dtr, terminal, reviewable: legacy || (terminal && pair.qr.status === "completed" && !isTestOnly(row.sourceFile ?? "")) };
+}
+
 function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseIndex {
   if (!suite.caseLists || !suite.policyPath) throw new Error("Expected a complete regression inventory and both MV lists.");
   const root = pins.resultsRoot ?? suite.projectRoot;
@@ -111,7 +127,7 @@ function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseI
     entries.set(row.caseId, row);
   }
   const files = new Set([suiteResultsManifestPath("regression")]);
-  const cases = new Map<string, ProducerCaseInput>(), eligible = new Set<string>();
+  const cases = new Map<string, ProducerCaseInput>(), eligible = new Set<string>(), reviewable = new Set<string>();
   function load(id: string): SavedPair {
     const input = cases.get(id), entry = entries.get(id);
     const pair = input && entry && readVerifiedPair(root, entry, { input, planDefinitionId });
@@ -128,7 +144,7 @@ function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseI
     cases.set(id, input);
     if (validNoForm(row)) continue;
     if (row.state !== "generated") throw new Error(`Case "${id}" is not ready for review (${row.state}).`);
-    load(id);
+    if (savedReviewState(p, row, load(id)).reviewable) reviewable.add(id);
     for (const artifact of row.artifacts!) files.add(artifact.path);
     eligible.add(id);
   }
@@ -138,5 +154,5 @@ function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseI
   }
   return { inputClock: p.inputClock, manifestPath: join(root, suiteResultsManifestPath("regression")),
     ...definitions, runtimeVerified: pins.runtimeSha256 !== undefined,
-    cases, eligible, load };
+    cases, eligible, reviewable, load };
 }
