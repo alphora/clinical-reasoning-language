@@ -39,7 +39,39 @@ public class CompiledDefinitionCacheCheck {
   Class<?> rc=Class.forName("org.hl7.fhir.instance.model.api.IBaseResource"),params=Class.forName("org.hl7.fhir.r4.model.Parameters");Method finish=driver.getDeclaredMethod("finishCompilation",fc,rc);finish.setAccessible(true);
   Object good=evaluation.invoke(settings.invoke(null,ctx,parse.invoke(parser,bc,repo),data));finish.invoke(null,ctx,parse.invoke(parser,params,"{\"resourceType\":\"Parameters\"}"));Object afterGood=evaluation.invoke(settings.invoke(null,ctx,parse.invoke(parser,bc,repo),data));check(libs.invoke(good)==libs.invoke(afterGood),"Successful result retains compilation");
   for(String severity:new String[]{"warning","error","fatal"}){Object before=evaluation.invoke(settings.invoke(null,ctx,parse.invoke(parser,bc,repo),data));Object outcome=parse.invoke(parser,params,"{\"resourceType\":\"Parameters\",\"parameter\":[{\"name\":\"return\",\"resource\":{\"resourceType\":\"OperationOutcome\",\"issue\":[{\"severity\":\""+severity+"\",\"code\":\"invalid\"}]}}]}");finish.invoke(null,ctx,outcome);Object after=evaluation.invoke(settings.invoke(null,ctx,parse.invoke(parser,bc,repo),data));check((libs.invoke(before)==libs.invoke(after))==severity.equals("warning"),"Outcome severity clearing threshold: "+severity);}
-  if(checks!=22)throw new AssertionError("Expected22checks, got"+checks);
+  // A detached continuation form is not a definition in the DTR engine repository.
+  Method continuation=driver.getDeclaredMethod("continuationDefinitions",bc,bc);continuation.setAccessible(true);
+  String form="{\"resourceType\":\"Questionnaire\",\"id\":\"q\",\"url\":\"http://example.test/q\",\"version\":\"1\",\"status\":\"active\",\"item\":[{\"linkId\":\"1\",\"type\":\"boolean\",\"text\":\"First\",\"definition\":\"http://example.test/P#value\"}]}";
+  String qr="{\"resourceType\":\"QuestionnaireResponse\",\"questionnaire\":\"http://example.test/q|1\",\"status\":\"in-progress\"}";
+  String submitted=empty.replace("[]","[{\"resource\":"+qr+"}]");
+  Object response=parse.invoke(parser,bc,submitted);
+  String attached=repo.replace("\"entry\":[","\"entry\":[{\"resource\":"+form+"},");
+  Object original=parse.invoke(parser,bc,attached),view=continuation.invoke(null,original,response);
+  Object initial=evaluation.invoke(settings.invoke(null,ctx,parse.invoke(parser,bc,repo),data));
+  Object warm=evaluation.invoke(settings.invoke(null,ctx,view,response));
+  check(libs.invoke(warm)==libs.invoke(initial) && models.invoke(warm)==models.invoke(initial),"Continue reuses compiled definitions from package");
+  Object renamed=continuation.invoke(null,parse.invoke(parser,bc,attached.replace("First","Changed")),response);
+  check(libs.invoke(evaluation.invoke(settings.invoke(null,ctx,renamed,response)))==libs.invoke(warm),"Presentation changes preserve reuse");
+  Object withForm=evaluation.invoke(settings.invoke(null,ctx,original,response));
+  check(libs.invoke(withForm)!=libs.invoke(warm),"The original repository retains its form for other operations");
+  Object mismatch=parse.invoke(parser,bc,submitted.replace("q|1","q|2"));
+  check(continuation.invoke(null,original,mismatch)==original,"Version mismatch keeps form");
+  Object multiple=parse.invoke(parser,bc,attached.replace("\"entry\":[","\"entry\":[{\"resource\":"+form+"},"));
+  check(continuation.invoke(null,multiple,response)==multiple,"Multiple forms retain all metadata");
+  Object nested=parse.invoke(parser,bc,attached.replace("\"id\":\"q\"","\"id\":\"q\",\"contained\":["+lib+"]"));
+  check(continuation.invoke(null,nested,response)==nested,"Contained definitions keep form");
+  String profiled=lib.replace("\"id\":\"lib\"","\"id\":\"lib\",\"meta\":{\"profile\":[\"http://example.test/P\"]}");
+  Object knowledgeData=parse.invoke(parser,bc,submitted.replace("\"entry\":[","\"entry\":[{\"resource\":"+profiled+"},"));
+  Object projected=evaluation.invoke(settings.invoke(null,ctx,continuation.invoke(null,original,knowledgeData),knowledgeData));
+  Object otherProfile=parse.invoke(parser,bc,attached.replace("P#value","Other#value"));
+  Object exposed=evaluation.invoke(settings.invoke(null,ctx,continuation.invoke(null,otherProfile,knowledgeData),knowledgeData));
+  check(libs.invoke(projected)!=libs.invoke(exposed),"Presented profiles can change visibility of a Library in data");
+  Object binary=parse.invoke(parser,bc,submitted.replace("\"entry\":[","\"entry\":[{\"resource\":{\"resourceType\":\"Binary\",\"contentType\":\"text/cql\",\"data\":\"dHJ1ZQ==\"}},"));
+  check(continuation.invoke(null,original,binary)==original,"Binary in request data keeps full form key");
+  Object same=evaluation.invoke(settings.invoke(null,ctx,view,response));
+  Object diff=continuation.invoke(null,parse.invoke(parser,bc,attached.replace("dHJ1ZQ==","ZmFsc2U=")),response);
+  check(libs.invoke(evaluation.invoke(settings.invoke(null,ctx,diff,response)))!=libs.invoke(same),"Changed CQL on Continue invalidates");
+  if(checks!=31)throw new AssertionError("Expected31checks, got"+checks);
   System.out.println("COMPILED_DEFINITION_CACHE_CHECKS="+checks+" PASS (no native policy evaluation)");
  }
 }

@@ -37,6 +37,8 @@ import org.hl7.fhir.instance.model.api.IBaseParameters;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.IdType;
+import org.hl7.fhir.r4.model.Questionnaire;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
 
 import org.opencds.cqf.fhir.cr.plandefinition.PlanDefinitionProcessor;
 import org.opencds.cqf.fhir.utility.monad.Eithers;
@@ -53,6 +55,35 @@ public class ApplyDriver {
         compilationKey = null;
         compiledModels = new java.util.concurrent.ConcurrentHashMap<>();
         compiledLibraries = new java.util.concurrent.ConcurrentHashMap<>();
+    }
+
+    // REFACTOR:grounded: DtrDriver.next removes the submitted form before building
+    // the engine repository. Only the detached form varies on a normal Continue.
+    // Keep the full key when presented profiles could filter request definitions.
+    private static Bundle continuationDefinitions(Bundle repository, Bundle data) {
+        QuestionnaireResponse response = null;
+        for (var entry : data.getEntry()) {
+            var resource = entry.getResource();
+            if (resource instanceof org.hl7.fhir.r4.model.MetadataResource
+                    || resource instanceof org.hl7.fhir.r4.model.Binary) return repository;
+            if (resource instanceof QuestionnaireResponse qr) {
+                if (response != null) return repository;
+                response = qr;
+            }
+        }
+        if (response == null || !response.hasQuestionnaire()) return repository;
+        String reference = response.getQuestionnaire();
+        Bundle view = new Bundle().setType(Bundle.BundleType.COLLECTION);
+        boolean matched = false;
+        for (var entry : repository.getEntry()) {
+            if (entry.getResource() instanceof Questionnaire form) {
+                if (matched || form.hasContained() || !form.hasUrl() ||
+                        !(form.getUrl().equals(reference) ||
+                          form.hasVersion() && (form.getUrl() + "|" + form.getVersion()).equals(reference))) return repository;
+                matched = true;
+            } else view.addEntry(entry);
+        }
+        return matched ? view : repository;
     }
 
     private static String definitionKey(FhirContext ctx, Bundle repository, Bundle data) throws Exception {
@@ -188,7 +219,9 @@ public class ApplyDriver {
             entries.clear();
         }
         // Resolve the standard qualified helper include without a FHIR Library resource.
-        org.opencds.cqf.fhir.cr.CrSettings settings = compilationSettings(ctx, bundle, requestData);
+        Bundle compilationInput = session && "--next-question".equals(args[3])
+                ? continuationDefinitions(bundle, requestData) : bundle;
+        org.opencds.cqf.fhir.cr.CrSettings settings = compilationSettings(ctx, compilationInput, requestData);
         settings.getEvaluationSettings().addRegisteredNamespace("hl7.fhir.uv.cql", "http://hl7.org/fhir/uv/cql");
         IBaseParameters result;
         if (dtr) {
