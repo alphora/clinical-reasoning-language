@@ -12,6 +12,12 @@ export function isTestOnly(sourceFile: string): boolean {
 }
 
 export type CaseListName = "default" | "selected";
+/** REFACTOR:grounded: paths relative to the policy's src directory. Only selected is editable in MV. */
+export const CASE_LIST_PATHS = {
+  default: "cel/mv/default.json",
+  selected: "medical-validation/case-examples/selected.json",
+  legacySelected: "cel/mv/selected.json",
+} as const;
 export const CASE_LIST_BYTES = 2 * 1024 * 1024;
 export interface CaseLists {
   readonly default: readonly string[];
@@ -36,25 +42,42 @@ export function parseCaseList(value: unknown, label: string): string[] {
   return [...seen];
 }
 
-export function readCaseLists(mv: string): Pick<CaseLists, CaseListName> | undefined {
-  if (lstatSync(mv).isSymbolicLink()) throw new Error("The MV directory cannot be a link.");
-  const entries = readdirSync(mv);
-  const names = ["default.json", "selected.json"];
-  const count = names.filter(name => entries.includes(name)).length;
-  if (entries.some(name => names.includes(name.toLowerCase()) && !names.includes(name))) {
-    throw new Error("MV case lists must be named default.json and selected.json in lowercase.");
+// Check the actual spelling even on case-insensitive hosts. A dangling link is
+// an entry too, so it cannot quietly select the other copy of a review list.
+function hasEntry(entries: string[], name: string): boolean {
+  if (entries.some(entry => entry !== name && entry.toLowerCase() === name)) {
+    throw new Error(`Use the lowercase name ${name} for MV case lists.`);
   }
-  if (!count) {
-    const regression = join(mv, "../regression");
+  return entries.includes(name);
+}
+
+function directoryEntries(dir: string): string[] {
+  if (!lstatSync(dir).isDirectory()) throw new Error(`${dir} must be a directory, not a link.`);
+  return readdirSync(dir);
+}
+
+export function readCaseLists(src: string): Pick<CaseLists, CaseListName> | undefined {
+  const entries = directoryEntries(join(src, "cel/mv"));
+  const baseline = hasEntry(entries, "default.json");
+  const legacy = hasEntry(entries, "selected.json");
+  const reviewDir = join(src, "medical-validation");
+  const selected = hasEntry(directoryEntries(src), "medical-validation")
+    && hasEntry(directoryEntries(reviewDir), "case-examples")
+    && hasEntry(directoryEntries(join(reviewDir, "case-examples")), "selected.json");
+  if (selected && legacy) {
+    throw new Error(`Two selected.json files found. Reconcile src/${CASE_LIST_PATHS.legacySelected} and src/${CASE_LIST_PATHS.selected} before review.`);
+  }
+  if (!baseline && !selected && !legacy) {
+    const regression = join(src, "cel/regression");
     const next = lstatSync(regression, { throwIfNoEntry: false });
-    if (next?.isDirectory() && names.every(name => lstatSync(join(regression, name), { throwIfNoEntry: false }))) {
-      throw new Error("Both case lists belong in src/cel/mv, not src/cel/regression.");
+    if (next?.isDirectory() && ["default.json", "selected.json"].every(name => lstatSync(join(regression, name), { throwIfNoEntry: false }))) {
+      throw new Error(`Case lists belong at src/${CASE_LIST_PATHS.default} and src/${CASE_LIST_PATHS.selected}.`);
     }
     return undefined;
   }
-  if (count !== 2) throw new Error("MV requires both src/cel/mv/default.json and src/cel/mv/selected.json.");
+  if (!baseline || !(selected || legacy)) throw new Error(`MV requires both src/${CASE_LIST_PATHS.default} and src/${CASE_LIST_PATHS.selected}.`);
   function load(name: CaseListName) {
-    const file = join(mv, name + ".json");
+    const file = join(src, CASE_LIST_PATHS[name === "selected" && legacy ? "legacySelected" : name]);
     const stat = lstatSync(file);
     if (!stat.isFile() || stat.nlink !== 1 || stat.size > CASE_LIST_BYTES) throw new Error(`${file} must be an unlinked regular JSON file of at most 2 MiB.`);
     const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));

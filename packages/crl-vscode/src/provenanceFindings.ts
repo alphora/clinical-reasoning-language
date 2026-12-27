@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import type { CorrespondenceModel, FindingTarget } from "@smile-digital-health/crl";
-import { findPolicySrc, findPolicySrcNear, collectPolicyCels, isFile } from "@smile-digital-health/crl";
+import { CASE_LIST_PATHS, findPolicySrc, findPolicySrcNear, collectPolicyCels, isFile } from "@smile-digital-health/crl";
 import { canonicalize } from "@smile-digital-health/crl/language-services";
 
 // #212: `findPolicySrc` moved to core (shared with the flag store); re-exported here so this module's existing consumers
@@ -65,9 +65,14 @@ function listFiles(dir: string, suffix: string): string[] {
   }
 }
 
+// REFACTOR:grounded: even a partial list must not fall through to a different case's source.
+function hasCaseList(src: string): boolean {
+  return Object.values(CASE_LIST_PATHS).some(file => existsSync(join(src, file)));
+}
+
 /** Does an artifact's cluster cel-refs reference the active .cel? Abs/path refs canonical-compared; bare names by basename. */
 function referencesCel(a: ArtifactLite, celPath: string, policySrc: string): boolean {
-  if (existsSync(join(policySrc,"cel/mv/selected.json")) || existsSync(join(policySrc,"cel/mv/default.json"))) {
+  if (hasCaseList(policySrc)) {
     const qualified = relative(dirname(policySrc),celPath).split(sep).join("/");
     return !!a.clusters?.some(c => c.cel?.some(ref => ref.status === "linked" && ref.file === qualified));
   }
@@ -140,7 +145,7 @@ export function discoverProvenance(celPath: string): ProvenanceDiscovery {
         `multiple artifacts reference this .cel; using ${basename(chosen.path)} (candidates: ${matches.map((m) => basename(m.path)).join(", ")})`,
       );
     } else {
-      if (existsSync(join(src,"cel/mv/selected.json")) || existsSync(join(src,"cel/mv/default.json"))) {
+      if (hasCaseList(src)) {
         return {found:false, status:"none", reason:"No linked source for this case file.", candidates, warnings};
       }
       chosen = parsed[0]; // none reference the active .cel

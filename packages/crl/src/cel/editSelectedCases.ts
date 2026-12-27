@@ -1,11 +1,11 @@
 // REFACTOR:grounded: edit an installed policy's working selection, never its baseline or clinical data.
 import { randomUUID } from "node:crypto";
-import { closeSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { canonicalizeFsPath } from "../imports/paths";
 import { writeFileAtomic } from "../provenance/writeFileAtomic";
 import { openSavedCases } from "../results/savedCases";
-import { CASE_LIST_BYTES, parseCaseList, readCaseLists } from "./caseLists";
+import { CASE_LIST_BYTES, CASE_LIST_PATHS, parseCaseList, readCaseLists } from "./caseLists";
 import { resolveCelSuite } from "./suite";
 import { readFlagCaseRequirements } from "../flags/mvFlagStore";
 
@@ -42,10 +42,12 @@ export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): 
   if (Buffer.byteLength(data) > CASE_LIST_BYTES) return refuse("invalid", "The selected case list exceeds 2 MiB.");
   const owner = resolveCelSuite(policyRoot, "regression");
   if (!owner.ok) return refuse("layout", owner.diagnostics.map(d => d.message).join("\n"));
-  const { projectRoot, caseLists } = owner.suite;
+  const { projectRoot, policySrc, caseLists } = owner.suite;
   if (!caseLists || canonicalizeFsPath(policyRoot) !== projectRoot) return refuse("layout", "Choose the policy root with both existing case lists.");
-  const mv = join(projectRoot, "src/cel/mv");
-  const lock = join(mv, ".selected.lock"), file = join(mv, "selected.json");
+  // REFACTOR:grounded: a reviewer cannot move or lock anything in the author's CEL folder.
+  const file = join(policySrc, CASE_LIST_PATHS.selected);
+  if (!existsSync(file)) return refuse("layout", "The Case Examples list is read-only until the policy is upgraded. Your selection was not changed.");
+  const lock = join(dirname(file), ".selected.lock");
   const token = process.pid + " " + randomUUID();
   let fd: number;
   try { fd = openSync(lock, "wx", 0o600); }
@@ -61,7 +63,7 @@ export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): 
   function commit(): CaseSelectionResult {
     writeFileSync(fd, token);
     marked = true;
-    const before = readCaseLists(mv);
+    const before = readCaseLists(policySrc);
     if (!before || !same(before.selected, expected)) return refuse("conflict", "The selection changed. Reload it before editing.");
     // REFACTOR:grounded: the policy can change after a row is shown but before its edit acquires the lock.
     if (baseline && !same(before.default, baseline)) return refuse("conflict", "The default cases changed. Reload the list before editing.");
@@ -79,7 +81,7 @@ export function editSelectedCases(policyRoot: string, edit: CaseSelectionEdit): 
         }
       } catch (error) { return refuse("unverified", String(error)); }
     }
-    const current = readCaseLists(mv);
+    const current = readCaseLists(policySrc);
     if (!ownsLock() || readFileSync(lock, "utf8") !== token || !current ||
         !same(current.selected, expected) || !same(current.default, before.default) || !prior.equals(readFileSync(file))) {
       return refuse("conflict", "The policy changed while saving. Reload it before editing.");

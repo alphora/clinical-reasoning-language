@@ -59,7 +59,8 @@ it('keeps all candidate IDs, including hidden examples, and supports a reviewed 
  for(const dir of ['src/crl','src/cel'])cpSync(join(demo,dir),join(root,dir),{recursive:true});
  mkdirSync(store(root),{recursive:true});
  const f=json(file(demo,'mv-ptosis-demo'));delete f.fields['mv-case-id'];put(file(root,f.id),f);
- const list=join(root,'src/cel/mv/selected.json');
+ mkdirSync(join(root,'src/medical-validation/case-examples'),{recursive:true});
+ const list=join(root,'src/medical-validation/case-examples/selected.json');
  put(list,{schemaVersion:1,caseIds:['ptosis-mrd-met']});
  const report=preview(root).report;
  expect(report.rows[0]).toMatchObject({status:'ambiguous',selectedCandidates:['ptosis-mrd-met']});

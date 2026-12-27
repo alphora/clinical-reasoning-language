@@ -49,7 +49,7 @@ test('Bleph opens from either list with 18 baseline examples and 52 verified sav
   assert.equal(review.ok, true, JSON.stringify(review.diagnostics));
   const first = review.suite.files.find(f => f.graph.cel.statements.some(s => s.type === 'CELCase' && s.caseId === lists.selected[0]));
   assert.ok(first);
-  for (const entry of [example, join(example, 'src/cel/mv/default.json'), join(example, 'src/cel/mv/selected.json')]) {
+  for (const entry of [example, join(example, 'src/cel/mv/default.json'), join(example, 'src/medical-validation/case-examples/selected.json')]) {
     const target = resolveLaunchTarget(entry);
     assert.equal(target.kind, 'cel', target.detail);
     assert.equal(target.celPath, first.path);

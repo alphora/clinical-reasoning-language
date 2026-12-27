@@ -2,7 +2,7 @@ import { buildAnswerContributions, contributionsForOccurrences } from "./answerC
 import { caseReviewReach, criterionReviewMembership, projectCriterionReview } from './criterionReviewProjection';
 import { createRouteReviewMatcher } from './routeReviewMatch';
 import { createMvPaneLayout } from './mvPaneLayout';
-import { editSelectedCases, savedCasesUseDtr } from '@smile-digital-health/crl';
+import { CASE_LIST_PATHS, editSelectedCases, savedCasesUseDtr } from '@smile-digital-health/crl';
 import { CASE_FIELD, caseExample, searchExamples, caseFlags, flagSelection, linkCase, planListReset, rememberFlagSelection, reviewerRows, type CaseExample } from './caseReviewer';
 import { createCaseReviewer } from './caseReviewerPanel';
 import { listSourceDocuments, resolveSourceDocument, showSourceDocuments, type SourceDocument } from './sourceDocuments';
@@ -1850,7 +1850,14 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       if(!next.length)throw Error('Add another case before removing the last one.');
       const live=loadStoredFlags(dir);
       if(live.warning || !isDeepStrictEqual(live.flags,observed))throw Error('The flags changed. Reload the policy.');
-      writeReviewerList(next);
+      try { writeReviewerList(next); }
+      catch (error) {
+        if (selected.some(id => !next.includes(id))) {
+          reportFlagSelection('The flag was removed, but the case is still on the review list. '+String(error));
+          return;
+        }
+        throw error;
+      }
       knownCaseFlags=rememberFlagSelection(selected,next,knownCaseFlags,observed);
       reportFlagSelection(problem);
       rebuild(true);
@@ -4848,7 +4855,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       };
       flagSummaryWatcher.onDidCreate(onSummary); flagSummaryWatcher.onDidChange(onSummary); flagSummaryWatcher.onDidDelete(onSummary);
     }
-    const pat = src ? new vscode.RelativePattern(dirname(src), "{**/package.json,**/*.crl,src/provenance/*.provenance.json,src/anchor-source/*.txt,src/cel/**/*.cel,src/cel/mv/*.json,src/cql/**/*,src/fhir/**/*,src/medical-validation/*.json,tests/results/**/*}") : undefined;
+    const pat = src ? new vscode.RelativePattern(dirname(src), `{**/package.json,**/*.crl,src/provenance/*.provenance.json,src/anchor-source/*.txt,src/cel/**/*.cel,src/cel/mv/*.json,src/${CASE_LIST_PATHS.selected},src/cql/**/*,src/fhir/**/*,src/medical-validation/*.json,tests/results/**/*}`) : undefined;
     if (pat) {
       watcher = vscode.workspace.createFileSystemWatcher(pat);
       const onFs = (uri:vscode.Uri) => {
@@ -4872,7 +4879,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
           return;
         }
         ++questionnaireDefaultRevision;
-        if (/[\\/]src[\\/]cel[\\/]/i.test(uri.fsPath)) ++mvRevision;
+        if (/[\\/]src[\\/]cel[\\/]/i.test(uri.fsPath) || relative(src!,uri.fsPath).split(/[\\/]/).join("/") === CASE_LIST_PATHS.selected) ++mvRevision;
         if(/\.crl$|[\\/]package\.json$|[\\/]src[\\/](cql|fhir)[\\/]/i.test(uri.fsPath)){markDefinitionsUnverified();renderTreeChrome();}
         if(mvEditBusy){mvDeferredRebuild=true;return;}
         try { if(mvSidecarPath)reloadPublishedReviewSidecar(); }
@@ -4940,15 +4947,15 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       const target = resolveLaunchTarget(ed.document.uri);
       if (target.kind === "cel") return target.celPath; // only a valid MV suite can take the fast path
     }
-    // REFACTOR:grounded: each list policy has two matches. A file cap before deduplication hides policies.
-    const uris = await vscode.workspace.findFiles("**/src/cel/mv/{**/*.cel,selected.json,default.json}", "**/node_modules/**");
+    // REFACTOR:grounded: include incomplete pairs so the resolver can explain a missing list.
+    const uris = await vscode.workspace.findFiles(`**/src/{cel/mv/**/*.cel,${Object.values(CASE_LIST_PATHS).join(",")}}`, "**/node_modules/**");
     // Superseded WHILE scanning (a targeted launch landed during the await) — return before putting a picker on screen.
     // Without this the epoch guard would discard the answer, but only after showing a dialog nobody asked for (#244).
     if (epoch !== showEpoch) return undefined;
     // Policy roots may have provenance or the src/crl + src/cel layout. Sort for a stable list.
     const policyCels = [...new Map(uris.map(u => { const src = findPolicySrc(u.fsPath); return [src, u.fsPath] as const; }).filter(([src]) => src !== undefined)).values()].sort();
     if (policyCels.length === 0) {
-      void vscode.window.showInformationMessage("CRL: no Medical Validation cases found under src/cel/mv/. Open a policy workspace containing MV cases.");
+      void vscode.window.showInformationMessage("CRL: no Medical Validation cases found. Open a policy workspace containing MV cases.");
       return undefined;
     }
     const items = policyCels.map((p) => {

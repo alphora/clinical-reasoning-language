@@ -27,7 +27,7 @@ beforeEach(()=>{
     'fact "Subject":\n- name is "Test".\n- defined by "Patient".\n'+
     'case "Example":\n- id is "alpha".\n- subject is "Subject".\n'+
     'case "Other":\n- id is "beta".\n- subject is "Subject".\n');
-  for(const name of ["default","selected"])put("src/cel/mv/"+name+".json",{schemaVersion:1,caseIds:["alpha"]});
+  for(const file of ["src/cel/mv/default.json","src/medical-validation/case-examples/selected.json"])put(file,{schemaVersion:1,caseIds:["alpha"]});
   lists=resolveCelSuite(cel).suite.caseLists;
   forms=new SavedRowDefaults();
   // REFACTOR:grounded: the manifest snapshot can change independently from a saved pair.
@@ -104,7 +104,7 @@ it("refuses missing or replaced results, different ownership and a changed selec
   openSavedCases.mockImplementationOnce(()=>{throw Error("wrong run");});
   expect(()=>forms.load(cel,row,lists)).toThrow(/wrong run/);
   const next=forms.load(cel,row,lists);
-  put("src/cel/mv/selected.json",{schemaVersion:1,caseIds:["beta"]});
+  put("src/medical-validation/case-examples/selected.json",{schemaVersion:1,caseIds:["beta"]});
   expect(next.current()).toBe(false);
   expect(()=>forms.load(cel,row,lists)).toThrow(/list changed/);
 });
@@ -113,9 +113,9 @@ it("refuses missing or replaced results, different ownership and a changed selec
 it('preserves the current verified form across unrelated selection edits but requires live membership',()=>{
  put(manifest,{});
  const prior=forms.load(cel,row,lists);
- put('src/cel/mv/selected.json',{schemaVersion:1,caseIds:['beta','alpha']});
+ put('src/medical-validation/case-examples/selected.json',{schemaVersion:1,caseIds:['beta','alpha']});
  forms.invalidate();
  expect(prior.saved.matches()).toBe(true);
- put('src/cel/mv/selected.json',{schemaVersion:1,caseIds:['beta']});
+ put('src/medical-validation/case-examples/selected.json',{schemaVersion:1,caseIds:['beta']});
  expect(prior.saved.matches()).toBe(false);
 });

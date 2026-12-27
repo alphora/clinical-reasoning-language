@@ -111,7 +111,7 @@ it("scaffolds inactive regression examples, validates original paths and checks 
     const artifactPath = path.join(root, "src/provenance/p.json");
     const set = (id: string) => JSON.stringify({ schemaVersion: 1, caseIds: [id] });
     put("src/cel/mv/default.json", set("case-inner"));
-    put("src/cel/mv/selected.json", set("case-approve"));
+    put("src/medical-validation/case-examples/selected.json", set("case-approve"));
     const { artifact } = generateProvenanceFiles(file, anchor, { clusterBy: "disposition-path", artifactCarrierPath: artifactPath });
     const refs = artifact.clusters.flatMap(c => c.cel);
     expect(refs.map(c => c.caseId).sort()).toEqual(["case-approve", "case-inner", "case-outer"]);
@@ -130,7 +130,7 @@ it("scaffolds inactive regression examples, validates original paths and checks 
     inner.file = original;
     artifact.clusters.find(c => c.cel.includes(inner))!.crl = [];
     expect(validate().filter(f => f.kind === "cockpit-correspondence")).toEqual([]);
-    put("src/cel/mv/selected.json", set("case-inner"));
+    put("src/medical-validation/case-examples/selected.json", set("case-inner"));
     expect(validate().some(f => f.kind === "cockpit-correspondence")).toBe(true);
     put("src/cel/mv/default.json", set("missing"));
     expect(validate).toThrow(/unknown regression case ID/);

@@ -1,4 +1,4 @@
-import { resolveCelSuite } from "@smile-digital-health/crl";
+import { CASE_LIST_PATHS, resolveCelSuite } from "@smile-digital-health/crl";
 // #244 — resolving a LAUNCH ARGUMENT into a policy `.cel` to open Medical Validation (or the cockpit) on.
 //
 // Who calls the commands with an argument:
@@ -84,7 +84,8 @@ export function resolveLaunchTarget(arg: unknown): LaunchTarget {
   if (!policySrc) return { kind: "error", detail: `No policy src/ found near ${path}.` };
   if (path.toLowerCase().endsWith(".cel") && !isFile(path)) return { kind: "error", detail: `No such .cel file: ${path}` };
   // REFACTOR:grounded: the lists identify the policy. Their contents select physical case files.
-  const list = /^cel\/mv\/(default|selected)\.json$/.test(relative(policySrc,path).split(sep).join("/"));
+  const name = relative(policySrc,path).split(sep).join("/");
+  const list = Object.values(CASE_LIST_PATHS).some(file => name === file);
   if (list && !isFile(path)) return { kind: "error", detail: "Missing case list: " + path };
   const selected = resolveCelSuite(!list && existsSync(path) ? path : policySrc);
   if (!selected.ok) return { kind: "error", detail: selected.diagnostics.map(d => d.message).join("; ") };
@@ -99,6 +100,7 @@ export function refreshReviewTarget(cel: string): string {
   if (isFile(cel)) return cel;
   const src = findPolicySrc(cel);
   if (!src || !relative(src,cel).split(sep).join("/").startsWith("cel/regression/")) return cel;
-  const replacement = resolveLaunchTarget(join(src,"cel/mv/selected.json"));
+  // Both list layouts have the same baseline. Launching it still opens the active selection.
+  const replacement = resolveLaunchTarget(join(src,CASE_LIST_PATHS.default));
   return replacement.kind === "cel" ? replacement.celPath : cel;
 }

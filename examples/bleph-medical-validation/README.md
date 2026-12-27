@@ -82,7 +82,7 @@ The first command checks CEL/bundle agreement; the second regenerates only the i
 - `src/cel/regression/mv/medical-validation.cel`: 16 original clinical examples plus two labeled tree-display demonstrations.
 - `src/cel/regression/medical-validation.cel`: 30 original controls plus four demo controls; full regression evaluates all 52 cases.
 - `src/cql/` and `src/fhir/`: matching generated CQL and FHIR definitions.
-- `src/cel/mv/default.json` contains the original 18 case IDs in review order. The viewer updates `selected.json` when you change the list. Both CEL files stay under `src/cel/regression/`.
+- `src/cel/mv/default.json` contains the original 18 case IDs in review order. The viewer updates `src/medical-validation/case-examples/selected.json` when you change the list. Both CEL files stay under `src/cel/regression/`.
 - `tests/data/fhir/` contains the patient data and manifest for all 52 examples.
 - `tests/interactive-questionnaire/`: answer-free interactive starter CEL, its generator, and request bundle.
 - `tests/nautilus-log.md`: clearly marked synthetic log for the F5 viewer test; it records no actual Nautilus run, clinical evaluation or human approval.

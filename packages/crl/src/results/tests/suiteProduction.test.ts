@@ -110,7 +110,7 @@ const request = () => ({ celPath: join(root, "src/cel/mv/a.cel"), crlPath: join(
 // @kit produce-results:protect-inventory
 it.each([false, true])("a selection cannot replace the full inventory or retry it as MV (retry %s)", async retryFailed => {
   for (const id of ["a", "b"]) renameSync(join(root, "src/cel/mv", id + ".cel"), join(root, "src/cel/regression", id + ".cel"));
-  for (const name of ["default", "selected"]) put("src/cel/mv/" + name + ".json", JSON.stringify({schemaVersion: 1, caseIds: ["a"]}));
+  for (const file of ["src/cel/mv/default.json", "src/medical-validation/case-examples/selected.json"]) put(file, JSON.stringify({schemaVersion: 1, caseIds: ["a"]}));
   const manifest = "tests/results/questionnaire-manifest-regression.json", example = "tests/results/fhir/patient/control/questionnaire/form.json";
   put(manifest, "original manifest"); put(example, "inactive pair");
   const r = await produceResults({ ...request(), celPath: root, retryFailed });
@@ -138,7 +138,7 @@ async function listedRun(questionnaireMode?: "dtr") {
   listFixture.enabled = true;
   put("package.json", JSON.stringify({ name: "results", version: "1.0.0", crl: { canonicalBase: "http://example.org/results", date: "2026-10-03" } }));
   for (const id of ["a", "b"]) renameSync(join(root, "src/cel/mv", id + ".cel"), join(root, "src/cel/regression", id + ".cel"));
-  for (const [name, id] of [["default", "a"], ["selected", "b"]]) put("src/cel/mv/" + name + ".json", JSON.stringify({schemaVersion: 1, caseIds: [id]}));
+  for (const [file, id] of [["src/cel/mv/default.json", "a"], ["src/medical-validation/case-examples/selected.json", "b"]]) put(file, JSON.stringify({schemaVersion: 1, caseIds: [id]}));
   const args = { ...request(), projectPath: root, crlVersion: require("../../../package.json").version, jarSha256: ENGINE_JAR_SOURCE.sha256, questionnaireMode };
   const result = await produceRegressionResults(args);
   if (!result.ok) throw new Error(result.reason);
@@ -223,7 +223,7 @@ it("verifies staged pairs with original identity and distinguishes independent r
   expect(verifyRegressionResults(root, {crlVersion:"older-version"}).ok).toBe(true);
   // The selection can change between recognizing list mode and opening the inventory.
   const previous = suites.resolveCelSuite(root);
-  put("src/cel/mv/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["a"] }));
+  put("src/medical-validation/case-examples/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["a"] }));
   const routing = vi.spyOn(suites, "resolveCelSuite").mockReturnValueOnce(previous);
   try {
     expect(readSuiteResult(root, compartment, digest).qr).toBeUndefined();
@@ -238,7 +238,7 @@ it("verifies staged pairs with original identity and distinguishes independent r
       ...saved, provenance: { ...saved.provenance, producerJarSha256: "old", runtimeSha256: null }, cases
     }));
   }
-  put("src/cel/mv/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["a", "b"] }));
+  put("src/medical-validation/case-examples/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["a", "b"] }));
   replaceRows({...aRow,compartmentDir:compartment},bRow);
   expect(readSuiteResult(root, compartment, digest).qr).toEqual(b.qr);
   replaceRows(null, aRow, aRow, bRow);
@@ -251,7 +251,7 @@ it("verifies staged pairs with original identity and distinguishes independent r
   put("tests/results/questionnaire-manifest-regression.json", JSON.stringify(result.manifest));
   put("tests/results/questionnaire-manifest-mv.json", "stale legacy manifest");
   expect(verifyRegressionResults(root)).toMatchObject({ ok:false, reason:expect.stringContaining("Unexpected saved") });
-  put("src/cel/mv/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["control"] }));
+  put("src/medical-validation/case-examples/selected.json", JSON.stringify({ schemaVersion: 1, caseIds: ["control"] }));
   expect(verifyRegressionResults(root, pins)).toMatchObject({ ok: false, reason: expect.stringContaining("selected.json") });
   expect(engine.calls).toBe(3);
 });

@@ -1,3 +1,41 @@
+## Medical Validation owns the review selection, schema 2.57
+
+REFACTOR:grounded. Audit baseline 6a1711c309f0a1c15f56bf8ad162e52cfdea32db.
+Content a1a25b69a79f93aad4d2f29ce8e69e5286edccbc5aad0e9ba5845599469db096.
+The authored baseline stays in src/cel/mv/default.json. The reviewer changes
+src/medical-validation/case-examples/selected.json within the MV save scope.
+
+- Updated cel-cases, mv-case-authoring, kit navigation and emit_cel help.
+  In cel/tests/editSelectedCases.test.ts, mv-case-authoring:selection-scope
+  uses a standalone Policy package with two synthetic reviewable IDs, a control
+  and a stub saved index. The old pair opens read-only. A byte-preserving move
+  enables an edit, with the lock observed only beside the working file. Both
+  same-content and different-content duplicates and redirected parent directories
+  are refused. selection-edit, expected-defaults and linked-removal still cover
+  order, concurrent baseline changes, flags and history.
+- cel/caseLists, suite, editSelectedCases, upgradeCaseLists and the core export
+  share source-relative paths. The suite, upgradeCaseLists, offPathWarnings,
+  generate-disposition-path and suiteProduction fixtures exercise the split
+  locations. ordered-projection, complete-list-pair and legacy-upgrade verify
+  order across libraries, unsafe and missing files, and the two initial files
+  on the staged copy. Existing guidance covers the unchanged physical CEL,
+  provenance, selected warnings, no-form and DTR eligibility rules.
+- Both maintained examples move the selected file unchanged. The Bleph guide and
+  rowQuestionnaireDefaults, mvWorkspaceFixture and savedRowDefaults tests cover
+  baseline preservation and reopening saved answers. policyLaunchTarget,
+  provenanceFindings and their tests cover either list entry, folder launches,
+  reprocessing and exact source links. correspondenceCockpit, decisionTableHost,
+  interactiveQuestionnairePanel, linkMvFlags and keQaApply exercise internal
+  watcher invalidation, a blocked flag reconciliation, flag linking and protection
+  of the full results. These introduce no new clinical decision or evidence rules.
+- list-discovery in authoring-kit/tests/query.test.ts checks the path search
+  and both locations in the entry. authoring-kit.test.ts, run-mcp-server.test.mjs
+  and mcp-server.test.mjs pin the full export. The single new test tag is
+  mv-case-authoring:selection-scope. No tags removed. The earlier audit metadata,
+  release versions, notes, flag picker assertion and stub reviewable correction
+  since the baseline provide no additional authoring guidance. Local filesystem
+  checks do not establish hosted lock or deployment behavior.
+
 ## 6.4.68 managed DTR and Case Examples, schema 2.56
 
 REFACTOR:grounded. Audit baseline 16dde79347a2d23032b44eeb443153f1b63a80bc.

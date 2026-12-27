@@ -9,10 +9,13 @@ Keep all examples in `src/cel/regression/**/*.cel` under one policy with its own
 files. Each file retains its library and its own facts. An invalid file or
 duplicate ID prevents selection even when that case is outside both lists.
 
-Create two regular UTF-8 files directly under `src/cel/mv/`. Use the exact
-lowercase names `default.json` for the baseline and `selected.json` for the
-current review list. A UTF-8 BOM is accepted. Each file contains only these
-two fields, for example
+Create two regular UTF-8 files using the exact lowercase paths below.
+
+- `src/cel/mv/default.json` holds the authored baseline used by Reset list.
+- `src/medical-validation/case-examples/selected.json` holds the reviewer’s
+  current selection within the Medical Validation save scope.
+
+A UTF-8 BOM is accepted. Each file contains only these two fields.
 
 ```json
 {"schemaVersion":1,"caseIds":["example-b","example-a"]}
@@ -40,7 +43,7 @@ tools before converting a policy.
 ### Edit the review list
 
 After installing the complete verified results, use the CRL SDK to edit
-`src/cel/mv/selected.json`. Read the working list when the reviewer opens it.
+`src/medical-validation/case-examples/selected.json`. Read the working list when the reviewer opens it.
 Pass that original order and the desired new order in one call.
 
 ```ts
@@ -81,11 +84,24 @@ checks coverage before delivery.
 
 If the result code is `conflict`, reload and reconcile the reviewer’s choices.
 For `busy`, wait for the other edit to finish. The API serializes cooperating
-edits with `src/cel/mv/.selected.lock` and replaces the list atomically.
+edits with `src/medical-validation/case-examples/.selected.lock` and replaces the list atomically.
 An outside writer can still race the final comparison. Finish editing before
 reprocessing, copying or packaging the policy. A crash or `lockWarning` may
 leave a lock. Check for an active editor before clearing an abandoned lock.
 An `ok` result with a warning means the edit succeeded.
+
+### Upgrade an existing pair of lists
+
+Use the updated authoring and MV tools together. With the policy closed,
+move `src/cel/mv/selected.json` byte-for-byte to
+`src/medical-validation/case-examples/selected.json` in the staged authoring copy.
+Leave the baseline, saved forms, case IDs, flags and review history in place.
+Preserve the working list on subsequent runs, including any cases the reviewer
+added or removed. Verify its order and save the move in the same change.
+
+MV can read the old pair but cannot edit the list until it is moved. If both
+locations contain a selection, stop and reconcile them before saving. A missing
+selection must be recovered from the existing policy, never reset silently.
 
 ### Upgrade a legacy policy
 

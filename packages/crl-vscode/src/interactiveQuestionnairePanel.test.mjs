@@ -85,6 +85,10 @@ test('an unrelated result write leaves a pending saved case active',async()=>{
  valid=false;
  ctx.notify({fsPath:join('example','tests','results','questionnaire-manifest-regression.json')});
  assert.equal(f.messages.at(-1).type,'savedCaseInvalid');
+ ctx.CASE_LIST_PATHS=(await import('@smile-digital-health/crl')).CASE_LIST_PATHS;
+ ctx.mvEditBusy=false;ctx.mvRevision=1;
+ ctx.notify({fsPath:join('example','src','medical-validation','case-examples','selected.json')});
+ assert.equal(ctx.mvRevision,2);assert.equal(rebuilt,true);
 });
 
 // @kit mv-case-authoring:saved-default

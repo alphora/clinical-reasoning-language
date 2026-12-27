@@ -29,9 +29,10 @@ check("resolves list paths, the policy folder and the MV folder to the first sel
   for(const [i,id] of ["aa","bb"].entries())writeFileSync(celPaths[i],readFileSync(celPaths[i],"utf8")+
     'fact "Subject": - name is "Test". - defined by "Patient".\ncase "Example": - id is "'+id+'". - subject is "Subject".\n');
   const mv=join(src,"cel/mv");mkdirSync(mv);
-  const lists=["default","selected"].map(name=>join(mv,name+".json"));
+  const lists=[join(mv,"default.json"),join(src,"medical-validation/case-examples/selected.json")];
+  mkdirSync(dirname(lists[1]),{recursive:true});
   for (const file of lists) writeFileSync(file,JSON.stringify({schemaVersion:1,caseIds:["bb","aa"]}));
-  for (const target of [artifact,mv,...lists]) assert.deepEqual(resolveLaunchTarget(target),{kind:"cel",celPath:celPaths[1]});
+  for (const target of [artifact,mv,join(src,"medical-validation"),...lists]) assert.deepEqual(resolveLaunchTarget(target),{kind:"cel",celPath:celPaths[1]});
   rmSync(celPaths[1]);
   assert.equal(mod.refreshReviewTarget(celPaths[1]),celPaths[1]); // invalid intermediate lists
   for (const file of lists) writeFileSync(file,JSON.stringify({schemaVersion:1,caseIds:["aa"]}));

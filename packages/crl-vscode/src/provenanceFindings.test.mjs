@@ -47,8 +47,9 @@ check("discovers the correct source anchor for a migrated regression case", () =
   }, anchors:{"a.txt":"other","b.txt":"matching"} });
   try {
     const path=join(dirname(celPath),"regression","mv","p.cel");
-    mkdirSync(join(dirname(celPath),"mv"),{recursive:true});
-    writeFileSync(join(dirname(celPath),"mv","selected.json"),JSON.stringify({schemaVersion:1,caseIds:["k1"]}));
+    const review=join(dirname(celPath),"../medical-validation/case-examples");
+    mkdirSync(review,{recursive:true});
+    writeFileSync(join(review,"selected.json"),JSON.stringify({schemaVersion:1,caseIds:["k1"]}));
     mkdirSync(dirname(path),{recursive:true});writeFileSync(path,'library "C". covers "P".');
     const d=discoverProvenance(path);
     assert.equal(d.status,"ok");

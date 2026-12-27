@@ -134,7 +134,7 @@ describe("Ordered review lists over regression", () => {
     const root = fixture();
     rmSync(join(root, "src/cel/mv"), { recursive: true });
     put(root, "src/cel/mv/default.json", list("a", "extra"));
-    put(root, "src/cel/mv/selected.json", list("b", "extra", "a"));
+    put(root, "src/medical-validation/case-examples/selected.json", list("b", "extra", "a"));
     const a = cel("Clinical", "a");
     const extraCase = (id: string) => a.slice(a.indexOf("case ")).replace("Same display name", "Example " + id).replace('"a".', '"' + id + '".');
     put(root, "src/cel/regression/nested/clinical.cel", a + extraCase("b") + extraCase("inactive"));
@@ -151,7 +151,7 @@ describe("Ordered review lists over regression", () => {
   });
   // @kit mv-case-authoring:list-format
   it("accepts a BOM, rejects duplicate fields, aliases, uppercase names and oversized lists", () => {
-    const root = listed(), file = join(root, "src/cel/mv/selected.json");
+    const root = listed(), file = join(root, "src/medical-validation/case-examples/selected.json");
     writeFileSync(file, "\ufeff" + list("extra"));
     expect(order(suite(root))).toEqual(["extra"]);
     writeFileSync(file, '{"schemaVersion":1,"caseIds":["a"],"caseIds":["b"]}');
@@ -162,12 +162,12 @@ describe("Ordered review lists over regression", () => {
     linkSync(file, join(root, "link.json"));
     expect(resolveCelSuite(root).ok).toBe(false);
     rmSync(file);
-    put(root, "src/cel/mv/Selected.json", list("extra"));
+    put(root, "src/medical-validation/case-examples/Selected.json", list("extra"));
     expect(resolveCelSuite(root).ok).toBe(false);
   });
   it("does not mistake unrelated legacy metadata for an MV list or a pair in regression for empty MV", () => {
     const root = listed();
-    for (const name of ["default", "selected"]) rmSync(join(root, "src/cel/mv/" + name + ".json"));
+    for (const file of ["src/cel/mv/default.json", "src/medical-validation/case-examples/selected.json"]) rmSync(join(root, file));
     put(root, "src/cel/mv/notes.json", "{}");
     expect(suite(root).files).toEqual([]);
     for (const name of ["default", "selected"]) put(root, "src/cel/regression/" + name + ".json", list("extra"));
@@ -200,7 +200,7 @@ describe("Ordered review lists over regression", () => {
     for (const selected of emitCelSuite(mv, clock).result.emittedCases) {
       expect(selected).toEqual(physical.find(c => c.caseId === selected.caseId));
     }
-    put(root, "src/cel/mv/selected.json", list("b"));
+    put(root, "src/medical-validation/case-examples/selected.json", list("b"));
     expect(suite(root).files).toHaveLength(1);
     expect(order(suite(root, "regression"))).toEqual(order(all));
   });
@@ -212,7 +212,7 @@ describe("Ordered review lists over regression", () => {
   });
   // @kit mv-case-authoring:complete-list-pair
   it("refuses mixed, missing, linked, or invalid unselected cases before projection", () => {
-    const root = listed(), selected = join(root, "src/cel/mv/selected.json");
+    const root = listed(), selected = join(root, "src/medical-validation/case-examples/selected.json");
     const mixed = put(root, "src/cel/mv/legacy.cel", cel("Legacy", "legacy"));
     expect(resolveCelSuite(root).ok).toBe(false);
     rmSync(mixed);
@@ -222,7 +222,7 @@ describe("Ordered review lists over regression", () => {
     symlinkSync(dir, selected, process.platform === "win32" ? "junction" : "dir");
     expect(resolveCelSuite(root).ok).toBe(false);
     rmSync(selected);
-    put(root, "src/cel/mv/selected.json", list("a"));
+    put(root, "src/medical-validation/case-examples/selected.json", list("a"));
     const file = join(dir, "clinical.cel"), text = readFileSync(file, "utf8");
     for (const invalid of [text.replace("Example inactive", "Same display name"), text.replace('- id is "inactive".', ""),
       text.replace('"inactive".', '"k1".'), text.replace('"inactive".', '"extra".'), "not CEL"]) {

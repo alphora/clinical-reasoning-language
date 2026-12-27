@@ -79,9 +79,9 @@ it("warns only on selected examples even when validation starts with a physical 
   mkdirSync(regression);
   const anchor = join(regression, "examples.cel");
   writeFileSync(anchor, original + original.slice(original.indexOf("case ")).replace("Clinical route", "Other").replace("clinical-route", "other"));
-  for (const name of ["default", "selected"]) {
-    writeFileSync(join(projectRoot, "src/cel/mv", name + ".json"), JSON.stringify({ schemaVersion: 1, caseIds: [name === "selected" ? "other" : "clinical-route"] }));
-  }
+  mkdirSync(join(projectRoot, "src/medical-validation/case-examples"), { recursive: true });
+  writeFileSync(join(projectRoot, "src/cel/mv/default.json"), JSON.stringify({ schemaVersion: 1, caseIds: ["clinical-route"] }));
+  writeFileSync(join(projectRoot, "src/medical-validation/case-examples/selected.json"), JSON.stringify({ schemaVersion: 1, caseIds: ["other"] }));
   const checked = validateCelCommand(anchor);
   expect(checked.errors).toEqual([]);
   expect(checked.warnings.filter(d => d.kind === "mv-off-path-data")).toMatchObject([{ message: expect.stringContaining("(other)") }]);

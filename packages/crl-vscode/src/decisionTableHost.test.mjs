@@ -350,7 +350,11 @@ test('flag membership follows committed changes and retries a blocked removal wi
  function rebuild(){}
  function saveFlag(dir,f){saved.push(f);}
  function loadStoredFlags(){return {flags:flagsList};}
- function writeReviewerList(next){if(blocked)throw Error('busy');reviewLists.selected=next;}
+ function writeReviewerList(next){
+   if(typeof blocked==='function')blocked(next);
+   else if(blocked)throw Error('busy');
+   reviewLists.selected=next;
+ }
  `,`return {saved,warnings,reviewLists,sync(flags,lock=false){blocked=lock;flagsList=flags;reconcileCaseFlags('flags',flags);}}`,
  {flagSelection,rememberFlagSelection,isDeepStrictEqual});
  const flag={id:'check',category:'validation',fields:{'mv-case-id':'b'}};
@@ -368,10 +372,37 @@ test('flag membership follows committed changes and retries a blocked removal wi
  h.sync([edited]);
  assert.equal(h.saved.length,0,'reconciling ownership never rewrites observed flags');
  h.sync([],true);
+ assert.match(h.warnings.at(-1),/flag was removed.*still on the review list.*busy/);
+ assert.deepEqual(h.reviewLists.selected,['a','b']);
+ // REFACTOR:grounded: an older policy can save the flag removal, but only the author can move its selection.
+ const {editSelectedCases}=await import('@smile-digital-health/crl');
+ const {mkdirSync,mkdtempSync,rmSync,writeFileSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const root=mkdtempSync(join(tmpdir(),'legacy-flag-'));
+ try {
+   for(const dir of ['src/crl','src/cel/mv','src/cel/regression'])mkdirSync(join(root,dir),{recursive:true});
+   writeFileSync(join(root,'package.json'),JSON.stringify({name:'example',version:'1.0.0'}));
+   writeFileSync(join(root,'src/crl/policy.crl'),'library "Policy".\n');
+   writeFileSync(join(root,'src/cel/regression/examples.cel'),'library "Examples".\ncovers "Policy".\n'+
+     'fact "Subject":\n- name is "Test".\n- defined by "Patient".\n'+
+     ['a','b'].map(id=>'case "'+id+'":\n- id is "'+id+'".\n- subject is "Subject".\n').join(''));
+   const legacy=join(root,'src/cel/mv/selected.json');
+   const data=JSON.stringify({schemaVersion:1,caseIds:['a','b']});
+   writeFileSync(legacy,data);
+   writeFileSync(join(root,'src/cel/mv/default.json'),JSON.stringify({schemaVersion:1,caseIds:['a']}));
+   h.sync([],caseIds=>{
+     const result=editSelectedCases(root,{expectedCaseIds:h.reviewLists.selected,caseIds});
+     if(!result.ok)throw Error(result.reason);
+   });
+   assert.match(h.warnings.at(-1),/flag was removed.*still on the review list.*read-only.*upgraded/);
+   assert.equal(readFileSync(legacy,'utf8'),data);
+   assert.equal(h.saved.length,0,'the removed flag is never recreated');
+ }finally{rmSync(root,{recursive:true,force:true});}
  assert.deepEqual(h.reviewLists.selected,['a','b']);
  h.sync([]);
  assert.deepEqual(h.reviewLists.selected,['a']);
- assert.equal(h.warnings.length,2);
+ assert.equal(h.warnings.length,3);
 });
 
 test('only an explicit case owns a tree action and a saved form stays with the reviewer during table exploration',()=>{

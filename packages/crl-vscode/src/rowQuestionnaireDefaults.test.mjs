@@ -22,12 +22,12 @@ function isolated(t) {
 
 it('opens two saved Bleph cases and adds a control from the other file without altering the baseline',t=>{
  const {copy,policy}=isolated(t);
- copy('src/cel');
+ copy('src/cel');copy('src/medical-validation/case-examples');
  copy('tests/results');
  const baseline=join(policy,'src/cel/mv/default.json');
  const bytes=readFileSync(baseline,'utf8');
  // Isolate the starting selection from changes made in the F5 window.
- writeFileSync(join(policy,'src/cel/mv/selected.json'),bytes);
+ writeFileSync(join(policy,'src/medical-validation/case-examples/selected.json'),bytes);
  const ids=JSON.parse(bytes).caseIds;
  const other='mixed-session-upper-met';
  expect(ids).not.toContain(other);
@@ -47,7 +47,7 @@ it('opens two saved Bleph cases and adds a control from the other file without a
  const scenarios=buildSuiteExecutionModel(current).scenarios.scenarios;
  expect(scenarios.map(s=>s.case.caseId)).toEqual(order);
  // Both metadata files launch the current selection, including a control from the other library.
- for(const entry of [policy,baseline,join(policy,'src/cel/mv/selected.json')]){
+ for(const entry of [policy,baseline,join(policy,'src/medical-validation/case-examples/selected.json')]){
   expect(resolveLaunchTarget(entry)).toEqual({kind:'cel',celPath:join(policy,'src/cel/regression/medical-validation.cel')});
  }
  expect(()=>prepareInteractivePolicy(policy,{date:'2026-10-08'})).toThrow(/package crl.date/);
@@ -68,7 +68,7 @@ it('opens two saved Bleph cases and adds a control from the other file without a
 
 it('keeps the DTR search filter when policy definitions are stale',t=>{
  const {copy,policy}=isolated(t);
- copy('src/cel');copy('tests/results');
+ copy('src/cel');copy('src/medical-validation/case-examples');copy('tests/results');
  const manifest=join(policy,'tests/results/questionnaire-manifest-regression.json');
  const data=JSON.parse(readFileSync(manifest,'utf8'));
  data.provenance.definitionClosureSha256='0'.repeat(64);
@@ -87,7 +87,7 @@ it('keeps the DTR search filter when policy definitions are stale',t=>{
 // REFACTOR:grounded: real artifacts and list edits, including a replacement that is itself valid.
 it('isolates damaged answers while binding the displayed answers to the current case',t=>{
  const {copy,policy}=isolated(t);
- copy('src/cel');copy('tests/results');
+ copy('src/cel');copy('src/medical-validation/case-examples');copy('tests/results');
  const manifest=join(policy,'tests/results/questionnaire-manifest-regression.json');
  const data=JSON.parse(readFileSync(manifest,'utf8'));
  const keep='upper-pseudo-mrd-met', damaged='ptosis-mrd-met', extra='mixed-session-upper-met';

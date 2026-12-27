@@ -324,7 +324,7 @@ describe("authoring-kit — getAuthoringKit", () => {
     expect(kit).not.toHaveProperty("useCase");
     expect(kit).not.toHaveProperty("stage");
     expect(kit).not.toHaveProperty("chain");
-    expect(kit.schemaVersion).toBe("2.56");
+    expect(kit.schemaVersion).toBe("2.57");
     expect(kit.summary).toMatch(/Local decision support/);
   });
 
@@ -679,8 +679,8 @@ describe("authoring-kit — getAuthoringKit", () => {
   // There is no longer a way to re-pin that looks like routine test maintenance.
   it("the full content hash stays pinned for its kit version", () => {
     const kit = getAuthoringKit();
-    expect(kit.schemaVersion).toBe("2.56");
-    expect(kit.contentHash).toBe("0c31b4d6b2a8fc360e4095a121ff8d7ea498881fc3e7a5f92de996a5f70bef80");
+    expect(kit.schemaVersion).toBe("2.57");
+    expect(kit.contentHash).toBe("a1a25b69a79f93aad4d2f29ce8e69e5286edccbc5aad0e9ba5845599469db096");
   });
 
   // @kit named-answer-options:system-limit

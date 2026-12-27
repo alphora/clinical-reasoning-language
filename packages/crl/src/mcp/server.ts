@@ -680,7 +680,7 @@ export function createServer(): McpServer {
       title: "Emit FHIR Instance Resources from CEL",
       description:
         "Emit supported FHIR instance resources for each CEL (Case Example Language) case. Repeated emitting identities can invalidate a case; repeated Patient references do not add Patients. Inspect diagnostics and the returned resource/case manifests. " +
-        "Pass an absolute policy directory or CEL file. Case lists select the IDs in src/cel/mv/selected.json across the regression inventory. Legacy policies select all src/cel/mv CEL and refuse regression inputs. Unclassified files are refused. Each file independently covers the same CRL root. Failed validation preserves previous output. " +
+        "Pass an absolute policy directory or CEL file. Case lists select the IDs in src/medical-validation/case-examples/selected.json across the regression inventory. Legacy policies select all src/cel/mv CEL and refuse regression inputs. Unclassified files are refused. Each file independently covers the same CRL root. Failed validation preserves previous output. " +
         "Returns a SUMMARY envelope by default: " +
         "`{ success, caseCount, resourceCount, caseManifest:[{caseSlug, librarySlug, resourceCount}], resourceManifest:[{caseSlug, resourceType, id, outputPath}], diagnostics }`. " +
         "Pass `includeResources: true` to also receive the full `emittedCases[]` array (each case's full FHIR JSON bodies). " +

@@ -100,7 +100,7 @@ export function inspectCelSuite(inputPath: string, purpose: CelSuitePurpose, val
     const celRoot = join(policySrc, "cel"), mvRoot = join(celRoot, "mv"), regressionRoot = join(celRoot, "regression");
     if (!existsSync(mvRoot)) return failure("layout", "Missing src/cel/mv. Create the MV folder and classify the policy's CEL cases before normal emission.", input);
     let lists: ReturnType<typeof readCaseLists>;
-    try { lists = readCaseLists(mvRoot); }
+    try { lists = readCaseLists(policySrc); }
     catch (error) { return failure("selection", (error as Error).message, mvRoot); }
     const role = celSuiteRole(input, policySrc);
     if (stat.isFile()) {

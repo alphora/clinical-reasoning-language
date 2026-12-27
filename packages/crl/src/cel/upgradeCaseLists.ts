@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { applyEdits, findNodeAtLocation, parseTree, type Edit, type Node } from "jsonc-parser";
 import { parseAnchorMeta, parseProvenanceArtifact } from "../provenance/loadArtifact";
 import { classifyDerivedFrom, metaPathForAnchor } from "../provenance/derivedFromPolicy";
-import { parseCaseList } from "./caseLists";
+import { CASE_LIST_PATHS, parseCaseList } from "./caseLists";
 import { pathWithin, resolveCelSuite, type CelSuite, type CelSuiteFile } from "./suite";
 import { validateCEL } from "./validator";
 
@@ -200,7 +200,8 @@ export function upgradeCaseLists(project: string, out: string): CaseListUpgrade 
       write(moved.get(key) ?? key,links.get(key) ?? bytes);
     }
     const list = Buffer.from(JSON.stringify({schemaVersion:1,caseIds},null,2)+"\n");
-    for (const name of ["default","selected"]) write("src/cel/mv/"+name+".json",list);
+    write("src/" + CASE_LIST_PATHS.default, list);
+    write("src/" + CASE_LIST_PATHS.selected, list);
     const migrated = suite(stage,"regression");
     const current = indexCases(migrated);
     if (original.size!==current.size || [...original].some(([id,f]) => current.get(id)?.sourceFile !== (moved.get(f.sourceFile) ?? f.sourceFile)) ||

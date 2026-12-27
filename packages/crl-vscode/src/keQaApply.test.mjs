@@ -44,7 +44,8 @@ test('KE wording update cannot generate a partial result tree before list instal
     .replace('case "Selected":','case "Selected": - id is "selected".')
     .replace('case "Unanswered":','case "Unanswered": - id is "unanswered".'));
   rmSync(f.cel);
-  for(const name of ['default','selected'])writeFileSync(join(f.root,'src/cel/mv',name+'.json'),JSON.stringify({schemaVersion:1,caseIds:['selected']}));
+  mkdirSync(join(f.root,'src/medical-validation/case-examples'),{recursive:true});
+  for(const file of ['src/cel/mv/default.json','src/medical-validation/case-examples/selected.json'])writeFileSync(join(f.root,file),JSON.stringify({schemaVersion:1,caseIds:['selected']}));
   const before=snapshot(f.root);
   await assert.rejects(()=>f.call('apply',{produce:()=>assert.fail('unexpected regeneration')}),/full regression inventory/);
   assert.deepEqual(snapshot(f.root),before);

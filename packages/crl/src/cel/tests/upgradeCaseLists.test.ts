@@ -70,6 +70,8 @@ it("stages all original cases, ordered MV IDs and history while changing only qu
   expect(readFileSync(join(copy,"src/cel/regression/mv/a/one.cel"))).toEqual(readFileSync(join(root,"src/cel/mv/a/one.cel")));
   expect(existsSync(join(copy,"tests/results"))).toBe(false);
   expect(existsSync(join(copy,"tests/data/fhir"))).toBe(false);
+  expect(existsSync(join(copy,"src/cel/mv/selected.json"))).toBe(false);
+  expect(readFileSync(join(copy,"src/medical-validation/case-examples/selected.json"))).toEqual(readFileSync(join(copy,"src/cel/mv/default.json")));
   const selected=resolveCelSuite(copy);
   if(!selected.ok)throw Error(JSON.stringify(selected.diagnostics));
   expect(selected.suite.caseLists).toMatchObject({default:["alpha","beta"],selected:["alpha","beta"]});

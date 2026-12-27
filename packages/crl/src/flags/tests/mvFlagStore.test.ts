@@ -24,6 +24,7 @@ test("flag requirements preserve every linked record and deduplicate case IDs in
   saveFlag(dir, mkFlag("ke", {category:"extraction", tag:"customer-confirmable"}));
   expect(readFlagCaseRequirements(root)).toEqual({ ok: true, caseIds: ["z", "a", "unknown"], flags });
   expect(existsSync(join(root, "src/cel/mv/selected.json"))).toBe(false);
+  expect(existsSync(join(root, "src/medical-validation/case-examples/selected.json"))).toBe(false);
   saveFlag(join(root, ".crl/flags"), mkFlag("stranded"));
   expect(readFlagCaseRequirements(root)).toMatchObject({ ok: false, reason: expect.stringContaining("legacy") });
 });

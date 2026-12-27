@@ -21,7 +21,7 @@ describe("one authoring kit: discovery and complete guidance", () => {
 
   // @kit mv-case-authoring:list-discovery
   it("finds both review lists, the upgrade command and the native qualification path",()=>{
-    for(const [term,id] of [["selected.json","mv-case-authoring"],["default.json","mv-case-authoring"],
+    for(const [term,id] of [["src/medical-validation/case-examples/selected.json","mv-case-authoring"],["selected.json","mv-case-authoring"],["default.json","mv-case-authoring"],
       ["crl-upgrade-case-lists","mv-case-authoring"],["editSelectedCases","mv-case-authoring"],["evidenceBatchMiB","produce-results"],["verifyRegressionResults","produce-results"],
       ["crl.date","produce-results"],["publication date","produce-results"],["crl-run-regression","produce-results"],
       ["test-only","mv-case-authoring"],["src/cel/regression/tests/","mv-case-authoring"],
@@ -34,6 +34,8 @@ describe("one authoring kit: discovery and complete guidance", () => {
       return item.entries.find((e:any)=>e.id==="rule:"+id).content.rule;
     };
     const selection=rule("mv-case-authoring");
+    expect(selection).toContain("src/cel/mv/default.json (authored baseline)");
+    expect(selection).toContain("src/medical-validation/case-examples/selected.json (active review)");
     expect(selection).toContain("expectedDefaultCaseIds");
     expect(selection).toContain("reviewable.has(caseId)");
     expect(rule("produce-results")).toContain("--native --dtr");
