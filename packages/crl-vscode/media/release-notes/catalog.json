@@ -384,6 +384,19 @@
           "description": "The FHIR Questionnaire highlights only open flags. The Decision Tree case picker counts every flag linked to each case, including resolved flags, just like Case Reviewer."
         }
       ]
+    },
+    {
+      "version": "6.4.69",
+      "title": "Keep your Case Examples with your review",
+      "features": [
+        {
+          "title": "Save your case list in Medical Validation",
+          "description": "When you add or remove a Case Example, your list now saves with your review. After saving, you can switch policies and return to the same list. Reset list brings back the default cases and keeps cases linked to flags.",
+          "image": "case-reviewer.png",
+          "alt": "Case Reviewer showing seven open Met examples with the third case selected and verdicts on the right.",
+          "caption": "Use Search Case Examples to add a case or Remove to take it off your list."
+        }
+      ]
     }
   ]
 }

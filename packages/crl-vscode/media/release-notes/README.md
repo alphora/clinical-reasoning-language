@@ -1,8 +1,18 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.68.
+Updates since CRL 6.4.41 through 6.4.69.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.69 — Keep your Case Examples with your review
+
+### Save your case list in Medical Validation
+
+When you add or remove a Case Example, your list now saves with your review\. After saving, you can switch policies and return to the same list\. Reset list brings back the default cases and keeps cases linked to flags\.
+
+![Case Reviewer showing seven open Met examples with the third case selected and verdicts on the right\.](case-reviewer.png)
+
+Use Search Case Examples to add a case or Remove to take it off your list\.
 
 ## 6.4.68 — Check whether the questionnaire is complete
 
