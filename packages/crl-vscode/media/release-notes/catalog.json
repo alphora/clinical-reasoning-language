@@ -410,6 +410,16 @@
           "caption": "The local questions end here. Review continues in RX-104."
         }
       ]
+    },
+    {
+      "version": "6.4.71",
+      "title": "Review cases that pause for an answer",
+      "features": [
+        {
+          "title": "Keep the unanswered question available",
+          "description": "Fixed a problem saving a case when an earlier check read an unanswered choice on a form without groups or repeats. The question stays blank so you can review the earlier answers and continue."
+        }
+      ]
     }
   ]
 }

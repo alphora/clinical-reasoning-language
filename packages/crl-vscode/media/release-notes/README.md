@@ -1,8 +1,14 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.70.
+Updates since CRL 6.4.41 through 6.4.71.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.71 — Review cases that pause for an answer
+
+### Keep the unanswered question available
+
+Fixed a problem saving a case when an earlier check read an unanswered choice on a form without groups or repeats\. The question stays blank so you can review the earlier answers and continue\.
 
 ## 6.4.70 — See where a case continues
 
