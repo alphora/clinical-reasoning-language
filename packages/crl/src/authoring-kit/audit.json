@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "6f5eec2ae6ff723fe37f34e57e257557de3ed336",
-  "auditedSchemaVersion": "2.57",
-  "auditedContentHash": "a1a25b69a79f93aad4d2f29ce8e69e5286edccbc5aad0e9ba5845599469db096",
-  "scope": "Schema 2.57 moves the working Case Examples list to Medical Validation and retains the authored defaults in CEL. Covers legacy reads, review writes and flag reconciliation, fixture upgrades, authoring guidance and the split paths. Hosted deployment and customer migration are outside this audit.",
+  "auditedRevision": "c021836996ab63121998da2c0df11b02c9ae60b5",
+  "auditedSchemaVersion": "2.58",
+  "auditedContentHash": "eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c",
+  "scope": "Schema 2.58 covers submitted definitionCanonical handoffs, preservation of the native response status, selection and saved review, and the tree and questionnaire display. Local synthetic native, browser and SDK checks cover the verified exception and the final determination controls. Hosted qualification and customer migration are outside this audit.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }

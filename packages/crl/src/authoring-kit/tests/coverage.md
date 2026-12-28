@@ -1,7 +1,7 @@
 ## Verified local handoffs, schema 2.58
 
 REFACTOR:grounded. Audit baseline 6f5eec2ae6ff723fe37f34e57e257557de3ed336.
-Audited revision pending the reviewed handoff content commit.
+Audited revision c021836996ab63121998da2c0df11b02c9ae60b5.
 Content eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c.
 A final determination requires a completed form. The local end of a verified
 definitionCanonical route can retain its in-progress response. A handoff
