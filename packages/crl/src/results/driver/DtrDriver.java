@@ -165,13 +165,90 @@ final class DtrDriver {
         }
     }
 
+    // REFACTOR:grounded. Only compiler-generated passive transport slots can
+    // acquire a spurious "Current answer" action from an untouched blank.
+    private static boolean retention(PlanDefinition.PlanDefinitionActionComponent action, String kind) {
+        if (action.getCondition().size() != 1) return false;
+        var expression = action.getConditionFirstRep().getExpression();
+        return "text/cql-identifier".equals(expression.getLanguage()) && expression.hasExpression()
+            && expression.getExpression().matches("CRL retention " + kind + " [0-9a-f]{64}");
+    }
+
+    private Set<String> passiveProfiles(Bundle first) {
+        Set<String> profiles = new HashSet<>();
+        var plans = resources(definitions, PlanDefinition.class);
+        for (var group : resources(first, RequestGroup.class)) {
+            if (group.getInstantiatesCanonical().size() != 1 || !subject.equals(group.getSubject().getReference())) continue;
+            String canonical = group.getInstantiatesCanonical().get(0).getValue();
+            var matches = plans.stream().filter(p -> p.hasUrl() &&
+                (p.getUrl() + (p.hasVersion() ? "|" + p.getVersion() : "")).equals(canonical)).toList();
+            if (matches.size() != 1) continue;
+            // A called decision has its own retention siblings. Only its evaluated
+            // reach predicates with no current answer can gain a presence child.
+            Set<String> reached = new HashSet<>();
+            for (var action : group.getAction()) {
+                if (action.hasAction() || action.getCondition().size() != 1) continue;
+                var condition = action.getConditionFirstRep();
+                var values = condition.getExtensionsByUrl("http://hl7.org/fhir/uv/cpg/StructureDefinition/cpg-action-condition-result");
+                if (values.size() == 1 && values.get(0).getValue() instanceof BooleanType value
+                    && Boolean.TRUE.equals(value.getValue()) && condition.hasExpression())
+                    reached.add(condition.getExpression().getExpression());
+            }
+            collectPassiveProfiles(matches.get(0), reached, profiles);
+        }
+        return profiles;
+    }
+
+    private static void collectPassiveProfiles(PlanDefinition definition, Set<String> reached, Set<String> profiles) {
+        for (var reach : definition.getAction()) {
+            if (!retention(reach, "reach") || reach.getAction().size() != 1) continue;
+            if (!reached.contains(reach.getConditionFirstRep().getExpression().getExpression())) continue;
+            var presence = reach.getActionFirstRep();
+            if (!retention(presence, "presence") || presence.getAction().size() != 1) continue;
+            var inputs = presence.getActionFirstRep().getInput();
+            if (inputs.size() == 1 && inputs.get(0).getProfile().size() == 1)
+                profiles.add(inputs.get(0).getProfile().get(0).getValue().split("[|]", 2)[0]);
+        }
+    }
+
+    // The automatic submission has no edits. A blank with no retired source
+    // must not assert a new valueless Observation. Keep the full Questionnaire
+    // so the service can ask the question again. Never infer a user clear here.
+    private static void omitUntouched(Questionnaire form, QuestionnaireResponse qr, Set<String> candidates) {
+        String extract = "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-definitionExtract";
+        if (candidates.isEmpty() || form.hasExtension(extract)) return;
+        Map<String, Questionnaire.QuestionnaireItemComponent> questions = new HashMap<>();
+        Set<String> profiles = new HashSet<>(), links = new HashSet<>();
+        for (var q : form.getItem()) {
+            if (q.getRepeats() || q.hasItem() || !q.hasLinkId() || questions.put(q.getLinkId(), q) != null) return;
+            if (q.hasDefinition() && !profiles.add(q.getDefinition().split("[|#]", 2)[0])) return;
+        }
+        for (var item : qr.getItem()) {
+            if (!links.add(item.getLinkId()) || item.hasItem() || item.getAnswer().stream().anyMatch(a -> a.hasItem())) return;
+        }
+        qr.getItem().removeIf(item -> {
+            var q = questions.get(item.getLinkId());
+            if (q == null || q.getType() != Questionnaire.QuestionnaireItemType.CHOICE || q.hasInitial()
+                || item.hasExtension() || item.hasModifierExtension() || !item.getAnswer().isEmpty()
+                || !q.hasDefinition() || !q.getDefinition().equals(item.getDefinition())
+                || !q.getDefinition().endsWith("#Observation.value[x]")) return false;
+            var bindings = q.getExtensionsByUrl(extract);
+            if (bindings.size() != 1 || !(bindings.get(0).getValue() instanceof CanonicalType binding)) return false;
+            return binding.hasValue() && (binding.getValue() + "#Observation.value[x]").equals(q.getDefinition())
+                && candidates.contains(binding.getValue().split("[|]", 2)[0]);
+        });
+    }
+
     private QuestionnaireResponse next(QuestionnaireResponse qr, String[][] owners) {
         // For a saved case, only the package service knows which defaults were
         // presented. Interactive callers have already retired previously shown facts.
         Bundle repo = definitions.copy();
         repo.getEntry().removeIf(e -> e.getResource() instanceof Questionnaire);
         Set<String> profiles = new HashSet<>();
-        presented(((Questionnaire) qr.getContained().get(0)).getItem(), profiles);
+        Questionnaire form = (Questionnaire) qr.getContained().get(0);
+        presented(form.getItem(), profiles);
+        Set<String> untouched = owners == null ? null : passiveProfiles(decision);
+        decision = null;
         if (owners != null) require(owners.length == data.getEntry().size(), "Source inventory mismatch");
         for (int i = 0; i < data.getEntry().size(); i++) {
             var entry = data.getEntry().get(i);
@@ -182,10 +259,15 @@ final class DtrDriver {
             if (projected || (owners != null && Arrays.stream(owners[i]).anyMatch(profiles::contains))) {
                 require(owners == null || Arrays.stream(owners[i]).allMatch(profiles::contains),
                     "A presented answer also supplies a separate check");
+                if (owners != null) {
+                    untouched.removeAll(Arrays.asList(owners[i]));
+                    for (var profile : r.getMeta().getProfile()) untouched.remove(profile.getValue().split("[|]", 2)[0]);
+                }
                 continue;
             }
             repo.addEntry(entry.copy());
         }
+        if (owners != null) omitUntouched(form, qr, untouched);
         qr.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.INPROGRESS);
         if (!qr.hasAuthored()) qr.setAuthored(new Date());
         // Crossing the FHIR wire resolves contained references just as in the real client.
@@ -221,7 +303,7 @@ final class DtrDriver {
                 response = start();
                 if (operation.equals("--dtr-case")) {
                     first = decision;
-                    decision = null;
+                    require(first != null, "No package evaluation");
                     var owners = new com.fasterxml.jackson.databind.ObjectMapper()
                         .readValue(new java.io.File(repoFile + ".sources"), String[][].class);
                     response = next(response, owners);

@@ -1,3 +1,31 @@
+## Untouched blanks in saved interviews, schema 2.58
+
+REFACTOR:grounded. Audit baseline c021836996ab63121998da2c0df11b02c9ae60b5.
+The target is the reviewed driver and native regression commit for 6.4.71.
+Content eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c.
+
+- Existing guidance sufficient for produce-results, interactive-questionnaire
+  and mv-case-authoring. A saved interview may pause at an unanswered question.
+  DtrDriver.java, its compiled class and ApplyDriver.build.json correct automatic
+  submission of an untouched blank that an earlier check reads passively.
+  The native-batch-evidence and apply-session documentation explains the boundary.
+  No new syntax, source binding, completion rule or action comparison.
+- The new untagged native-acceptance/saved-passive-pause.cjs reuses the
+  progressive synthetic interview. Missing A and B must remain editable at a
+  pause, a supplied valueless A keeps its retention action, uncertain B still
+  completes and a lost prerequisite must fail. These exercise transport of
+  existing examples. No author guidance relies on the wire representation.
+- Existing guidance sufficient for the saved-form comparison. The untagged
+  upgradeQuestionnaires.test.ts control matches a reordered response in
+  upgradeQuestionnaires.ts by unique link and definition on a flat form.
+  Question order, repeated occurrences and typed answers must still agree.
+- The prior audit and coverage stamp, version manifests, lockfile, bundled
+  notes and handoff image are metadata and presentation. The flowPaneHtml
+  hover change and canonicalTerminal, flagWorkflowHost and mcp-server test
+  changes cover display and test setup. They change no authored claim.
+  No kit tag was added, lost or left without its owning assertion. The
+  reviewed scope excludes hosted replay and customer conversion.
+
 ## Verified local handoffs, schema 2.58
 
 REFACTOR:grounded. Audit baseline 6f5eec2ae6ff723fe37f34e57e257557de3ed336.

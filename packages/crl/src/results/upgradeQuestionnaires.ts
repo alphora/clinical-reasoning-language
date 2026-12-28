@@ -22,9 +22,29 @@ function items(list: unknown): unknown[] {
   }));
 }
 
+// Smile can append a blank after a populated sibling. Only match by linkId
+// for a flat one-to-one binding. Never reorder the captured data itself.
+function flatAnswers({q,qr}: SavedPair) {
+  if (!Array.isArray(q.item) || !Array.isArray(qr.item) || q.item.length !== qr.item.length) return;
+  const byId = new Map(qr.item.map(item => [item.linkId, item]));
+  const ordered = [];
+  for (const question of q.item) {
+    const id = question.linkId;
+    const response = byId.get(id);
+    if (typeof id !== 'string' || !id || !response || question.repeats || question.item ||
+        question.type === 'group' || response.definition !== question.definition || response.item ||
+        response.answer?.some((answer: Record<string,unknown>) => answer.item)) return;
+    ordered.push(response);
+    byId.delete(id);
+  }
+  return ordered;
+}
+
 export function sameForm(before: SavedPair, after: SavedPair): boolean {
-  return isDeepStrictEqual(items(before.q.item),items(after.q.item)) &&
-    isDeepStrictEqual(items(before.qr.item),items(after.qr.item));
+  if (!isDeepStrictEqual(items(before.q.item),items(after.q.item))) return false;
+  const a = flatAnswers(before), b = flatAnswers(after);
+  return a && b ? isDeepStrictEqual(items(a),items(b))
+                : isDeepStrictEqual(items(before.qr.item),items(after.qr.item));
 }
 
 export async function upgradeQuestionnaires(project:string, stage:boolean) {

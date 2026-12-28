@@ -4,6 +4,13 @@
 
 ### Local DTR sessions
 
+An interactive clear sends the item without an answer. During automatic
+submission of a saved case, the driver can omit an untouched blank choice
+that a passive check reached without a current answer. This applies to flat,
+non-repeating forms with unique bindings, when no source for that choice was
+removed. The service still gets the full Questionnaire and determines the next
+question. Explicit clears and supplied valueless answers keep their meaning.
+
 MV uses `applySession` with `questionnaireOperation: "questionnaire-package"` for Start and `"next-question"` for Continue. Omit the field for direct apply. Require the corresponding operation on a successful result when calling an older SDK. A missing service gives `dtr-unavailable` and an unknown operation gives `questionnaire-operation`. There is no implicit fallback.
 
 Provide the original licensed `cdr-prior-auth-dtr-2026.11.R01.jar` via `CRL_DTR_JAR` or next to the engine (SHA-256 `3ef27b610b7413e45d580d49d094890d62b80ebdbef8685e26a58136439eed7b`). The adapter build also uses that environment variable. Only the adapter ships with CRL. No server, PAS or network lookup is involved.

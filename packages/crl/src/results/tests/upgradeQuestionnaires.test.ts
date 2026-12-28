@@ -162,6 +162,24 @@ it('allows a service status change while preserving the complete ordered form an
   }
 });
 
+it('pairs a returned blank by linkId without changing question or occurrence order',()=>{
+  const blank = {linkId:'1', definition:'a#Observation.value[x]'};
+  const answered = {linkId:'2', definition:'b#Observation.value[x]', answer:[{valueBoolean:false}]};
+  const q = {item:[{...blank,type:'choice'}, {linkId:'2',definition:answered.definition,type:'boolean'}]};
+  const original = {q,qr:{item:[blank,answered]}};
+  const returned = {q,qr:{item:[answered,blank]}};
+  expect(sameForm(original,returned)).toBe(true);
+  expect(returned.qr.item[0]).toBe(answered);
+  expect(sameForm(original,{...returned,q:{item:[...q.item].reverse()}})).toBe(false);
+  for(const item of [
+    [answered], [answered,answered], [answered,{...blank,definition:'other'}],
+    [{...answered,answer:[{valueBoolean:true}]},blank],
+    [{...answered,linkId:'1'},{...blank,linkId:'2'}]
+  ]) expect(sameForm(original,{q,qr:{item}})).toBe(false);
+  const repeated = {item:q.item.map(item=>({...item,repeats:true}))};
+  expect(sameForm({...original,q:repeated},{...returned,q:repeated})).toBe(false);
+});
+
 it('refuses missing and unrecognized sidecars before starting Smile',()=>{
   const root=mkdtempSync(join(tmpdir(),'crl-dtr-sidecar-'));
   try {

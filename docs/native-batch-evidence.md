@@ -143,6 +143,16 @@ hash `dtrSha256`. Each case has one native job.
   Parameters with a single `dtr-operation` echo of `dtr-case`. The intermediate
   package response is not recorded separately. A no-form result alone does
   not identify which step returned it.
+- For this automatic submission only, the driver leaves an untouched blank
+  out of the response on a flat, non-repeating form with unique bindings.
+  The choice must be a passive input reached without a current answer in the
+  entry or a called decision, with no removed source for that input. Submitting
+  that blank would assert a clear. The full Questionnaire stays in the request
+  and the service can still return the unanswered question. The driver compares
+  the ordered actions from both evaluations, including retention and handoffs.
+  Match the returned answers to the questions by linkId. If an earlier item
+  was blank, the service can return it after a later answered item. Keep that
+  native response order in the evidence.
 - Read completion from the returned QuestionnaireResponse status. A complete
   evidence receipt does not imply a completed form. A retained case on retry
   has no new capture.
