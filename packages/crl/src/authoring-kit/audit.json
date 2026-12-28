@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "c021836996ab63121998da2c0df11b02c9ae60b5",
+  "auditedRevision": "92fbc5880db1f2371df83ab60abb9edd363a9d98",
   "auditedSchemaVersion": "2.58",
   "auditedContentHash": "eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c",
-  "scope": "Schema 2.58 covers submitted definitionCanonical handoffs, preservation of the native response status, selection and saved review, and the tree and questionnaire display. Local synthetic native, browser and SDK checks cover the verified exception and the final determination controls. Hosted qualification and customer migration are outside this audit.",
+  "scope": "Schema 2.58 is unchanged. Saved interviews preserve untouched passive choices on flat forms. Upgrade compares their answers by binding and keeps repeated groups ordered. Local verification excludes hosted replay and customer conversion.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }

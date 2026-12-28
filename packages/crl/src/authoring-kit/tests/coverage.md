@@ -1,7 +1,7 @@
 ## Untouched blanks in saved interviews, schema 2.58
 
 REFACTOR:grounded. Audit baseline c021836996ab63121998da2c0df11b02c9ae60b5.
-The target is the reviewed driver and native regression commit for 6.4.71.
+Audited revision 92fbc5880db1f2371df83ab60abb9edd363a9d98.
 Content eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c.
 
 - Existing guidance sufficient for produce-results, interactive-questionnaire
