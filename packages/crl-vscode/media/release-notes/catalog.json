@@ -397,6 +397,19 @@
           "caption": "Use Search Case Examples to add a case or Remove to take it off your list."
         }
       ]
+    },
+    {
+      "version": "6.4.70",
+      "title": "See where a case continues",
+      "features": [
+        {
+          "title": "Recognize a handoff to another policy",
+          "description": "In the Decision Tree and FHIR Questionnaire, an arrow beside a short ID shows which policy continues the review. When the route ends at a verified handoff, the response can still say In progress in gold. You can review the case here without answering more questions. The arrow identifies the next policy. It does not open it.",
+          "image": "questionnaire-handoff.png",
+          "alt": "FHIR Questionnaire showing an arrow beside RX-104 in the Result row and In progress in gold in the Response row.",
+          "caption": "The local questions end here. Review continues in RX-104."
+        }
+      ]
     }
   ]
 }

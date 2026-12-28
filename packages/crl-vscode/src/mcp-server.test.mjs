@@ -594,6 +594,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { transformSync } from "esbuild";
 import { renderFlagActionDrawer } from "./flagActionDrawerHtml.ts";
+import { displayFlagOccurrence } from "./canonicalDisplay.ts";
 import { isAuthoringFlag } from "./flagWorkflow.ts";
 
 // @kit review-flags:title-description
@@ -626,11 +627,11 @@ check("title creation survives persisted reload, legacy retry, and conflict reje
   }
   assert.equal(readFileSync(file, "utf8"), before);
   const source = ts.createSourceFile("host.ts", readFileSync(resolve(here, "correspondenceCockpit.ts"), "utf8"), ts.ScriptTarget.Latest, true);
-  let modelFunction;
-  function visit(n) { if (ts.isFunctionDeclaration(n) && n.name?.text === "flagActionViewModel") modelFunction = n.getText(source); ts.forEachChild(n, visit); }
-  visit(source); assert.ok(modelFunction);
-  const context = vm.createContext({ keFlagContentRevision, flagDisplayNameOf: () => undefined, FLAG_VIEW_PLUMBING: new Set(), issueRefOf: () => undefined, gidsForFlag: () => ["target"], isAuthoringFlag, isQaEditFlag, flagsList: [disk], flagStoreWarning: false });
-  vm.runInContext(transformSync(modelFunction, { loader: "ts", target: "es2022" }).code, context);
+  const modelFunctions = [];
+  function visit(n) { if (ts.isFunctionDeclaration(n) && ["flagAnchorLabel","flagActionViewModel"].includes(n.name?.text)) modelFunctions.push(n.getText(source)); ts.forEachChild(n, visit); }
+  visit(source); assert.equal(modelFunctions.length, 2);
+  const context = vm.createContext({ displayFlagOccurrence, keFlagContentRevision, flagDisplayNameOf: () => undefined, FLAG_VIEW_PLUMBING: new Set(), issueRefOf: () => undefined, gidsForFlag: () => ["target"], isAuthoringFlag, isQaEditFlag, flagsList: [disk], flagStoreWarning: false });
+  vm.runInContext(transformSync(modelFunctions.join("\n"), { loader: "ts", target: "es2022" }).code, context);
   assert.equal(disk.anchor.occurrenceKey, undefined, "bounded VM fixture has no occurrence helper dependency");
   const model = context.flagActionViewModel(disk); assert.equal(model.summary, title); assert.equal(model.description, description);
   const html = renderFlagActionDrawer(model);

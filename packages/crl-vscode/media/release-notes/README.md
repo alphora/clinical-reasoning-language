@@ -1,8 +1,18 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.69.
+Updates since CRL 6.4.41 through 6.4.70.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.70 — See where a case continues
+
+### Recognize a handoff to another policy
+
+In the Decision Tree and FHIR Questionnaire, an arrow beside a short ID shows which policy continues the review\. When the route ends at a verified handoff, the response can still say In progress in gold\. You can review the case here without answering more questions\. The arrow identifies the next policy\. It does not open it\.
+
+![FHIR Questionnaire showing an arrow beside RX\-104 in the Result row and In progress in gold in the Response row\.](questionnaire-handoff.png)
+
+The local questions end here\. Review continues in RX\-104\.
 
 ## 6.4.69 — Keep your Case Examples with your review
 

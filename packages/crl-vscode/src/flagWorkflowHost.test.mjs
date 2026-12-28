@@ -8,6 +8,8 @@ import {isAuthoringFlag} from './flagWorkflow.ts';
 import {performKeFlagAction,keFlagRevision,keFlagContentRevision,isKeAnswerSavedError} from './flagWorkflowStore.ts';
 import {summarizeFlagBadges} from './flagPlacement.ts';
 import {renderFlagActionDrawer} from './flagActionDrawerHtml.ts';
+import {displayFlagOccurrence} from './canonicalDisplay.ts';
+import {parseOccurrenceKey} from '@smile-digital-health/crl';
 import {flagCloseEligibility} from './flagCloseEligibility.ts';
 import {HOST_FLAG_CORRELATION_FIELDS, flagDisplayNameOf, flagFieldRulesOf, validateFlagFields, isQaEditFlag, mvReviewStatus, transitionMvFlag, renewMvFlag} from '@smile-digital-health/crl';
 
@@ -22,7 +24,7 @@ test('draft case is supplied by the host and preserved when saving',async()=>{
  assert.equal(h.saved[0].fields['mv-case-id'],'first');
  assert.equal(h.saved[0].fields['mv-case-added'],undefined);
 });
-const names=['writeFlagStatus','saveFlagEdit','deleteFlagFromDrawer','nodeFlagAction','openNodeFlags','reloadReviewFlags','flagPlacementFor','gidsForFlag','flagActionToggle','refreshFlagActionDrawer','commitFlagDraft','flagActionViewModel','assertMvWriteAllowed'];const bodies=new Map();
+const names=['writeFlagStatus','saveFlagEdit','deleteFlagFromDrawer','nodeFlagAction','openNodeFlags','reloadReviewFlags','flagPlacementFor','gidsForFlag','flagActionToggle','refreshFlagActionDrawer','commitFlagDraft','flagAnchorLabel','flagActionViewModel','assertMvWriteAllowed'];const bodies=new Map();
 function visit(node){if(ts.isFunctionDeclaration(node)&&names.includes(node.name?.text))bodies.set(node.name.text,node.getText(source));ts.forEachChild(node,visit);}visit(source);
 function submissionHarness(options={}) {
  const draft={cel:'policy.cel',target:{kind:'concept',name:'Q',lib:'L',label:'Q',key:'node~signature'}},saved=[],notes=[],built=[];
@@ -210,10 +212,27 @@ test('deleting an MV answer names the consequence for its original KE question',
  assert.match(h.warnings[0],/original KE question stays resolved/);
 });
 
+function loadFlagViewModel(context) {
+ Object.assign(context,{displayFlagOccurrence,parseOccurrenceKey});
+ vm.runInContext(source.text.match(/const FLAG_VIEW_PLUMBING = new Set\([^;]+;/)[0],context);
+ vm.runInContext(transformSync([bodies.get('flagAnchorLabel'),bodies.get('flagActionViewModel')].join('\n'),{loader:'ts'}).code,context);
+}
+
+test('canonical flag drawer shows the last segment and keeps the full occurrence key',()=>{
+ const h=harness('validation');h.context.gidsForFlag=()=>['node'];
+ loadFlagViewModel(h.context);
+ const label='otherwise→L:canonical:https://example.org/PlanDefinition/RX-104|1';
+ const anchor={...h.get().anchor,library:'L',label,occurrenceKey:'node~'+label};
+ const model=h.context.flagActionViewModel({...h.get(),anchor});
+ assert.equal(model.targetLabel,'otherwise ↗ RX-104');
+ assert.equal(model.targetTitle,model.targetLabel);
+ assert.equal(model.occurrenceSignature,model.targetLabel);
+ assert.equal(anchor.occurrenceKey,'node~'+label);
+});
+
 test('actual view model hides correlation fields while retaining reviewer content',()=>{
  const h=harness('validation');h.context.gidsForFlag=()=>['node'];
- vm.runInContext(source.text.match(/const FLAG_VIEW_PLUMBING = new Set\([^;]+;/)[0],h.context);
- vm.runInContext(transformSync(bodies.get('flagActionViewModel'),{loader:'ts'}).code,h.context);
+ loadFlagViewModel(h.context);
  const model=h.context.flagActionViewModel({...h.get(),fields:{'ke-flag':'ke','ke-question-revision':'rev','mv-answer':'answer',detail:'Visible'}});
  assert.equal(model.fields[0].value,'Visible');assert.ok(model.fields.some(f=>f.key==='MV answer'));assert.ok(model.fields.some(f=>f.key==='KE question'));
  assert.ok(model.fields.every(f=>!['ke-flag','ke-question-revision','mv-answer'].includes(f.key)));
@@ -221,8 +240,7 @@ test('actual view model hides correlation fields while retaining reviewer conten
 
 test('relationship rows retain reverse answer history and distinguish unreadable partners',()=>{
  const h=harness('extraction');h.context.gidsForFlag=()=>[];
- vm.runInContext(source.text.match(/const FLAG_VIEW_PLUMBING = new Set\([^;]+;/)[0],h.context);
- vm.runInContext(transformSync(bodies.get('flagActionViewModel'),{loader:'ts'}).code,h.context);
+ loadFlagViewModel(h.context);
  const resolved={...h.get(),status:'resolved'};
  let model=h.context.flagActionViewModel(resolved);
  assert.equal(model.fields.find(f=>f.key==='MV answer').value,'Resolved without an MV answer');

@@ -92,6 +92,16 @@ describe('canonical terminal source and native integration',()=>{
   expect(reviewCasesForRoute(routes[0].keys,oneOnly).caseIds).toEqual(['one']);
   expect(reviewCasesForRoute(routes[1].keys,oneOnly).caseIds).toEqual([]);
  });
+ it('keeps long handoff IDs distinguishable on hover without exposing the URL',()=>{
+  for (const suffix of ['1','2']) {
+   const shared=structuredClone(structure.find(d=>d.decision==='Shared'));
+   const id='00000000-0000-0000-0000-00000000000'+suffix;
+   shared.children[0].children[0].label='https://example.org/PlanDefinition/'+id+'|1';
+   const {html}=renderFlowPane([shared]);
+   expect(html).toContain('<title>↗ '+id+'\nContinues in another artifact.</title>');
+   expect(html).not.toContain('<title>https://example.org');
+  }
+ });
  it('exposes a flaggable verdict leaf and no foreign navigation',()=>{
   const shared=structure.find(d=>d.decision==='Shared'),leaves=collectDispositionLeafKeys(structure);
   const refs=occurrencesOf(shared).filter(o=>o.isLeaf);expect(refs).toHaveLength(1);
