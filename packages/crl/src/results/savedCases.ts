@@ -63,7 +63,7 @@ export function openSavedCases(suite: CelSuite) {
     const pair = readVerifiedPair(root, row, { input, planDefinitionId });
     if (!pair) throw Error(`The saved questionnaire or answers for case "${id}" are missing, damaged or mismatched.`);
     // REFACTOR:grounded. Opening an older form must never imply that Smile verified its status.
-    const state = savedReviewState(manifest.provenance, row, pair);
+    const state = savedReviewState(manifest.provenance, row, pair, planDefinitionId);
     return { ...pair, input, ...state, identity: digest([definitions, row.inputSha256, row.artifacts, state]) };
   }
 

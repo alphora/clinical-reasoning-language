@@ -1,3 +1,31 @@
+## Verified local handoffs, schema 2.58
+
+REFACTOR:grounded. Audit baseline 6f5eec2ae6ff723fe37f34e57e257557de3ed336.
+Audited revision pending the reviewed handoff content commit.
+Content eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c.
+A final determination requires a completed form. The local end of a verified
+definitionCanonical route can retain its in-progress response. A handoff
+does not establish a parent outcome. No change to policy emission.
+
+- Updated produce-results, mv-case-authoring and interactive-questionnaire.
+  results/tests/upgradeQuestionnaires.test.ts covers the submitted form,
+  subject, exact version and target, incomplete siblings, conflicting
+  activities, no-form control, Test Case exclusion and saved proof under
+  mv-case-authoring:verified-canonical-handoff. submittedHandoff, runProducer,
+  manifest, savedCases and verifiedRegression share this rule. The existing
+  pair normalizer is exported to support comparison with the original capture.
+  The delivery verifier must still replay the original native evidence.
+- The unchanged canonical-terminal example supplies the nested callers for
+  crl-vscode/src/canonicalTerminal.test.mjs. The question and tree display
+  tests cover typed references, separate matching occurrences, saved and live
+  outcomes, short IDs, hover text and retained verdict keys. The browser
+  check covers warning, status, Continue, redraw and edit behavior. No new
+  syntax, grammar, worked example, retrieval dependency or navigation.
+- query.test.ts checks the exception and the ordinary requirement. Full kit
+  and both MCP tests pin delivery. Other changes since the prior audit are
+  its metadata stamp, version synchronization and release notes. These do
+  not change authoring. No earlier tagged coverage was removed.
+
 ## Medical Validation owns the review selection, schema 2.57
 
 REFACTOR:grounded. Audit baseline 6a1711c309f0a1c15f56bf8ad162e52cfdea32db.

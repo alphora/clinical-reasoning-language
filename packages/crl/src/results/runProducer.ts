@@ -18,6 +18,7 @@ import { driverArgs, driverReady } from "./driver";
 import type {NativeRuntime} from './nativeWorker';
 import type { CaseEvidenceCapture } from './batchEvidence';
 import { localCanonicalHandoffs, type LocalCanonicalReviewProjection } from './localCanonicalReview';
+import { submittedHandoff } from './submittedHandoff';
 
 export interface RunOneCase {
   caseName: string;
@@ -96,7 +97,11 @@ export function dtrDecision(params: any, planId:string, projection?:LocalCanonic
   const terminal=tasks>0 || produced>0 || handoffs.length>0;
   const actualDisposition=produced===1 && tasks<=1 && labels.length===1 && !handoffs.length ? labels[0] :
     !tasks && !produced && handoffs.length===1 ? handoffs[0].label : undefined;
-  return {terminal,actualDisposition};
+  // REFACTOR:grounded. A reached local output and a verified transfer of the whole form
+  // are different when another branch is unresolved or produced a conflicting result.
+  const canonicalHandoff = projection && !tasks && !produced && handoffs.length === 1
+    ? submittedHandoff(params, planId, projection, handoffs[0]) : undefined;
+  return {terminal,actualDisposition,...(canonicalHandoff ? {canonicalHandoff} : {})};
 }
 
 /** What the engine returned, reduced to the two things a result consumer needs. */
@@ -287,6 +292,7 @@ export async function runOneCase(ctx: RunContext, c: RunOneCase): Promise<Produc
     return {caseName:c.caseName,compartmentDir:'patient/'+c.compartmentId,state:'failed',reason:'No form, source-only pause or confirmed terminal action.'};
   const entry: ProducerCaseEntry = {
     ...(decision ? {terminal:decision.terminal} : {}),
+    ...(state === 'generated' && decision?.canonicalHandoff ? {canonicalHandoff:decision.canonicalHandoff} : {}),
     ...(decision?.actualDisposition ? {actualDisposition:decision.actualDisposition} : {}),
     caseName: c.caseName,
     compartmentDir: `patient/${c.compartmentId}`,

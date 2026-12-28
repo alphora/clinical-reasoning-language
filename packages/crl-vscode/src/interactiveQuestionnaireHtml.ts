@@ -57,6 +57,8 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
   // REFACTOR:grounded. A renderer export is a draft. Keep the last returned status
   // separately, even when LForms replaces the editable response while mounting.
   let responseSource='', returnedStatus='', reached=false, terminalDecision=false;
+  // REFACTOR:grounded. These belong to the last evaluation, independent of verdict refreshes.
+  let verifiedHandoff=false, canonicalDisplays:Record<number,{label:string;title:string}>={};
   const completion=doc.getElementById('completion'), notice=doc.getElementById('completion-warning');
   const completionValue=doc.getElementById('completion-value');
   const updateCompletion=()=>{
@@ -67,12 +69,14 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     const missing=verified && !returnedStatus;
     const label=legacy?'Not verified':complete?'Complete':inProgress?'In progress':
       missing?'Unavailable':returnedStatus.replace(/-/g,' ');
-    terminal=terminalDecision && !(q && inProgress);
-    results.toggleAttribute('data-determined',reached);
+    const handoff = verifiedHandoff && inProgress;
+    terminal=handoff || (terminalDecision && !(q && inProgress));
+    results.toggleAttribute('data-determined',reached || handoff);
+    results.toggleAttribute('data-handoff',handoff);
     completion.hidden=!responseSource;
     completionValue.textContent=responseSource?label:'';
     completionValue.dataset.status=verified?returnedStatus:'';
-    notice.hidden=!(verified && reached && !complete);
+    notice.hidden=!(verified && reached && !complete && !handoff);
     notice.textContent=notice.hidden?'':!q || missing
       ? 'A decision was reached without a response status. Completion cannot be confirmed.'
       : responseSource==='questionnaire-package' && inProgress
@@ -120,7 +124,8 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     mount.dispatchEvent(new w.Event('crl-review-state'));
     for(const button of outcomes.querySelectorAll('button'))button.disabled=pending || stale || !outcomeValid || (savedCaseResult && !ready) || button.dataset.unavailable==='true';
     start.disabled = busy || !select.value || hasResult; next.disabled = busy || !ready || !q || blocked || editError || terminal;
-    if(terminal)next.title='A determination has been reached. Edit an answer to continue.';
+    if(terminal)next.title=verifiedHandoff ? 'Continues in another artifact. Edit an answer to continue here.'
+      : 'A determination has been reached. Edit an answer to continue.';
     else next.removeAttribute('title');
     select.disabled = transitioning;
     defaults.disabled=busy||stale||!!defaultReason;defaults.title=defaultReason||`Load selected row: ${defaultLabel}`;
@@ -198,6 +203,7 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       q = delta.questionnaire;
       blocked = unsupported.length > 0;
       snapshot = current;
+      verifiedHandoff=false;canonicalDisplays={};
       terminal=false;adHoc=true;markEdits(current);
       outcomeValid=false;send('answersChanged',{evaluationId});outcomes.replaceChildren();
       results.hidden = true; evaluationWarnings = []; showWarnings();
@@ -238,7 +244,10 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
     outcomes.replaceChildren();
     for(const [index,activity] of activities.entries()){
       const row=doc.createElement('div');row.className='interactive-outcome';
-      const text=doc.createElement('p');text.textContent=activity;row.append(text);
+      const display=canonicalDisplays[index];
+      const text=doc.createElement('p');text.textContent=display?.label ?? activity;
+      if(display)text.title=display.title;
+      row.append(text);
       if(review){const button=doc.createElement('button'),state=review.outcomes?.[index];button.type='button';
         button.textContent='Verdict: '+(state?.label??'Unavailable');button.title=state?.reason??(savedCaseResult?'Set verdict for this case only':'Set verdict for the corresponding route');
         button.dataset.unavailable=String(!state || !!state.reason);button.disabled=!state||!!state.reason;
@@ -332,6 +341,8 @@ export function installInteractiveQuestionnaire(prune: typeof pruneInteractiveRe
       defaultBusy=false;busy = false; editError = false; hasResult = true; q = m.questionnaire; response = m.response; subject = m.subject;
       review=m.review;evaluationId=m.evaluationId;
       savedCaseResult=!!m.savedForm;
+      canonicalDisplays=m.canonicalDisplays ?? {};
+      verifiedHandoff=m.verifiedHandoff===true && (m.responseSource==='saved'||m.responseSource==='next-question');
       terminalDecision=m.terminal===true;
       reached=m.determinationReached ?? terminalDecision;
       responseSource=m.responseSource ?? '';
@@ -373,8 +384,8 @@ nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select{padding
 #results:not([hidden]){display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px 12px;margin-top:16px;padding:12px 16px;border:1px solid var(--vscode-panel-border,#777);border-radius:4px}
 #completion,#completion-warning{flex-basis:100%;line-height:1.45;margin:0}
 #completion{color:var(--vscode-foreground)}
-#results[data-determined] #outcomes p,#results:not([data-determined]) #completion-value[data-status="in-progress"]{text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
-#results[data-determined] #completion-value[data-status="in-progress"]{color:var(--vscode-errorForeground,#f48771);font-weight:600}
+#results[data-determined] #outcomes p,#results:not([data-determined]) #completion-value[data-status="in-progress"],#results[data-handoff] #completion-value[data-status="in-progress"]{text-shadow:0 0 3px #ffd54f,0 0 7px #ffd54f}
+#results[data-determined]:not([data-handoff]) #completion-value[data-status="in-progress"]{color:var(--vscode-errorForeground,#f48771);font-weight:600}
 #completion-value[data-status="completed"]{color:var(--vscode-testing-iconPassed,#73c991)}
 #completion-warning{border-left:3px solid var(--vscode-editorWarning-foreground,#cca700);padding-left:8px;color:var(--vscode-editorWarning-foreground,#cca700)}
 #results h2{font-size:16px;line-height:24px;margin:0}

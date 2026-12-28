@@ -50,6 +50,24 @@ function handlerBody(type) {
   return SCRIPT.slice(start, i - 1);
 }
 
+// REFACTOR:grounded. The pinned notice retains full identity for comparison but shows only the ID.
+check('pinned selection notice uses the display label even when two URLs end with the same ID',()=>{
+  const start=SCRIPT.indexOf("let note=root.querySelector('[data-flow-pin-notice]')");
+  const end=SCRIPT.indexOf("for(const link",start);
+  assert.ok(start>=0 && end>start);
+  const run=new Function('m','root','currentRouteLabel',`
+    let gen=1,pinnedFlowKey='',pinnedRouteKeys=[],pinnedRouteLabel='',pinnedRouteTitle='',pinnedPathKeys=[],pinnedGroupKeys=[],pinnedGroupOutcomes=[];
+    const options={},treeFocusUi={reset(){}},routeCardUi={show(){}},applyZoom=()=>{},pendingPinFocus='';
+    function applyFlowPin(){${SCRIPT.slice(start,end)}}
+    ${handlerBody('routeCards')}
+  `);
+  const note={},label='Case: https://example.org/PlanDefinition/RX-104';
+  const show=current=>run({label,displayLabel:'Case: ↗ RX-104',gen:1,pinKey:'end'}, {querySelector:()=>note},current);
+  show(label);assert.equal(note.textContent,'');
+  show(label.replace('example.org','elsewhere.org'));
+  assert.match(note.textContent,/selection changed/);assert.equal(note.title,'Case: ↗ RX-104');
+});
+
 check('pin focus follows the matching response and unpin retains the leaf; stale frames cannot steal focus',()=>{
   const section=SCRIPT.slice(SCRIPT.indexOf("let pendingPinFocus="),SCRIPT.indexOf("listen(channel,'message'"));
   const frames=[],messages=[],events=[],cancellations=[];
@@ -57,7 +75,7 @@ check('pin focus follows the matching response and unpin retains the leaf; stale
   const root={querySelectorAll:()=>[leaf]};
   const ui=new Function('root','requestAnimationFrame','v','window',`
     const listen=(target,type,callback,flags)=>target.addEventListener(type,callback,flags);
-    let gen=1,pinnedFlowKey='',pinnedRouteKeys=[],pinnedRouteLabel='',currentRouteKeys=['leaf'],currentRouteCase='case',currentRouteId='route';
+    let gen=1,pinnedFlowKey='',pinnedRouteKeys=[],pinnedRouteLabel='',pinnedRouteTitle='',currentRouteKeys=['leaf'],currentRouteCase='case',currentRouteId='route';
     const options={},routeCardUi={reset(){},show(){}},treeFocusUi={reset(){}},applyFlowPin=()=>{},applyZoom=()=>{};
     ${section}
     return {toggle:toggleFlowPin,receive:m=>{${handlerBody('routeCards')}},invalidate:()=>{pendingPinFocus='';pinFocusVersion++;gen++;}};

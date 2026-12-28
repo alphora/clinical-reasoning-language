@@ -1,4 +1,5 @@
 import type { CrlDecisionStructure, CrlStructureNode } from '@smile-digital-health/crl';
+import { canonicalDisplay } from './canonicalDisplay';
 import type { ExecutionRoute } from './executionRoutes';
 import { projectFlowStructure } from './flowProjection';
 import { foldUncertaintyGuards, uncertaintyGuardCandidates, uncertaintyGuardExpanded, type UncertaintyDisplayState } from './uncertaintyGuardDisplay';
@@ -69,7 +70,9 @@ function graphOf(structure: readonly CrlDecisionStructure[]): Map<string, GraphN
     const delegation = node.kind === 'action' && node.actionKind === 'use-decision';
     const recommendation = node.kind === 'action' && (node.actionKind === 'recommend-activity' || node.actionKind === 'use-canonical-decision');
     graph.set(node.nodeKey, {
-      key: node.nodeKey, owner, label: node.label, nodeId: node.nodeId, kind: node.kind,
+      // REFACTOR:grounded. Table rows are identified by keys, labels are for display.
+      key: node.nodeKey, owner, nodeId: node.nodeId, kind: node.kind,
+      label: node.actionKind === 'use-canonical-decision' ? canonicalDisplay(node.label).label : node.label,
       recommendation, delegation,
       children: delegation ? node.refKeys.slice(0, 1) : node.children.map(child => child.nodeKey),
       ...(node.kind === 'action' && node.children.length ? { error: 'An activity with nested source nodes cannot be represented as a branch.' } : {}),

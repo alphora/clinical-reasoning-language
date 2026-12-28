@@ -689,7 +689,8 @@ export { caseViewKey } from "./cre/viewModel";
 export { inspectNativeRuntime, type RuntimeProbeRequest, type RuntimeProbeOutcome, type ExpectedRuntimeContext, produceRegressionResults, produceResults, type ProduceRequest, type ProduceOutcome } from "./results/produce";
 export { nativeResultsCurrent } from './results/current';
 // REFACTOR:grounded: independent saved form reader for MV.
-export { dtrDecision } from "./results/runProducer";
+// REFACTOR:grounded. Evidence consumers compare the original response using the producer's normalization.
+export { dtrDecision, normalizePersistedPair } from "./results/runProducer";
 export { openSavedCases, savedCasesUseDtr } from "./results/savedCases";
 export { verifyRegressionResults, listPublicationOptions, type RegressionCaseIndex, type RegressionCheck, type RegressionPins } from "./results/verifiedRegression";
 export type { SavedPair } from "./results/retry";

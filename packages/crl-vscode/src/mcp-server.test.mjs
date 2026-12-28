@@ -181,8 +181,8 @@ check("authoring_kit full exports all 22 artifacts and determination guidance", 
     const kit = JSON.parse(r.content[0].text);
     assert.equal(kit.view, "full");
     assert.equal(kit.complete, true);
-  assert.equal(kit.schemaVersion, "2.57");
-  assert.equal(kit.contentHash, "a1a25b69a79f93aad4d2f29ce8e69e5286edccbc5aad0e9ba5845599469db096");
+  assert.equal(kit.schemaVersion, "2.58");
+  assert.equal(kit.contentHash, "eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c");
     assert.equal(kit.fullContentHash, kit.contentHash);
     assert.equal(kit.referenceArtifacts.length, 24);
     assert.equal(kit.dispositionModel.categories.length, 3);

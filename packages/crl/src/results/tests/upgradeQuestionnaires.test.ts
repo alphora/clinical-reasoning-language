@@ -47,7 +47,7 @@ it('records one unambiguous native determination and never infers one from an em
 });
 
 // @kit mv-case-authoring:dtr-reviewable
-it('offers completed DTR terminals only, without turning older pairs into verified responses',()=>{
+it('requires completed DTR determinations without turning older pairs into verified handoffs',()=>{
   const dtr={questionnaireMode:'dtr',dtrSha256:DTR_SHA256};
   const label={actualDisposition:'certify.Met'};
   const state=(row:object,status='completed',provenance:object=dtr)=>
@@ -65,6 +65,73 @@ it('offers completed DTR terminals only, without turning older pairs into verifi
   for(const p of [{questionnaireMode:'dtr'},{...dtr,dtrSha256:'wrong'},{dtrSha256:DTR_SHA256}])
     expect(state(label,'completed',p)).toEqual({dtr:false,terminal:false,reviewable:false});
   expect(state(label,'in-progress',{})).toEqual({dtr:false,terminal:false,reviewable:true});
+});
+
+// REFACTOR:grounded. A verified handoff ends only the supplemental route.
+// @kit mv-case-authoring:verified-canonical-handoff
+it('exempts the exact submitted canonical action, never its label, a pause, a Test Case or a conflicting outcome',()=>{
+  const expression={language:'text/cql-identifier',expression:'Route'};
+  const condition={kind:'applicability',expression};
+  const binding={kind:'canonical-terminal' as const,definitionCanonical:'https://example.org/PlanDefinition/s',version:'1',
+    decision:'Route',library:'Example',nodeId:'node',actionId:'transfer',target:'https://example.org/PlanDefinition/p|2',conditions:[condition]};
+  const localReview={mode:'local-canonical-terminals' as const,sourceDefinitionClosureSha256:'a'.repeat(64),
+    executionDefinitionClosureSha256:'b'.repeat(64),actions:[binding]};
+  const subject={reference:'Patient/sample'};
+  const action={id:binding.actionId,condition:[{...condition,extension:[{
+    url:'http://hl7.org/fhir/uv/cpg/StructureDefinition/cpg-action-condition-result',valueBoolean:true}]}]};
+  const root={resourceType:'RequestGroup',id:'s',instantiatesCanonical:[binding.definitionCanonical+'|1'],subject,action:[action]};
+  const q={resourceType:'Questionnaire',id:'s',url:'https://example.org/Questionnaire/s'};
+  const qr={resourceType:'QuestionnaireResponse',subject,status:'in-progress',questionnaire:q.url};
+  const native=(...resources:unknown[])=>({resourceType:'Parameters',parameter:[
+    {name:'return',resource:{resourceType:'Bundle',entry:resources.map(resource=>({resource}))}},
+    {name:'dtr-operation',valueCode:'dtr-case'}]});
+  const decide=(params:unknown)=>dtrDecision(params,'s',localReview);
+  const decision=decide(native(root,q,qr));
+  const proof={target:binding.target,path:['transfer']};
+  const contained=(severity:string)=>native({...root,contained:[{resourceType:'OperationOutcome',issue:[{severity}]}]},q,qr);
+  expect(decide(contained('warning')).canonicalHandoff).toEqual(proof);
+  expect(decide(contained('fatal')).canonicalHandoff).toBeUndefined();
+  const other='https://different.org/Questionnaire/s';
+  expect(decide(native(root,{...q,url:other},{...qr,questionnaire:other})).canonicalHandoff).toBeUndefined();
+  const retained=(kind:string)=>({...action,id:undefined,condition:[{...action.condition[0],
+    expression:{...expression,expression:'CRL retention '+kind+' '+'c'.repeat(64)}}]});
+  const withSibling=(sibling:object)=>decide(native({...root,action:[action,sibling]},q,qr)).canonicalHandoff;
+  expect(withSibling(retained('reach'))).toEqual(proof);
+  expect(withSibling({...retained('reach'),action:[{...retained('presence'),action:[{title:'Saved answer'}]}]})).toEqual(proof);
+  expect(withSibling({...retained('reach'),action:[{resource:{reference:'Task/conflict'}}]})).toBeUndefined();
+  const absent=structuredClone(retained('presence'));
+  absent.condition[0].extension[0].valueBoolean=false;
+  expect(withSibling({...retained('reach'),action:[absent]})).toEqual(proof);
+  expect(withSibling({...retained('reach'),action:[{...absent,action:[{resource:{reference:'Task/missing'}}]}]})).toBeUndefined();
+  expect(withSibling({...retained('reach'),action:[{condition:[condition]}]})).toBeUndefined();
+  expect(withSibling({title:'Retain available A'})).toBeUndefined();
+  expect(decision).toEqual({terminal:true,actualDisposition:binding.target,canonicalHandoff:proof});
+  const saved=(row:object,status='in-progress')=>savedReviewState({questionnaireMode:'dtr',dtrSha256:DTR_SHA256,
+    localReview} as any,row as any,{q,qr:{...qr,status}},'s');
+  expect(saved(decision)).toMatchObject({reviewable:true,canonicalHandoff:proof});
+  expect(saved(decision,'completed').reviewable).toBe(true);
+  expect(saved({...decision,canonicalHandoff:{...proof,path:['bad']}},'completed').reviewable).toBe(false);
+  const displaced=native(root,q,qr);
+  Object.assign(displaced.parameter[0],{part:[{name:'extra',resource:{resourceType:'Task'}}]});
+  expect(decide(displaced).canonicalHandoff).toBeUndefined();
+  for(const status of ['stopped','entered-in-error','']) expect(saved(decision,status).reviewable).toBe(false);
+  for(const patch of [{terminal:false},{actualDisposition:binding.target.split('|')[0]},
+    {canonicalHandoff:undefined},{canonicalHandoff:{...proof,path:['other']}},{canonicalHandoff:{...proof,path:[]}},
+    {canonicalHandoff:{...proof,target:'other'}},{sourceFile:'src/cel/regression/tests/a.cel'}])
+    expect(saved({...decision,...patch}).reviewable).toBe(false);
+  const split=native(root);
+  split.parameter.push(...native(q,qr).parameter);
+  const paused={id:'sibling',condition:[{...condition,extension:[{...action.condition[0].extension[0],valueBoolean:undefined}]}]};
+  const initial=native(root,q,qr);
+  initial.parameter[1].valueCode='questionnaire-package';
+  for (const invalid of [initial,split,native(root),native(root,qr),native(root,q,qr,qr),native(root,q,qr,root),
+    native({...root,subject:{reference:'Patient/different'}},q,qr),native(root,q,{...qr,questionnaire:'wrong'}),
+    native({...root,instantiatesCanonical:[binding.definitionCanonical]},q,qr),native({...root,action:[action,paused]},q,qr),
+    native({...root,action:[action,action]},q,qr),native({...root,action:[action,{resource:{reference:'Task/missing'}}]},q,qr),
+    native(root,q,qr,{resourceType:'Task'}),native({...root,contained:[{resourceType:'Task'}]},q,qr),
+    native(root,q,qr,{resourceType:'OperationOutcome',issue:[{severity:'error'}]})])
+    expect(decide(invalid).canonicalHandoff).toBeUndefined();
+  expect(decide(native(root))).toEqual({terminal:true,actualDisposition:binding.target});
 });
 
 function pair() {

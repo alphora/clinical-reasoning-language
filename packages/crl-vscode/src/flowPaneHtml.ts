@@ -1,4 +1,5 @@
 import { type AnswerContribution, buildAnswerContributions, partitionAnswerChoices } from "./answerContributions";
+import { canonicalDisplay } from "./canonicalDisplay";
 import { VERDICT_ICON_STYLE } from "./branchVerdict";
 import { FLAG_GLOW, REVIEW_FLAG_STYLE, reviewFlagFace } from "./reviewFlagIcon";
 import {FLOW_LOGIC_STYLE} from "./flowLogicHighlight";
@@ -171,7 +172,7 @@ export function wrapLabel(label: string, maxChars: number): string[] {
   if (s.length <= maxChars) return [s];
   let brk = -1; // the LAST space at/before maxChars → the longest fitting line 1
   for (let i = 0; i <= maxChars && i < s.length; i++) if (s[i] === " ") brk = i;
-  if (brk <= 0) {
+  if (brk <= 0 || (brk === 1 && s.startsWith('↗ '))) {
     const rest = s.slice(maxChars); // no fitting whitespace break → char-split
     return [s.slice(0, maxChars), rest.length > maxChars ? `${rest.slice(0, maxChars - 1)}…` : rest];
   }
@@ -635,16 +636,18 @@ function buildLaid(
     const gcf = guardRef !== undefined ? conceptFields(guardRef) : {};
     const guard =
       gcf.conceptKey !== undefined ? { conceptKey: gcf.conceptKey, conceptName: gcf.conceptName ?? "?", conceptLib: gcf.conceptLib ?? "", isSource: gcf.isSource ?? true } : undefined;
-    const display =
+    // REFACTOR:grounded. A handoff remains a local terminal, including when pinned.
+    const handoff = n.kind === 'action' && n.actionKind === 'use-canonical-decision' ? canonicalDisplay(n.label) : undefined;
+    const display = handoff?.label ?? (
       n.kind === "when"
         ? cf.conceptName ?? n.label.replace(/^when\s+/, "") // concept name (resolved) else strip "when " from the label
         : useDecision
           ? `use decision ${n.label}` // distinct from a decision ROOT box so it doesn't read as the target's declaration
-          : displayDetermination(n.label); // otherwise → "otherwise" (unchanged); recommend → the determination KEY (Met/Unmet), not the dotted <category>.<key> — MV Tree users are non-technical
+          : displayDetermination(n.label));
     // A when node IS its concept → title it with the CONCEPT's own lib (cross-lib concepts share a bare name). Other nodes
     // title with the owning decision row's lib. (Action TARGET lib isn't resolved here — the target's lib lives in its
     // nodeKey, not parsed in v1; the guard concept's lib rides its peek <title> via conceptName/conceptLib below.)
-    const full = (n.kind === "when" && cf.conceptName ? `${cf.conceptName} — concept "${cf.conceptLib}"` : `${display} — ${n.lib}`)
+    const full = handoff?.title ?? (n.kind === "when" && cf.conceptName ? `${cf.conceptName} — concept "${cf.conceptLib}"` : `${display} — ${n.lib}`)
       + (sole?.description !== undefined ? `\n${sole.description}` : "");
     // A BODY-LESS node (no branch body) reserves its OWN slot NOW, so its `y` is fixed before any outline hangs below it.
     if (opts.traversalNavigation && structureChildren.length === 0 && n.kind === 'action' && !useDecision) slot += (guard ? 40 : 30) / ROW;

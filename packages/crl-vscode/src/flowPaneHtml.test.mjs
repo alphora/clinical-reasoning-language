@@ -21,9 +21,11 @@ const flowLegendChrome = (...args) => {
 const check = test;
 
 check('a canonical terminal displays its local guard without a foreign declaration ref',()=>{
-  const action=node('handoff','action','https://example.org/PlanDefinition/parent',['c:G'],[],{actionKind:'use-canonical-decision'});
+  const action=node('handoff','action','https://example.org/PlanDefinition/RX-104|1.0',['c:G'],[],{actionKind:'use-canonical-decision'});
   const r=renderFlowPane([{decision:'D',lib:'Pol',nodeKey:'root',location:{},children:[action]}],{concepts:[concept('c:G','G')]});
   assert.match(r.html,/class="flow-guard-tab/);
+  assert.ok(r.html.includes('↗ RX-104'));
+  assert.ok(!r.html.includes('https://example.org/PlanDefinition/'));
   assert.ok(Object.values(r.reveals).some(v=>v.conceptNodeKey==='c:G'));
   assert.ok(!r.html.includes('data-flow-open-decision='));
 });
@@ -685,6 +687,8 @@ check("Todo 3b: a sub-question looks like a main question — SOLID grey (source
 // ── #208: 2-line label wrapping (fixes truncation collisions) ──
 check("wrapLabel: fits → 1 line; wraps → 2 lines (line-1 = longest fitting prefix ≤ maxChars); overflow → … on line 2; the screenshot's outline leaves de-collide at OUTLINE_LABEL_MAX=20", () => {
   assert.deepEqual(wrapLabel("Short", 20), ["Short"], "≤ maxChars → one line unchanged");
+  // REFACTOR:grounded. Keep the outbound arrow with the ID on the first line.
+  assert.deepEqual(wrapLabel("↗ RX-104-abcdefgh", 10), ["↗ RX-104-a", "bcdefgh"]);
   assert.deepEqual(wrapLabel("x".repeat(20), 20), ["x".repeat(20)], "exactly maxChars → one line");
   const w = wrapLabel("Realistic Understanding Of Alternatives", 20);
   assert.equal(w.length, 2, "long label → two lines");

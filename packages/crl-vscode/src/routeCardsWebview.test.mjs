@@ -19,6 +19,24 @@ async function fixture(){
  return browserFixture(html);
 }
 
+// REFACTOR:grounded. Fitting a pinned terminal must keep the distinguishing suffix of its ID.
+test.skipIf(!browserExecutable)('fits a long canonical ID across both lines of a pinned terminal',async()=>{
+ const b=await fixture();try{
+  const lines=await b.evaluate(`(()=>{
+   const {tree,ui,payload,clone}=f;
+   ui.reset();
+   const end=tree.querySelector('[data-flow-key="end"]');
+   end.classList.add('flow-activity');
+   end.insertAdjacentHTML('beforeend','<text x="1280" text-anchor="middle" font-family="monospace" font-size="10" data-flow-label="↗ RX-104-review-1234"></text>');
+   ui.show(clone(payload));
+   f.panel.show({...clone(payload),label:'Case: https://example.org/PlanDefinition/RX-104',displayLabel:'Case: ↗ RX-104'});
+   return Array.from(end.querySelectorAll('text[data-flow-label] tspan'),n=>n.textContent);
+  })()`);
+  assert.equal(await b.evaluate("f.pane.querySelector('.route-branch-label').textContent"),'Case: ↗ RX-104');
+  assert.equal(lines.length,2);assert.equal(lines.join(''),'↗ RX-104-review-1234');
+ }finally{await b.close();}
+},30000);
+
 test.skipIf(!browserExecutable)('real question editor events survive inline/panel/off cycles, cancel and disclosure restoration',async()=>{
  const b=await fixture();try{
   const result=await b.evaluate(`(()=>{const {tree,pane,ui,panel,sent,panelSent,payload,merge,mode}=f;

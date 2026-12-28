@@ -315,6 +315,28 @@ it("refuses selected no-form cases and mismatched publication options", async ()
   expect(engine.calls).toBe(3);
 });
 
+// REFACTOR:grounded. Keep invalid evidence out of new selections without hiding a readable form.
+it('refuses unrelated handoff proof on a generated form or no-form row',async()=>{
+  listFixture.noForm="control";
+  const {result,resultsRoot,pins}=await listedRun("dtr");
+  for (const id of ['a','control']) {
+    const manifest=structuredClone(result.manifest);
+    const row=manifest.cases.find(r=>r.caseId===id)!;
+    expect(row.state).toBe(id==='a'?'generated':'no-questionnaire');
+    row.canonicalHandoff={target:'https://example.org/PlanDefinition/RX-104',path:['unknown']};
+    writeFileSync(result.manifestPath,JSON.stringify(manifest));
+    expect(verifyRegressionResults(root,pins).ok).toBe(false);
+    if(id==='a'){
+      cpSync(join(resultsRoot,"tests/results"),join(root,"tests/results"),{recursive:true});
+      const full=suites.resolveCelSuite(root,"regression");
+      if(!full.ok)throw Error('Cannot resolve test inventory');
+      const saved=openSavedCases(full.suite);
+      expect(saved.eligible.has(id)).toBe(true);
+      expect(saved.reviewable.has(id)).toBe(false);
+    }
+  }
+});
+
 // @kit produce-results:stored-integrity
 it("fails closed on stale, incomplete, cross-case and unbound stored results without running native", async () => {
   const { result, resultsRoot, pins } = await listedRun();

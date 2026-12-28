@@ -339,7 +339,8 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           if(current!==panel||token!==mine||candidate!==active)return;
           if(!loaded.saved && !getRunner().cleanupSafe())throw new Error('Native cleanup was not confirmed. Reload the window after reconciling the reported process failure.');
           if(!loaded.current())throw new Error('The selected row changed. Select Default again to load that row.');
-          const result=loaded.saved ? active.adoptSavedForm(loaded.saved.q,loaded.saved.qr,loaded.saved.dtr,loaded.saved.terminal) : await active.evaluate();
+          // REFACTOR:grounded. Keep canonical display and saved proof separate from the verdict.
+          const result=loaded.saved ? active.adoptSavedForm(loaded.saved.q,loaded.saved.qr,loaded.saved.dtr,loaded.saved.terminal,loaded.saved.handoff) : await active.evaluate();
           if(current!==panel||token!==mine||candidate!==active||!result)return;
           if(!loaded.current())throw new Error(expected?'The selected case changed. Select Default to retry.':'The selected row changed. The previous form was retained.');
           invalidate();session=active;candidate=undefined;formCase=loaded.caseId;

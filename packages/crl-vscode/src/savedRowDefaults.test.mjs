@@ -11,7 +11,8 @@ let root,cel,lists,forms,index;
 const manifest=suiteResultsManifestPath("regression");
 const input={caseId:"alpha",caseName:"Example",sourceFile:"rows.cel",compartmentDir:"a",subjectReference:"Patient/alpha",
   resources:[{body:{resourceType:"Patient",id:"alpha"}}]};
-const row={case:{name:input.caseName,caseId:input.caseId,sourceFile:input.sourceFile},compartmentDir:input.compartmentDir};
+const row={case:{name:input.caseName,caseId:input.caseId,sourceFile:input.sourceFile},compartmentDir:input.compartmentDir,
+  status:'pass',tree:[],produced:[{actionKind:'recommend-activity',recommendation:'certify.Met'}]};
 const pair={q:{resourceType:"Questionnaire",id:"q"},qr:{resourceType:"QuestionnaireResponse",subject:{reference:"Patient/alpha"}}};
 function put(path,value){
   const file=join(root,path);
@@ -39,6 +40,21 @@ beforeEach(()=>{
   });
 });
 afterEach(()=>rmSync(root,{recursive:true,force:true}));
+
+// REFACTOR:grounded. Native completion evidence cannot change the case result.
+it("requires a sole matching case handoff to suppress the saved-form warning",()=>{
+  put(manifest,{});
+  const target='https://example.org/PlanDefinition/RX-104|1';
+  const reached={actionKind:'use-canonical-decision',recommendation:target};
+  index.load.mockReturnValue({...pair,input,identity:'original',dtr:true,terminal:true,canonicalHandoff:{target,path:['transfer']}});
+  const show=patch=>forms.load(cel,{...row,...patch},lists).saved.handoff;
+  expect(show({produced:[reached]})).toMatchObject({verifiedHandoff:true,canonicalDisplays:{0:{label:'↗ RX-104'}}});
+  expect(show({status:'error',produced:[reached]})).toBeUndefined();
+  expect(show({produced:[]})).toBeUndefined();
+  expect(show({})).toBeUndefined();
+  expect(show({produced:[reached,reached]}).verifiedHandoff).toBe(false);
+  expect(show({produced:[{...reached,recommendation:target+'2'}]}).verifiedHandoff).toBe(false);
+});
 
 it("uses the verified case and exact pair, rechecks the pair and drops an invalidated snapshot",()=>{
   put(manifest,{});

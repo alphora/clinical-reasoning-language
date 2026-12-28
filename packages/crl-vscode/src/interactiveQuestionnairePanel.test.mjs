@@ -18,7 +18,7 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
   constructor(definitions){this.definitions=definitions;sessions.push(this);}
   reset(state){this.initial=state;this.selected=state.id;this.result=undefined;}
   resetWithDefaults(state,profiles){this.reset(state);this.profiles=profiles;}
-  adoptSavedForm(questionnaire,response){return this.result={questionnaire,response,activities:[]};}
+  adoptSavedForm(questionnaire,response,dtr,terminal,handoff){return this.result={...handoff,questionnaire,response,activities:[]};}
   cancel(){this.cancelled=true;}
   cancelAndWait(){this.cancel();return cleanup;}
   async evaluate(){this.evaluated=true;if(deferEvaluation)await new Promise(resolve=>finishEvaluation=resolve);if(failEvaluation)throw Error('Native failure');return this.result={questionnaire:{resourceType:'Questionnaire',id:String(this.definitions.revision),item:[{linkId:'one',type:'boolean'}]},activities:['Met'],nativeData:{private:'data'},nativeResult:{private:'result'}};}
@@ -89,6 +89,20 @@ test('an unrelated result write leaves a pending saved case active',async()=>{
  ctx.mvEditBusy=false;ctx.mvRevision=1;
  ctx.notify({fsPath:join('example','src','medical-validation','case-examples','selected.json')});
  assert.equal(ctx.mvRevision,2);assert.equal(rebuilt,true);
+});
+
+// REFACTOR:grounded. Saved labels survive the panel boundary without becoming native activities.
+test('Default forwards handoff display and completion evidence with the case result',async()=>{
+ const target='https://example.org/PlanDefinition/RX-104|1.0';
+ const handoff={verifiedHandoff:true,canonicalDisplays:{0:{label:'↗ RX-104',title:'Continues in another artifact.'}}};
+ const saved={planId:'plan',matches:()=>true,sourceSha256:'digest',executionSha256:'digest',dtr:true,terminal:true,handoff,
+  q:{resourceType:'Questionnaire',url:'urn:case'},qr:{resourceType:'QuestionnaireResponse',questionnaire:'urn:case',status:'in-progress'}};
+ const f=fixture(undefined,{defaults:{reviewerCase:()=> 'one',savedResult:()=>target,describe:()=>({label:'One'}),
+  load:()=>({caseId:'one',initial:defaultState,saved,current:()=>true})}});
+ f.api.open('owner.cel');await f.receive({type:'ready'});f.finishCleanup();await new Promise(resolve=>setImmediate(resolve));
+ const result=f.messages.at(-1);
+ assert.equal(result.savedResult,target);assert.equal(result.activities.length,0);
+ assert.equal(result.verifiedHandoff,true);assert.equal(result.canonicalDisplays[0].label,'↗ RX-104');
 });
 
 // @kit mv-case-authoring:saved-default

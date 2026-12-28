@@ -1,5 +1,6 @@
 // REFACTOR:grounded: route identity and prefix evidence, independent of provenance.
 import type { BranchConditionView, CrlDecisionStructure, CrlStructureNode, ScenarioViewModel, ViewNode } from "@smile-digital-health/crl";
+import { canonicalDisplay } from "./canonicalDisplay";
 import { displayDetermination } from "@smile-digital-health/crl";
 import { buildQuestionnaire } from "./questionnaireModel";
 
@@ -12,6 +13,8 @@ export interface ExecutionRoute {
   gaps: string[];
   terminalKind: "produced" | "paused" | "blocked" | "blocked-guard" | "error";
   activity?: string;
+  // REFACTOR:grounded. Keep the full activity for route identity and use the ID in pinned views.
+  displayActivity?: string;
 }
 
 const key = (lib: string, decision: string, id = "") => JSON.stringify([lib, decision, id]);
@@ -63,7 +66,9 @@ export function executionRoutes(sv: ScenarioViewModel, structure: CrlDecisionStr
           const error = current.invalid;
           const terminalKind = error ? "error" : current.unknown ? "paused" : n.action?.produced ? "produced" : n.guardedOut ? "blocked-guard" : "blocked";
           result.push({ ...current, nodeKeys: [...new Set(current.nodeKeys)], terminalId: n.nodeId,
-            label: n.label, terminalKind, ...(terminalKind === "produced" ? { activity: displayDetermination(n.label) } : {}) });
+            label: n.label, terminalKind,
+            ...(terminalKind === "produced" && n.action?.actionKind === "use-canonical-decision" ? { displayActivity: canonicalDisplay(n.label).label } : {}),
+            ...(terminalKind === "produced" ? { activity: displayDetermination(n.label) } : {}) });
         }
       }
       if (qualifier === "first") preceding = current;

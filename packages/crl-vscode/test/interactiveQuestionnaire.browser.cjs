@@ -158,6 +158,25 @@ const flatten=items=>(items||[]).flatMap(i=>[i,...flatten(i.item),...(i.answer||
   assert.equal(await style('#completion-value','color'),'rgb(244, 135, 113)');
   assert.notEqual(await style('#completion','color'),await style('#completion-value','color'));
   for(const selector of ['#result-heading','#completion','#outcomes button'])assert.equal(await style(selector,'textShadow'),'none');
+  // REFACTOR:grounded. The ID, handoff explanation and status survive a verdict refresh.
+  const handoffTarget='https://example.org/PlanDefinition/RX-104|1.0';
+  const canonicalDisplays={0:{label:'↗ RX-104',title:'Continues in another artifact.'}};
+  for (const saved of [false,true]) {
+    await post({...outcome,activities:[handoffTarget],savedForm:saved,savedResult:saved?handoffTarget:undefined,canonicalDisplays,
+      verifiedHandoff:true,responseSource:saved?'saved':'next-question',response:{...response,status:'in-progress'}});
+    await until(()=>evaluate(`document.getElementById('loading').hidden`),'local handoff');
+    await post({type:'review',token:1,evaluationId:'test',review:{terminal:true,questions:[],outcomes:[{label:'To do'}]}});
+    assert.deepEqual(await receipt(),['Response: In progress',true,true]);
+    assert.match(await style('#completion-value','textShadow'),gold);
+    assert.equal(await evaluate(`document.querySelector('#outcomes p').textContent`),'↗ RX-104');
+    assert.equal(await evaluate(`document.querySelector('#outcomes p').title`),canonicalDisplays[0].title);
+    await input(0,'edit');
+    await until(()=>evaluate(`document.getElementById('results').hidden && !document.getElementById('continue').disabled`),'edited handoff');
+  }
+  await post({...outcome,activities:['Met'],response:{...response,status:'in-progress'}});
+  await mounted();
+  assert.deepEqual(await receipt(),['Response: In progress',false,false]);
+  assert.equal(await evaluate(`document.querySelector('#outcomes p').textContent`),'Met');
   await post({...outcome,activities:['EIU'],response:{...response,status:'completed'}});
   await until(()=>evaluate(`document.getElementById('loading').hidden`),'completed form');
   assert.deepEqual(await receipt(),['Response: Complete',true,true]);

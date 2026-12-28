@@ -1,5 +1,6 @@
 import { displayDetermination, type ConditionAnswerCheck, type CrlConceptNode, type CrlDecisionStructure, type CrlStructureNode, type GuardOutline } from '@smile-digital-health/crl';
 import { projectFlowStructure, type ProjectedFlowNode } from './flowProjection';
+import { canonicalDisplay } from './canonicalDisplay';
 import { conditionAnswerExpression, type ConditionAnswerExpr } from './conditionAnswerExpr';
 
 // REFACTOR:grounded: a contribution previews a branch, never claims an individual answer determines its whole criterion.
@@ -17,8 +18,12 @@ export function buildAnswerContributions(structure:CrlDecisionStructure[], conce
     if(!nodes.length)return {label:'No next step',kind:'unavailable',explanation:'No next step is defined for this branch.'};
     if(nodes.length!==1)return {label:'Multiple next steps',kind:'continue',explanation:'This branch has several next steps.'};
     const node=nodes[0];
-    // REFACTOR:grounded: a canonical handoff ends this local branch without naming the parent's outcome.
-    return node.kind==='action' && ((node.actionKind==='recommend-activity'&&node.refKeys.length<2)||(node.actionKind==='use-canonical-decision'&&node.refKeys.length===0))
+    // REFACTOR:grounded: use the same external target hint as the tree terminal.
+    if (node.kind==='action' && node.actionKind==='use-canonical-decision' && !node.refKeys.length) {
+      const {label,title}=canonicalDisplay(node.label);
+      return {label,kind:'terminal',explanation:title};
+    }
+    return node.kind==='action' && node.actionKind==='recommend-activity' && node.refKeys.length<2
       ?{label:displayDetermination(node.label),kind:'terminal',explanation:'The next node on this branch is this terminal.'}
       :{label:'Continue',kind:'continue',explanation:'Another node follows on this branch.'};
   };

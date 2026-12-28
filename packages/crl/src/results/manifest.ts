@@ -75,6 +75,8 @@ export interface ProducerCaseEntry {
   actualDisposition?: string;
   /** DTR only. A terminal activity or local handoff can lack a unique display label. */
   terminal?: boolean;
+  /** REFACTOR:grounded. One submitted local handoff. Source action IDs in caller order. */
+  canonicalHandoff?: { target: string; path: string[] };
   /** Why, for every non-`generated` state. Always present when the state is not `generated`. */
   reason?: string;
   /** The queue/server must stop: owned-process cleanup could not be confirmed. */

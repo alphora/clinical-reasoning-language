@@ -9,6 +9,7 @@ import {executionRoutes} from './executionRoutes.ts';
 import {buildDecisionTable} from './decisionTableModel.ts';
 import {collectDispositionLeafKeys,renderFlowPane} from './flowPaneHtml.ts';
 import {readInteractiveResult,withLocalCanonicalResults} from './interactiveQuestionnaire.ts';
+import {canonicalDisplay,displayFlagOccurrence,savedCanonicalDisplay} from './canonicalDisplay.ts';
 import {CANONICAL_TERMINAL_CRL,CANONICAL_TERMINAL_CEL} from '../../crl/src/authoring-kit/canonicalTerminalExample.ts';
 const directory=new URL('../test/fixtures/canonical-terminal/',import.meta.url);
 const policy=fileURLToPath(new URL('policy.crl',directory)),cel=fileURLToPath(new URL('cases.cel',directory));
@@ -18,6 +19,33 @@ const graph=resolveCelImports(cel),structure=buildCrlStructure(graph),vm=renderS
 const root=structure.find(d=>d.decision==='Root');
 const target='https://example.org/rx-smoke/PlanDefinition/rx-smoke';
 describe('canonical terminal source and native integration',()=>{
+ // REFACTOR:grounded. Presentation does not grant an exemption or regroup native outcomes.
+ it('retains the exact caller chain and distinguishes a submitted nested handoff from other displayed results',()=>{
+  const submitted=(name,change=()=>{})=>{
+   const native=read(name+'.json');
+   native.parameter.push({name:'dtr-operation',valueCode:'next-question'});
+   change(native.parameter[0].resource.entry.map(e=>e.resource),native.parameter[0].resource.entry);
+   return withLocalCanonicalResults({...readInteractiveResult(native),nativeResult:native,responseSource:'next-question'},'canonical-local',emitted.localReview);
+  };
+  const label={label:'↗ rx-smoke',title:'Continues in another artifact.'};
+  expect(canonicalDisplay(target+'|1.2')).toEqual(label);
+  expect(submitted('one')).toMatchObject({verifiedHandoff:true,activities:[target],canonicalDisplays:{0:label}});
+  expect(submitted('both')).toMatchObject({verifiedHandoff:false,activities:[target,target],canonicalDisplays:{0:label,1:label}});
+  const mixed=submitted('one',([root],entries)=>{
+   root.action.push({resource:{reference:'Task/another'},title:'certify.Met'});
+   entries.push({resource:{resourceType:'Task',id:'another'}});
+  });
+  expect(mixed.verifiedHandoff).toBe(false);
+  expect(mixed.canonicalDisplays).toEqual({1:label});
+  expect(mixed.activities).toEqual(['Met',target]);
+  for (const change of [
+   ([root,child])=>root.action[0].resource.reference='RequestOrchestration/'+child.id,
+   ([root,child])=>{root.instantiatesCanonical=child.instantiatesCanonical;root.action=child.action;},
+   ([root])=>root.instantiatesCanonical[0]+='|other',
+   ([root])=>root.action.push(...read('missing.json').parameter[0].resource.entry[0].resource.action.slice(1)),
+  ]) expect(submitted('one',change).verifiedHandoff).not.toBe(true);
+  for (const name of ['one','both']) expect(savedCanonicalDisplay(vm.scenarios.find(s=>s.case.name===name))).toEqual(label);
+ });
  it('requires a confirmed local action for a DTR handoff with no Task or response',()=>{
    const result={activities:[],responseSource:'questionnaire-package',nativeResult:read('one.json')};
    expect(withLocalCanonicalResults(result,'canonical-local',emitted.localReview))
@@ -56,6 +84,8 @@ describe('canonical terminal source and native integration',()=>{
   expect(table.totalRows).toBe(2n);const rows=table.rows();
   expect(rows[0].runtimeTerminalId).not.toBe(rows[1].runtimeTerminalId);
   expect(rows.every(r=>!r.error)).toBe(true);
+  expect(rows.map(r=>r.label)).toEqual(['↗ rx-smoke','↗ rx-smoke']);
+  for(const {route} of entries) expect(route).toMatchObject({activity:target,displayActivity:'↗ rx-smoke'});
   const routes=nativeReviewRoutes(read('both.json'),'canonical-local',emitted.definitionOrigins,structure,emitted.localReview);
   expect(routes[0].keys).not.toEqual(routes[1].keys);
   const oneOnly=entries.filter(e=>e.caseId==='one');
@@ -66,7 +96,17 @@ describe('canonical terminal source and native integration',()=>{
   const shared=structure.find(d=>d.decision==='Shared'),leaves=collectDispositionLeafKeys(structure);
   const refs=occurrencesOf(shared).filter(o=>o.isLeaf);expect(refs).toHaveLength(1);
   expect(refs[0].signature).toContain(target);expect(leaves.has(refs[0].nodeKey)).toBe(true);
+  const {signature,lib}=refs[0];
+  expect(displayFlagOccurrence(signature,lib)).toMatch(/ ↗ rx-smoke$/);
+  expect(displayFlagOccurrence('Shared · '+signature,lib)).not.toContain(target);
+  expect(displayFlagOccurrence('otherwise→Shared:Ordinary',lib)).toBe('otherwise→Shared:Ordinary');
+  expect(displayFlagOccurrence(target,lib)).toBe(target);
+  expect(refs[0].signature).toContain(target);
   const rendered=renderFlowPane([shared]);expect(rendered.html).toContain('flow-pin');
+  expect(rendered.html).toContain('↗ rx-smoke');
+  expect(rendered.html).toContain('Continues in another artifact.');
+  expect(rendered.html).not.toContain('>'+target+'<');
+  expect(rendered.html).not.toContain('data-flow-label="'+target);
   expect(rendered.html).not.toContain('data-flow-open-decision=');
  });
  it.each(['missing-condition','false-result','wrong-caller','wrong-reference-type','duplicate-group','error'])('refuses incomplete or ambiguous %s evidence', mode=>{

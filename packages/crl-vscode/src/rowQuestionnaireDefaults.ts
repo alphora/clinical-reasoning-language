@@ -4,9 +4,11 @@ import {resolveCelSuite,emitCelSuite,buildProducerInputs,openSavedCases,suiteRes
 import {createHash} from 'node:crypto';
 import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import type {InitialState,Fhir} from './interactiveQuestionnaire';
+import type {InitialState,Fhir,InteractiveResult} from './interactiveQuestionnaire';
+import {savedCanonicalDisplay} from './canonicalDisplay';
 
 export interface SavedDefault {
+  handoff?: Pick<InteractiveResult, 'canonicalDisplays' | 'verifiedHandoff'>;
   dtr:boolean;
   terminal:boolean;
   q:Fhir;
@@ -65,7 +67,7 @@ export class SavedRowDefaults {
       throw Error('Install the verified regression results before opening this saved form.');
     }
     const {index,stamp}=this.inventory(selected.suite);
-    const {input,q,qr,identity,dtr,terminal}=index.load(id);
+    const {input,q,qr,identity,dtr,terminal,canonicalHandoff}=index.load(id);
     if(input.sourceFile!==scenario.case.sourceFile || input.caseName!==scenario.case.name ||
         input.compartmentDir!==scenario.compartmentDir) {
       throw Error("The saved form does not match the selected case.");
@@ -80,7 +82,11 @@ export class SavedRowDefaults {
         return this.inventory(latest.suite).index.load(id).identity===identity;
       } catch {return false;}
     };
-    const saved:SavedDefault={q,qr,dtr,terminal,planId:index.planDefinitionId,sourceSha256:index.definitionClosureSha256,
+    // REFACTOR:grounded. A typed case action supplies a label, never a completion exemption.
+    const display=savedCanonicalDisplay(scenario);
+    const handoff=display && {canonicalDisplays:{0:display}, verifiedHandoff:
+      scenario.produced.length===1 && scenario.produced[0].recommendation===canonicalHandoff?.target};
+    const saved:SavedDefault={q,qr,dtr,terminal,handoff,planId:index.planDefinitionId,sourceSha256:index.definitionClosureSha256,
       executionSha256:index.executionDefinitionClosureSha256,matches};
     return {initial:initialState(input),saved,current:matches};
   }

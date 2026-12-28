@@ -143,8 +143,10 @@ handoffs, `provenance.localReview` records the source and execution hashes.
 Place intentional Test Cases under `src/cel/regression/tests/` in managed
 DTR policies. They run in full regression and stay outside new MV selections.
 Place potential Case Examples elsewhere under `src/cel/regression/`.
-Every terminal with a questionnaire requires a completed response, including
-in Test Cases. A legitimate pause or a verified case without a form stays
+<!-- REFACTOR:grounded. Apply the same rule to Test Cases. -->
+Final determinations with a questionnaire require a completed response,
+including in Test Cases. A [verified handoff](native-batch-evidence.md#decisions-and-review-lists)
+to another artifact may keep its in-progress response. A legitimate pause or a verified case without a form stays
 in regression. Existing review selections remain readable.
 
 For direct `$apply` omit `--dtr`. For managed DTR run

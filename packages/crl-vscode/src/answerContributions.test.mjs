@@ -45,9 +45,11 @@ test('preview follows only the actual immediate successor and preserves guarded 
 });
 test('canonical terminal previews require no pending local action guard',()=>{
  for(const guarded of [false,true]){
-  const handoff=n('handoff','action','https://example.org/PlanDefinition/parent',guarded?['c2']:[],[],{actionKind:'use-canonical-decision'});
+  const handoff=n('handoff','action','https://example.org/PlanDefinition/RX-104|1.0',guarded?['c2']:[],[],{actionKind:'use-canonical-decision'});
   const rows=buildAnswerContributions([{...tree[0],children:[n('w','when','Treatment1',['c1'],[handoff])]}],concepts).get('w');
   assert.equal(rows.find(r=>r.code==='a').kind,guarded?'continue':'terminal');
+  // REFACTOR:grounded. Do not expose a full URL in the answer preview.
+  if(!guarded)assert.equal(rows.find(r=>r.code==='a').label,'↗ RX-104');
  }
 });
 

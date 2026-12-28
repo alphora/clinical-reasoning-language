@@ -25,7 +25,7 @@ export function casePickerNames(cases: readonly { id: string; title: string }[])
 }
 
 /** Route IDs and node paths are addresses. Keep the original entry as the selection payload. */
-export function caseRouteChoices<T extends { caseId: string; route: { activity?: string; terminalKind: string; terminalId: string } }>(
+export function caseRouteChoices<T extends { caseId: string; route: { activity?: string; displayActivity?: string; terminalKind: string; terminalId: string } }>(
   entries: readonly T[], nameOf: (id: string) => string | undefined, current?: { caseId?: string; routeId?: string },
 ) {
   const counts = new Map<string, number>(), positions = new Map<string, number>();
@@ -37,7 +37,7 @@ export function caseRouteChoices<T extends { caseId: string; route: { activity?:
     const position = (positions.get(caseId) ?? 0) + 1;
     positions.set(caseId, position);
     const selected = caseId === current?.caseId && route.terminalId === current.routeId;
-    const description = [qualifier, route.activity ?? route.terminalKind, counts.get(caseId)! > 1 && `Route ${position}`,
+    const description = [qualifier, route.displayActivity ?? route.activity ?? route.terminalKind, counts.get(caseId)! > 1 && `Route ${position}`,
       selected && "Current"].filter(Boolean).join(" · ");
     return { entry, label, description };
   });

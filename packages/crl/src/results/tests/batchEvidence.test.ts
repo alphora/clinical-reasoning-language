@@ -107,6 +107,32 @@ it('a capture-write failure preserves successful clinical outputs and makes exac
 
 // REFACTOR:grounded. One saved case is one driver job, even when it performs both DTR operations.
 const dtrWriter=()=>writer(undefined,undefined,true);
+// REFACTOR:grounded. A handoff can end a no-form case, but only a submitted
+// pair has completion evidence to persist on the case and captured evaluation.
+it.each([true,false])('persists submitted handoff evidence only with a form (form %s)',async form=>{
+  const w=dtrWriter(),repository=repo(),subject={reference:'Patient/a'};
+  writeFileSync(repository+'.sources','[]');
+  const capture=w.begin(0,input('a'),'policy',repository,'dtr');
+  const plan='https://example.org/PlanDefinition/policy',url='https://example.org/Questionnaire/policy';
+  const target='https://example.org/PlanDefinition/RX-104|1.0';
+  const localReview={mode:'local-canonical-terminals' as const,sourceDefinitionClosureSha256:'a'.repeat(64),
+    executionDefinitionClosureSha256:'b'.repeat(64),actions:[{kind:'canonical-terminal' as const,
+      definitionCanonical:plan,library:'Demo',decision:'Route',nodeId:'node',actionId:'transfer',target,conditions:[]}]};
+  const resources=[{resourceType:'RequestGroup',subject,id:'policy',instantiatesCanonical:[plan],action:[{id:'transfer'}]},
+    ...(form?[{resourceType:'Questionnaire',id:'policy',url},{resourceType:'QuestionnaireResponse',id:'qr',
+      subject,status:'in-progress',questionnaire:url}]:[])];
+  const run=async()=>result({resourceType:'Parameters',parameter:[{name:'dtr-operation',valueCode:'dtr-case'},
+    {name:'return',resource:{resourceType:'Bundle',entry:resources.map(resource=>({resource}))}}]});
+  const entry=await runOneCase({javaExe:'unused',engineJarPath:'unused.jar',bounds:DEFAULT_BOUNDS,planDefinitionId:'policy',
+    dtrJar:'service.jar',dtrCaseSplit:1,localReview,runtime:{mode:'worker',pid:123,run},artifactRoot:out,evidence:capture},
+    {caseName:'Same name',compartmentId:'a',subjectReference:subject.reference,repoPath:repository});
+  w.finishCase(0,entry);
+  expect(w.finish().complete).toBe(true);
+  expect(w.index.cases[0].evaluation).toEqual(entry);
+  expect(entry).toMatchObject({state:form?'generated':'no-questionnaire',terminal:true,actualDisposition:target});
+  expect(entry.canonicalHandoff).toEqual(form?{target,path:['transfer']}:undefined);
+});
+
 async function captureDtr(echoes: string[], failCopy=false) {
   const w=dtrWriter(), repository=repo(), supplied=Buffer.from('[["urn:example:question"]]\n');
   writeFileSync(repository+'.sources',supplied);

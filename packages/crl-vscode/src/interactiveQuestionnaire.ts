@@ -1,5 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, mkdtempSync, rmSync } from "node:fs";
 import { join, relative, isAbsolute, resolve } from "node:path";
+import { dtrDecision } from '@smile-digital-health/crl';
+import { canonicalDisplay, type CanonicalDisplay } from './canonicalDisplay';
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { retainInteractiveQuestionnaire } from "./interactiveQuestionnaireResponse";
@@ -116,6 +118,9 @@ export function prepareInteractivePolicy(celPath: string, definitionOptions: Def
 }
 
 export interface InteractiveResult {
+  /** REFACTOR:grounded. Display every reached handoff, exempt only a verified submission. */
+  canonicalDisplays?: Record<number, CanonicalDisplay>;
+  verifiedHandoff?: boolean;
   /** Only an actual service call or a DTR-generated saved case can verify completion. */
   responseSource?: ApplySessionRequestV1["questionnaireOperation"] | "saved" | "legacy";
   questionnaire?: Fhir; response?: Fhir; activities: string[]; nativeDeterminations?: boolean; determinationReached?: boolean; warnings?: string[]; nativeData?: Fhir; nativeResult?: Fhir }
@@ -125,7 +130,11 @@ export function withLocalCanonicalResults(result: InteractiveResult, planId: str
   if (result.responseSource && !result.questionnaire && !result.nativeDeterminations && !handoffs.length)
     throw Error('No questionnaire or confirmed terminal action was returned.');
   if (!handoffs.length) return result;
+  const verifiedHandoff = result.responseSource === 'next-question' &&
+    !!dtrDecision(result.nativeResult, planId, projection).canonicalHandoff;
   return { ...result, determinationReached:true, ...(!result.questionnaire ? {nativeDeterminations:true} : {}),
+    verifiedHandoff,
+    canonicalDisplays: Object.fromEntries(handoffs.map((h, i) => [result.activities.length + i, canonicalDisplay(h.label)])),
     activities: [...result.activities, ...handoffs.map(h => h.label)] };
 }
 /** Single ordered native traversal shared by displayed determinations and their review identity. */
@@ -285,14 +294,15 @@ export class InteractiveSession {
     this.reset({...initial,bundle:JSON.parse(JSON.stringify({...initial.bundle,entry:base}))});this.answers=answers;
   }
   // REFACTOR:grounded: adopt the original pair and initialize the same editing rules as a native response.
-  adoptSavedForm(q:Fhir, qr:Fhir, dtr=false, terminal=false):InteractiveResult {
+  adoptSavedForm(q:Fhir, qr:Fhir, dtr=false, terminal=false,
+                 handoff?: Pick<InteractiveResult, 'canonicalDisplays' | 'verifiedHandoff'>):InteractiveResult {
     if (!this.initial || q.resourceType!=="Questionnaire" || qr.resourceType!=="QuestionnaireResponse" ||
         !q.url || qr.questionnaire!==q.url || (qr.subject && qr.subject.reference!==this.initial.subject)) {
       throw Error("This questionnaire does not match the selected case.");
     }
     this.retainUnseen(q);
     this.trackSingletons=this.mode==="apply" && !!singletonAnswerBindings(q);
-    return this.result={questionnaire:q,response:qr,activities:[],responseSource:dtr?"saved":"legacy",
+    return this.result={...handoff,questionnaire:q,response:qr,activities:[],responseSource:dtr?"saved":"legacy",
       determinationReached:dtr && terminal};
   }
   async evaluate(response?: Fhir, retainedQuestionnaire?: Fhir): Promise<InteractiveResult | undefined> {

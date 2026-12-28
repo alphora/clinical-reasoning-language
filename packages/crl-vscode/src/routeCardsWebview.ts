@@ -83,7 +83,8 @@ export function installRouteCards(root: HTMLElement, api: { postMessage(m: unkno
     let lines = [full];
     if (measure(full) > available) {
       let first = prefix(full); const space = first.lastIndexOf(" ");
-      if (space > 0) first = first.slice(0, space);
+      // REFACTOR:grounded. Keep the arrow and ID together when refitting a pinned handoff.
+      if (space > 0 && !(space === 1 && full.startsWith('↗ '))) first = first.slice(0, space);
       const rest = full.slice(first.length).trimStart();
       lines = [first, measure(rest) <= available ? rest : prefix(rest, "…").trimEnd() + "…"];
     }
@@ -245,7 +246,7 @@ export function installRouteCards(root: HTMLElement, api: { postMessage(m: unkno
     clear();
     if (!snapshot) return;
     if (standalone) {
-      const heading=document.createElement('p');heading.className='route-branch-label';heading.textContent=snapshot.label;root.append(heading);
+      const heading=document.createElement('p');heading.className='route-branch-label';heading.textContent=snapshot.displayLabel??snapshot.label;root.append(heading);
       if(snapshot.note){const note=document.createElement('p');note.className='route-card-note';note.setAttribute('role','status');note.textContent=snapshot.note;root.append(note);}
       const panel=document.createElement('div');panel.className='route-questionnaire';root.append(panel);
       const questions = new Map<string, any[]>();

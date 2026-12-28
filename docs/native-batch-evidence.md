@@ -166,15 +166,29 @@ Compare `terminal`, any unambiguous `actualDisposition` and the returned
 QuestionnaireResponse status with the manifest and saved response. A local
 canonical handoff can be a terminal without a Task. A Task can lack a label.
 
-A terminal with a form needs a `completed` response. Correct an unfinished
-terminal or stop authoring. Pauses without a decision and valid no-form
+<!-- REFACTOR:grounded. A local handoff ends this artifact, not the parent. -->
+A final determination with a form needs a `completed` response. A submitted
+form can remain `in-progress` only at a verified `definitionCanonical` handoff.
+Keep the actual status. A verified handoff has one reached path, no pending
+parallel branch and no Task or conflicting activity. Its optional
+`canonicalHandoff` has an exact `target` (including any version) and a `path`
+of source action IDs from the root through local decision calls to the
+canonical terminal. A starting package and a no-form result have no such field.
+
+Check the field's presence and value against the native decision, manifest
+case and corresponding evaluation. Match the path and target to the modeled
+route and independently emitted projection. Compare both resources returned
+by `normalizePersistedPair(q, qr, input.compartmentId)` from that same job
+with the saved `questionnaire` and `questionnaireResponse`. A URL in the
+disposition alone grants no exception. Correct any other unfinished terminal
+or stop authoring. Pauses without a decision and valid no-form
 controls stay in regression. Preserve the original capture on failure.
 Resolve an unusable initial selection, missing example or conflicting
 flag before saving. Never rerun a case just to collect evidence.
 
 `verifyRegressionResults` and `openSavedCases` expose `eligible` for all
 verified pairs. Use `reviewable.has(id)` for new Case Examples. This requires
-a completed terminal pair for DTR. The project-relative directory
+a completed terminal pair or a verified handoff with a form for DTR. The project-relative directory
 `src/cel/regression/tests/` and its subdirectories hold explicit Test Cases.
 Run and check them all, including the terminal completion check. Exclude
 them from new DTR lists even if completed. Use `isTestOnly(sourceFile)`

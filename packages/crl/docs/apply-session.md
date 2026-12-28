@@ -18,6 +18,9 @@ For package, supply the plan definitions in the repository and the Patient, orde
 
 Read `native-result.json` as a projection for MV. Its return Bundle carries the service’s detached Questionnaire and QuestionnaireResponse alongside the Task and RequestGroups from the same evaluation. No second evaluation is used to obtain a route. The service status, including `in-progress` or `completed`, is independent of the Task. An activity or a confirmed local canonical handoff without a form has no response status. The `dtr-operation` parameter identifies the operation. In DTR mode `native-data.json` describes request inputs, not a collection of newly extracted answers.
 
+<!-- REFACTOR:grounded. Preserve the native status and require submission evidence. -->
+For a submitted form, only a verified local handoff to another artifact can end the local route with an in-progress response. See [the handoff evidence contract](../../../docs/native-batch-evidence.md#decisions-and-review-lists). A previously saved in-progress handoff without this evidence needs a fresh regression run to qualify for a new list. The upgrade command skips current DTR inventories.
+
 ### Saved questionnaires and upgrades
 
 Pass `questionnaireMode: "dtr"` to `produceRegressionResults` and to `inspectNativeRuntime` if binding a probe. The equivalent command is `crl-run-regression --project POLICY --native --dtr`. Each case gets a package and, when a form is returned, one submission of the prefilled answers. Route changes between those steps fail the case. Manifest provenance carries the operation mode and module digest. Retry must use the same mode. Add `--evidence-root DIR` or `evidenceRoot` to capture the [native batch evidence](../../../docs/native-batch-evidence.md#dtr-regression-cases) from the same case calls. This records each job’s final response.

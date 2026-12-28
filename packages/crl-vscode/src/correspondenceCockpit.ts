@@ -15,6 +15,7 @@ import {isAuthoringFlag} from './flagWorkflow';
 import { applyKeFlagAction, keFlagRevision, keFlagContentRevision, isKeAnswerSavedError } from './flagWorkflowStore';
 import { paintFlagBadges } from './flagBadgesWebview';
 import { summarizeFlagBadges } from './flagPlacement';
+import { canonicalDisplay, displayFlagOccurrence } from './canonicalDisplay';
 import { pickerFlagImage } from './reviewFlagIcon';
 import { createBranchQuestionnairePanel, nextQuestionnaireColumn } from "./branchQuestionnairePanel";
 import { createInteractiveQuestionnairePanel } from "./interactiveQuestionnairePanel";
@@ -341,7 +342,8 @@ function toCrlNav(structure: CrlDecisionStructure[]): CrlNavItem[] {
   const out: CrlNavItem[] = [];
   const walk = (nodes: CrlStructureNode[]): void => {
     for (const n of nodes) {
-      out.push({ nodeKey: n.nodeKey, label: n.label, description: n.decision });
+      const label = n.actionKind === "use-canonical-decision" ? canonicalDisplay(n.label).label : n.label;
+      out.push({ nodeKey: n.nodeKey, label, description: n.decision });
       walk(n.children);
     }
   };
@@ -1950,7 +1952,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
 
   const flagNote = (m: string): void => void vscode.window.setStatusBarMessage(`Medical Validation: ${m}`, 3000);
 
-  /** Shared by policy, node and question pickers. Keep the full signature in the flag drawer. */
+  /** Shared by policy, node and question pickers. The navigation index supplies the visible target label. */
   function flagPickItems(flags: readonly MvFlag[]) {
     const nameOf = casePickerNames(reviewer.cases);
     const seen = new Map<string, number>();
@@ -3951,6 +3953,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const verdictCaseIds=session ? [...new Set(session.row.cases.map(entry=>entry.caseId))] : caseIdsThroughReviewNode(route.nodeKeys[route.nodeKeys.length-1]);
     const paint=treeFocusPaint([traversal],route.nodeKeys.at(-1)!,view.focusNodes ?? {});
     const payload = { token, questionMode:questionModeFor(session), pathNodeKeys:paint.nodeKeys, pathGroupKeys:paint.groupKeys, pathGroupOutcomes:paint.groupOutcomes, verdict:pinnedVerdict(verdictCaseIds), showQuestions:questionModeFor(session)==='inline', authoritativeDrafts:true, navigation:{previous:!!neighbors.previous,next:!!neighbors.next,current:typeof neighbors.index==='bigint'?String(neighbors.index+1n):neighbors.index+1,total:typeof neighbors.total==='bigint'?String(neighbors.total):neighbors.total,...(typeof neighbors.index==='bigint'?{countLabel:`${neighbors.index+1n} of ${neighbors.total}`}:{})}, marks, cards: built.cards, label: `${sv.case.name}: ${route.activity ?? route.terminalKind}`, routeKeys: route.nodeKeys,
+      // REFACTOR:grounded. Keep the identity used for selection changes separate from the visible pin title.
+      ...(route.displayActivity ? { displayLabel: sv.case.name + ': ' + route.displayActivity } : {}),
       pinKey: route.nodeKeys[route.nodeKeys.length - 1], note: q.note, terminalKind: route.terminalKind };
     const nextPin = { token, epoch: indexVersion, caseId, routeId, traversalKey:selectedTraversalKey, traversal, verdictCaseIds, payload, targets: built.targets, answerTargets };
     if (session) { session.pin=nextPin; session.renderToken=token; session.ready=false; }
@@ -5676,13 +5680,13 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     const reporting = summarySrc && flagActionView ? flagChangeSummaries.render(dirname(summarySrc),flagActionView.flag.id,
       flagStoreWarning ? undefined : new Set(flagsList.map(f=>f.id))) : {changes:[],warnings:[]};
     const html = flagDraft
-      ? renderFlagDrawer({ targetLabel: flagDraft.target.shortLabel, targetTitle: flagDraft.target.label, tags: mvTypes, tag: flagDraft.tag, summary: flagDraft.summary, stub: flagDraft.stub, fields: flagDraft.fields, focus: flagDraft.focus })
+      ? renderFlagDrawer({ targetLabel: flagDraft.target.shortLabel, targetTitle: flagTargetTitle(flagDraft.target), tags: mvTypes, tag: flagDraft.tag, summary: flagDraft.summary, stub: flagDraft.stub, fields: flagDraft.fields, focus: flagDraft.focus })
       : editFlag
         ? // A gist CAN be multi-line (validateFlagFields permits it; the MCP create_flag path can file one) but the summary is a
           // single-line <input> whose value-sanitization would STRIP newlines — silently CONCATENATING words on save (impl-review
           // Claude #2). Normalize newlines → a space at prefill so the user SEES + saves exactly the single line that survives.
           // Todo 3.5: `descriptionOnly` (a mutable legacy flag) renders the trimmed description-only form instead of the full edit form.
-          renderFlagDrawer({ targetLabel: editFlag.anchor.label, targetTitle: editFlag.anchor.label, tags: mvTypes, tag: editFlag.tag, summary: editFlag.gist.replace(/[\r\n]+/g, " "), stub: editFlag.description, fields: editFlag.fields, edit: true, descriptionOnly: flagEditDraft!.descriptionOnly })
+          renderFlagDrawer({ targetLabel: flagAnchorLabel(editFlag), targetTitle: flagAnchorLabel(editFlag), tags: mvTypes, tag: editFlag.tag, summary: editFlag.gist.replace(/[\r\n]+/g, " "), stub: editFlag.description, fields: editFlag.fields, edit: true, descriptionOnly: flagEditDraft!.descriptionOnly })
         : flagActionView
           ? renderFlagActionDrawer(flagActionViewModel(flagActionView.flag,reporting))
           : // Todo 5 (disc 366): the bulk-verdict grid — the 4th mode. Renders FROM the snapshot (the one render authority, so the
@@ -5707,20 +5711,28 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
   // HOST_MANAGED_FIELDS, incl. kind — unlike FLAG_VIEW_PLUMBING). The form supplies only the NEW tag's VISIBLE discriminators.
   const EDIT_PRESERVED_FIELDS = new Set(["ref", "key", "status", "system", "kind", ...HOST_FLAG_CORRELATION_FIELDS]);
 
+  function flagTargetTitle({ label, signature, shortLabel, lib }: FlagTargetChoice): string {
+    return signature ? shortLabel + ' (' + displayFlagOccurrence(signature, lib) + ')' : label;
+  }
+
+  function flagAnchorLabel({ anchor }: MvFlag): string {
+    return anchor.occurrenceKey ? displayFlagOccurrence(anchor.label, anchor.library) : anchor.label;
+  }
+
   /** Build the read-only view model the action drawer renders from a stored `MvFlag`. Derives the display-only bits here (Type
    *  via `flagDisplayNameOf` with a raw-tag fallback, the occurrence signature via `parseOccurrenceKey`, the numeric issue no
    *  via `issueRefOf`) so the renderer stays pure. */
   function flagActionViewModel(flag: MvFlag, reporting: ReturnType<FlagChangeSummaryController['render']> = {changes:[],warnings:[]}): Parameters<typeof renderFlagActionDrawer>[0] {
     const a = flag.anchor;
     const anchorAddress = `${a.scope}:${a.name}${a.library ? ` "${a.library}"` : ""}`;
-    const occurrenceSignature = a.occurrenceKey ? parseOccurrenceKey(a.occurrenceKey).signature : undefined;
+    const occurrenceSignature = a.occurrenceKey ? displayFlagOccurrence(parseOccurrenceKey(a.occurrenceKey).signature, a.library) : undefined;
     const fields: FlagActionField[] = Object.entries(flag.fields)
       .filter(([k, v]) => !FLAG_VIEW_PLUMBING.has(k) && v !== "")
       .map(([key, value]) => ({ key, value }));
     const answerContext = (answer: MvFlag, question: MvFlag) => answer.fields['ke-content-revision']
       ? answer.fields['ke-content-revision'] === keFlagContentRevision(question) ? '' : ' — Question changed since this answer'
       : question.question || question.sourceReference || question.sourceQuote ? ' — Original question revision unavailable' : '';
-    const answerLabel = (f: MvFlag) => `${f.gist || f.anchor.label || f.id} (${f.status})${answerContext(f,flag)}`;
+    const answerLabel = (f: MvFlag) => `${f.gist || flagAnchorLabel(f) || f.id} (${f.status})${answerContext(f,flag)}`;
     const answers = flag.category === "extraction" ? flagsList.filter(f => f.fields["ke-flag"] === flag.id) : [];
     const earlier = answers.filter(f => f.id !== flag.fields["mv-answer"]);
     if (flag.fields["mv-answer"]) {
@@ -5733,7 +5745,7 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if (earlier.length) fields.push({key:flag.status==='open'&&!flag.fields['mv-answer']?"Unlinked MV answers":"Earlier MV answers",value:earlier.map(answerLabel).join(", ")+(flag.status==='open'&&!flag.fields['mv-answer']?'; Retry Answer Flag to link this question. Open MV answers require review.':'')});
     if (flag.fields["ke-flag"]) {
       const related = flagsList.find(f => f.id === flag.fields["ke-flag"]);
-      fields.push({ key: "KE question", value: related ? (related.question || related.gist || related.anchor.label || related.id)+answerContext(flag,related) : (flagStoreWarning
+      fields.push({ key: "KE question", value: related ? (related.question || related.gist || flagAnchorLabel(related) || related.id)+answerContext(flag,related) : (flagStoreWarning
         ? "Question unavailable; repair the unreadable flag store" : "Question no longer present") });
     }
     const issueNoStr = issueRefOf(flag.fields.ref);
@@ -5741,8 +5753,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       typeLabel: flagDisplayNameOf(flag.tag) ?? flag.tag, // extraction/legacy tags have no displayName → the raw tag id
       category: flag.category,
       status: flag.status,
-      targetLabel: a.label,
-      targetTitle: a.label,
+      targetLabel: flagAnchorLabel(flag),
+      targetTitle: flagAnchorLabel(flag),
       anchorAddress,
       occurrenceSignature,
       summary: flag.gist,
@@ -7622,7 +7634,7 @@ const COCKPIT_WEBVIEW_BODY =
   // focused — the this-node/diverter lifecycle, driven by focusedScenario — NOT the case-independent done-overlay one.)
   `const clrLeaf=()=>{for(const el of root.querySelectorAll('.flow-leaf-yes,.flow-leaf-no,.flow-condition-true,.flow-condition-false,.flow-condition-unknown')){el.classList.remove('flow-leaf-yes','flow-leaf-no','flow-condition-true','flow-condition-false','flow-condition-unknown');}};` +
   `let uncertaintyDisclosures={};const uncertaintyVisibility=(${addUncertaintyDisclosureKeys.toString()});` +
-  `let pinnedFlowKey='',pinnedRouteKeys=[],pinnedPathKeys=[],pinnedGroupKeys=[],pinnedGroupOutcomes=[],currentRouteKeys=[],currentRouteLabel='',pinnedRouteLabel='',pinEpoch,currentRouteCase='',currentRouteId='';` +
+  `let pinnedFlowKey='',pinnedRouteKeys=[],pinnedPathKeys=[],pinnedGroupKeys=[],pinnedGroupOutcomes=[],currentRouteKeys=[],currentRouteLabel='',pinnedRouteLabel='',pinnedRouteTitle='',pinEpoch,currentRouteCase='',currentRouteId='';` +
   // REFACTOR:grounded: component geometry follows live cards, collapse and zoom without changing route identities.
   `const componentUi=(${installFlowComponentContainers.toString()})(root);` +
   `const logicUi=(${installFlowLogicHighlight.toString()})(root);` +
@@ -7632,7 +7644,7 @@ const COCKPIT_WEBVIEW_BODY =
   `const treeFocusUi=(${installUnpinnedTreeFocus.toString()})(root,v,()=>gen,()=>!!pinnedFlowKey,(keys,outcomes)=>logicUi.treeRoute(keys,outcomes));` +
   `const disclosureUi=(${installFlowDisclosureFocus.toString()})(root);` +
   `const pinnedTraversalPaint=(${paintPinnedTraversal.toString()});` +
-  `const applyFlowPin=(deferCriterionRefresh=false)=>{pinVisibility.update();root.classList.toggle('flow-has-pin',!!pinnedFlowKey);if(!pinnedFlowKey)fld.querySelector('.flag-target-note')?.remove();pinnedTraversalPaint(root,pinnedFlowKey?pinnedPathKeys:undefined);const nodes=[...root.querySelectorAll('[data-flow-key]')];for(const el of root.querySelectorAll('.flow-focus-hidden,.flow-pinned'))el.classList.remove('flow-focus-hidden','flow-pinned');for(const p of root.querySelectorAll('[data-flow-pin]'))p.setAttribute('aria-pressed',String(p.dataset.flowPin===(root.hasAttribute('data-flow-scope-key')?root.dataset.flowScopeKey:pinnedFlowKey)));let note=root.querySelector('[data-flow-pin-notice]');if(!note){note=document.createElement('div');note.setAttribute('data-flow-pin-notice','');root.prepend(note);}note.textContent=pinnedFlowKey&&pinnedRouteLabel!==currentRouteLabel?'Showing pinned case; selection changed.':'';note.title=pinnedRouteLabel;for(const link of root.querySelectorAll('[data-flow-open-decision]')){link.style.display='';link.removeAttribute('aria-hidden');link.setAttribute('tabindex','0');}if(pinnedFlowKey){const keep=new Set(pinnedRouteKeys);uncertaintyVisibility(keep,pinnedRouteKeys,uncertaintyDisclosures);let changed=true;while(changed){changed=false;for(const n of nodes)if(n.dataset.flowOutline&&keep.has(n.dataset.flowParent)&&!keep.has(n.dataset.flowKey)){keep.add(n.dataset.flowKey);changed=true;}}for(const n of nodes){if(!keep.has(n.dataset.flowKey))n.classList.add('flow-focus-hidden');if(n.dataset.flowKey===pinnedFlowKey)n.classList.add('flow-pinned');}for(const e of root.querySelectorAll('[data-flow-from]'))if(!keep.has(e.dataset.flowFrom)||!keep.has(e.dataset.flowTo))e.classList.add('flow-focus-hidden');for(const link of root.querySelectorAll('[data-flow-open-decision]'))if(!keep.has(link.dataset.flowOpenDecision)){link.style.display='none';link.setAttribute('aria-hidden','true');link.setAttribute('tabindex','-1');}}logicUi.pinnedRoute(pinnedFlowKey?pinnedGroupKeys:[],pinnedFlowKey?pinnedGroupOutcomes:[]);if(!deferCriterionRefresh)criterionDescriptionUi.refresh();};` +
+  `const applyFlowPin=(deferCriterionRefresh=false)=>{pinVisibility.update();root.classList.toggle('flow-has-pin',!!pinnedFlowKey);if(!pinnedFlowKey)fld.querySelector('.flag-target-note')?.remove();pinnedTraversalPaint(root,pinnedFlowKey?pinnedPathKeys:undefined);const nodes=[...root.querySelectorAll('[data-flow-key]')];for(const el of root.querySelectorAll('.flow-focus-hidden,.flow-pinned'))el.classList.remove('flow-focus-hidden','flow-pinned');for(const p of root.querySelectorAll('[data-flow-pin]'))p.setAttribute('aria-pressed',String(p.dataset.flowPin===(root.hasAttribute('data-flow-scope-key')?root.dataset.flowScopeKey:pinnedFlowKey)));let note=root.querySelector('[data-flow-pin-notice]');if(!note){note=document.createElement('div');note.setAttribute('data-flow-pin-notice','');root.prepend(note);}note.textContent=pinnedFlowKey&&pinnedRouteLabel!==currentRouteLabel?'Showing pinned case; selection changed.':'';note.title=pinnedRouteTitle;for(const link of root.querySelectorAll('[data-flow-open-decision]')){link.style.display='';link.removeAttribute('aria-hidden');link.setAttribute('tabindex','0');}if(pinnedFlowKey){const keep=new Set(pinnedRouteKeys);uncertaintyVisibility(keep,pinnedRouteKeys,uncertaintyDisclosures);let changed=true;while(changed){changed=false;for(const n of nodes)if(n.dataset.flowOutline&&keep.has(n.dataset.flowParent)&&!keep.has(n.dataset.flowKey)){keep.add(n.dataset.flowKey);changed=true;}}for(const n of nodes){if(!keep.has(n.dataset.flowKey))n.classList.add('flow-focus-hidden');if(n.dataset.flowKey===pinnedFlowKey)n.classList.add('flow-pinned');}for(const e of root.querySelectorAll('[data-flow-from]'))if(!keep.has(e.dataset.flowFrom)||!keep.has(e.dataset.flowTo))e.classList.add('flow-focus-hidden');for(const link of root.querySelectorAll('[data-flow-open-decision]'))if(!keep.has(link.dataset.flowOpenDecision)){link.style.display='none';link.setAttribute('aria-hidden','true');link.setAttribute('tabindex','-1');}}logicUi.pinnedRoute(pinnedFlowKey?pinnedGroupKeys:[],pinnedFlowKey?pinnedGroupOutcomes:[]);if(!deferCriterionRefresh)criterionDescriptionUi.refresh();};` +
   `let pendingPinFocus='',pinFocusVersion=0;const focusPinLeaf=(k,reveal=true)=>{const version=pinFocusVersion,expectedGen=gen;requestAnimationFrame(()=>{if(version!==pinFocusVersion||expectedGen!==gen)return;const leaf=[...root.querySelectorAll('[data-flow-key]')].find(n=>n.dataset.flowKey===k);if(!leaf)return;leaf.setAttribute('tabindex','-1');leaf.focus({preventScroll:true});if(reveal)leaf.scrollIntoView({block:'center',inline:'center'});});};` +
   `for(const type of ['pointerdown','keydown','focusin'])window.addEventListener(type,()=>{pendingPinFocus='';pinFocusVersion++;},true);` +
   `const toggleFlowPin=k=>{if(options.tableRow){v.postMessage({type:'pinFirstRoute',gen,key:k,token:String(++pinFocusVersion)});return;}pinFocusVersion++;pendingPinFocus='';if(pinnedFlowKey===k){pinnedFlowKey='';pinnedRouteKeys=[];routeCardUi.reset();v.postMessage({type:'unpinRoute',gen});applyFlowPin();applyZoom();focusPinLeaf(k,false);}else{pendingPinFocus=String(pinFocusVersion);v.postMessage({type:'pinFirstRoute',gen,key:k,token:pendingPinFocus});}};` +
@@ -7753,8 +7765,8 @@ const COCKPIT_WEBVIEW_BODY =
   // mutated ONLY here (mark/clearLeaves), NEVER by highlight/clearHighlight/clrFC/clrDV — so the leaf marks SURVIVE a reveal.
   // CRITICAL: clrLeaf() FIRST (clear-then-set, gen-guarded) — else a leaf answered `yes` for case A keeps its ring under
   // case B when B has no conceptTruth row for it (absent ⇒ no mark). yes/no are mutually exclusive per leaf. No scroll.
-  `else if(m.type==='routeCards'){if(m.gen!==gen)return;treeFocusUi.reset();pinnedFlowKey=m.pinKey;pinnedRouteKeys=m.routeKeys;pinnedPathKeys=m.pathNodeKeys||[];pinnedGroupKeys=m.pathGroupKeys||[];pinnedGroupOutcomes=m.pathGroupOutcomes||[];pinnedRouteLabel=m.label;applyFlowPin();routeCardUi.show(m);applyZoom();if(m.focusRequest==='branch-navigation'){pendingPinFocus='';focusPinLeaf(m.pinKey);}else if(pendingPinFocus&&m.focusRequest===pendingPinFocus){pendingPinFocus='';focusPinLeaf(m.pinKey,false);}if(options.tableRow)v.postMessage({type:'branchReady',gen,token:m.token});}` +
-  `else if(m.type==='modeledBranch'){if(m.gen!==gen)return;routeCardUi.reset();treeFocusUi.reset();pinnedFlowKey=m.pinKey;pinnedRouteKeys=m.routeKeys;pinnedPathKeys=[];pinnedGroupKeys=[];pinnedGroupOutcomes=[];pinnedRouteLabel=m.label;currentRouteLabel=m.label;applyFlowPin();applyZoom();if(options.tableRow)v.postMessage({type:'branchReady',gen,token:m.token});}` +
+  `else if(m.type==='routeCards'){if(m.gen!==gen)return;treeFocusUi.reset();pinnedFlowKey=m.pinKey;pinnedRouteKeys=m.routeKeys;pinnedPathKeys=m.pathNodeKeys||[];pinnedGroupKeys=m.pathGroupKeys||[];pinnedGroupOutcomes=m.pathGroupOutcomes||[];pinnedRouteLabel=m.label;pinnedRouteTitle=m.displayLabel??m.label;applyFlowPin();routeCardUi.show(m);applyZoom();if(m.focusRequest==='branch-navigation'){pendingPinFocus='';focusPinLeaf(m.pinKey);}else if(pendingPinFocus&&m.focusRequest===pendingPinFocus){pendingPinFocus='';focusPinLeaf(m.pinKey,false);}if(options.tableRow)v.postMessage({type:'branchReady',gen,token:m.token});}` +
+  `else if(m.type==='modeledBranch'){if(m.gen!==gen)return;routeCardUi.reset();treeFocusUi.reset();pinnedFlowKey=m.pinKey;pinnedRouteKeys=m.routeKeys;pinnedPathKeys=[];pinnedGroupKeys=[];pinnedGroupOutcomes=[];pinnedRouteLabel=m.label;pinnedRouteTitle=m.label;currentRouteLabel=m.label;applyFlowPin();applyZoom();if(options.tableRow)v.postMessage({type:'branchReady',gen,token:m.token});}` +
   `else if(m.type==='unpinnedTreeFocus'){treeFocusUi.show(m);}` +
   `else if(m.type==='clearTreeFocus'){if(m.gen===gen)treeFocusUi.reset();}` +
   `else if(m.type==='branchQuestionnaireState'){if(m.gen===gen)routeCardUi.questionnaireState(m.open,m.focusToken,m.requestId,m.questionMode);}` +

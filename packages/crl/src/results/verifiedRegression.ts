@@ -9,6 +9,7 @@ import { digest } from "./runtimeFingerprint";
 import { readRetry, readVerifiedPair, validNoForm, type SavedPair } from "./retry";
 import { emitResultDefinitionClosure, type DefinitionPublicationOptions } from "./definitionClosure";
 import { DTR_SHA256 } from "./driver";
+import { matchesHandoff } from "./submittedHandoff";
 import { ENGINE_JAR_SOURCE } from "./spawn";
 import { suiteResultsManifestPath, type ProducerCaseEntry, type ProducerManifest } from "./manifest";
 
@@ -88,13 +89,21 @@ export function regressionDefinitions(suite: CelSuite, p: ProducerManifest["prov
 
 // REFACTOR:grounded. An existing list remains readable even when a new list
 // would exclude one of its cases. Only old DTR rows lack the terminal bit.
-export function savedReviewState(p: ProducerManifest["provenance"], row: ProducerCaseEntry, pair: SavedPair) {
+export function savedReviewState(p: ProducerManifest["provenance"], row: ProducerCaseEntry, pair: SavedPair, planId = "") {
   const legacy = p.questionnaireMode === undefined && p.dtrSha256 === undefined;
   const dtr = p.questionnaireMode === "dtr" && p.dtrSha256 === DTR_SHA256;
   const terminal = dtr && (row.terminal === undefined
     ? typeof row.actualDisposition === "string" && row.actualDisposition.trim().length > 0
     : row.terminal === true);
-  return { dtr, terminal, reviewable: legacy || (terminal && pair.qr.status === "completed" && !isTestOnly(row.sourceFile ?? "")) };
+  // REFACTOR:grounded. Historical rows remain readable. A label alone never
+  // exempts an unfinished response. Keep test-only cases outside new lists.
+  const canonicalHandoff = dtr && row.terminal === true && row.canonicalHandoff &&
+    matchesHandoff(planId, p.localReview, row.canonicalHandoff, row.actualDisposition)
+      ? row.canonicalHandoff : undefined;
+  const accepted = pair.qr.status === "completed" || (pair.qr.status === "in-progress" && !!canonicalHandoff);
+  const validEvidence = row.canonicalHandoff === undefined || !!canonicalHandoff;
+  const reviewable = legacy || (terminal && validEvidence && accepted && !isTestOnly(row.sourceFile ?? ""));
+  return { dtr, terminal, reviewable, ...(canonicalHandoff ? { canonicalHandoff } : {}) };
 }
 
 function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseIndex {
@@ -142,9 +151,12 @@ function verifyInventory(suite: CelSuite, pins: RegressionPins): RegressionCaseI
       throw new Error(`Regression result does not match frozen case "${id}".`);
     }
     cases.set(id, input);
-    if (validNoForm(row)) continue;
+    if (validNoForm(row) && row.canonicalHandoff === undefined) continue;
     if (row.state !== "generated") throw new Error(`Case "${id}" is not ready for review (${row.state}).`);
-    if (savedReviewState(p, row, load(id)).reviewable) reviewable.add(id);
+    const state = savedReviewState(p, row, load(id), planDefinitionId);
+    if (row.canonicalHandoff !== undefined && !state.canonicalHandoff)
+      throw new Error(`Invalid saved canonical handoff for case "${id}".`);
+    if (state.reviewable) reviewable.add(id);
     for (const artifact of row.artifacts!) files.add(artifact.path);
     eligible.add(id);
   }

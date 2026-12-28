@@ -5,6 +5,9 @@
 
 **Result** shows the policy decision with a gold glow. Under **Response**, **In progress** glows gold while the decision is pending. If the policy reaches a decision while the questionnaire is still unfinished, **In progress** turns red. Check the warning before relying on the result. **Complete** appears in green. A saved response from an older evaluation may have no verified completion status.
 
+<!-- REFACTOR:grounded. The arrow identifies a destination, with no external launch. -->
+**↗** followed by an ID means the route continues in another artifact. For example, **↗ RX-104** points to artifact RX-104. The tree and questionnaire both show just the ID. The tree still lets you select a case here. Medical Validation stops at the handoff. When it verifies the handoff, **In progress** stays gold and **Continue** turns gray until you edit an answer.
+
 **Start** uses Smile’s local `$questionnaire-package` service. **Continue** submits the current form to `$next-question`. Changing an earlier answer removes dependent follow-ups before submission. Unrelated answers stay in place. Saved examples generated in DTR mode use the same two steps with the case answers already supplied. Opening an example reads the saved form without rerunning it.
 
 ## Reviewing a case
@@ -41,7 +44,7 @@ In Ad hoc mode, compare your answers with the selected case. Hover over **Case A
 
 **Continue** glows gold when the form is ready to submit. At a final Ad hoc result, **Reset** glows instead. Below the questions, use **Reset** to clear your answers or **Default** to return to the selected case with its saved answers.
 
-For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. **Continue** stays available when the result is final and the response is still **In progress**. It turns gray when the terminal response is **Complete**. Changing an answer clears the determination and lets you continue. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
+For saved answers, **Result** shows the case's determination and **Verdict** applies to that case alone. **Continue** stays available when a final determination appears with a red **In progress** response. It turns gray when the terminal response is **Complete**. Changing an answer clears the determination and lets you continue. A verdict on a newly evaluated result applies to all matching cases on that route. The verdict picker tells you which cases it will affect.
 
 During loading, a spinner appears and the questionnaire controls are disabled. **Cancel** is available during a manual evaluation. Expand **Warnings** at the bottom to read any warnings.
 

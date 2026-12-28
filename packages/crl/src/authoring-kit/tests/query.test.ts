@@ -39,7 +39,10 @@ describe("one authoring kit: discovery and complete guidance", () => {
     expect(selection).toContain("expectedDefaultCaseIds");
     expect(selection).toContain("reviewable.has(caseId)");
     expect(rule("produce-results")).toContain("--native --dtr");
-    expect(rule("produce-results")).toContain("A terminal with a form requires QuestionnaireResponse.status completed");
+    // REFACTOR:grounded. Ordinary determinations must still complete.
+    expect(rule("produce-results")).toContain("Final determinations with a form require QuestionnaireResponse.status completed");
+    expect(rule("produce-results")).toContain("Only a verified definitionCanonical handoff may stay in-progress at a terminal");
+    expect(selection).toContain("An in-progress form qualifies only for a verified definitionCanonical handoff");
     expect(rule("interactive-questionnaire")).toContain("$next-question");
     const interactive=kit.rules.find(r=>r.id==="interactive-questionnaire")!;
     const guidance=JSON.stringify(interactive.clauses);
