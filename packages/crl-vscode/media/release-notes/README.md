@@ -1,8 +1,14 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.71.
+Updates since CRL 6.4.41 through 6.4.72.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.72 — Open a questionnaire from a request
+
+### Start and continue a questionnaire
+
+Fixed a problem that prevented a questionnaire from opening when the request included the full address of the patient record\. You can use the original request without editing it\.
 
 ## 6.4.71 — Review cases that pause for an answer
 

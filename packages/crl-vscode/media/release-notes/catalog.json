@@ -420,6 +420,16 @@
           "description": "Fixed a problem saving a case when an earlier check read an unanswered choice on a form without groups or repeats. The question stays blank so you can review the earlier answers and continue."
         }
       ]
+    },
+    {
+      "version": "6.4.72",
+      "title": "Open a questionnaire from a request",
+      "features": [
+        {
+          "title": "Start and continue a questionnaire",
+          "description": "Fixed a problem that prevented a questionnaire from opening when the request included the full address of the patient record. You can use the original request without editing it."
+        }
+      ]
     }
   ]
 }
