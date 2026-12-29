@@ -114,6 +114,32 @@ it('accepts a clean no-form terminal with seeded facts and refuses a missing ope
  await expect(old(interactiveRequest(data(),'plan',initial),new AbortController().signal)).rejects.toThrow(/requested Smile operation/);
 });
 
+it.skipIf(!process.env.CRL_DTR_NATIVE)('retains relative DTR subjects with absolute entry URLs and rejects a different Patient',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'crl-dtr-subject-'));
+ try {
+  cpSync(resolve(import.meta.dirname,'testdata/request-validity'),dir,{recursive:true});
+  const {bundle,dtrSources}=emitCrlBundle(join(dir,'src/crl/request.crl'),{localReview:true});
+  const plan=bundle.entry.map(e=>e.resource).find(r=>r.resourceType==='PlanDefinition'&&r.type?.coding?.some(c=>c.code==='workflow-definition')).id;
+  const state=structuredClone(initial);
+  state.bundle.entry[0].resource.active=true; // Exercise the data-aware Continue path.
+  for(const e of state.bundle.entry) e.fullUrl='https://example.org/fhir/'+e.resource.resourceType+'/'+e.resource.id;
+  const session=new InteractiveSession(bundle,plan,nativeInteractiveRunner(applySession,dir),'dtr',dtrSources);
+  session.reset(state);
+  const first=await session.evaluate();
+  expect(first.response.subject.reference).toBe(subject);
+  const reply=structuredClone(first.response);
+  reply.authored='2025-06-06T13:00:00Z';
+  reply.item.find(i=>i.definition===def('a')).answer=[{valueCoding:{system:'http://example.org/fhir/CodeSystem/synthetic-answers',code:'yes'}}];
+  const next=await session.evaluate(reply,first.questionnaire);
+  expect(next.response.subject.reference).toBe(subject);
+  expect(next.response.item.some(i=>i.definition===def('b'))).toBe(true);
+  state.bundle.entry[0].fullUrl='https://example.org/fhir/Patient/different';
+  const bad=await applySession(interactiveRequest(bundle,plan,state),{outDir:join(dir,'conflict')});
+  expect(bad.ok).toBe(false);
+  expect(readFileSync(bad.artifacts['stderr.log'].path,'utf8')).toContain('Patient fullUrl conflicts with Patient id');
+ } finally {await shutdownNativeRuntime();rmSync(dir,{recursive:true,force:true});}
+},180000);
+
 it.skipIf(!process.env.CRL_DTR_NATIVE)('same-day DTR, optional blank, edit and pruned route return',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'crl-dtr-wire-'));
  const file=join(dir,'src/crl/request.crl');

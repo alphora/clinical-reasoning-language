@@ -15,6 +15,9 @@ MV uses `applySession` with `questionnaireOperation: "questionnaire-package"` fo
 
 Provide the original licensed `cdr-prior-auth-dtr-2026.11.R01.jar` via `CRL_DTR_JAR` or next to the engine (SHA-256 `3ef27b610b7413e45d580d49d094890d62b80ebdbef8685e26a58136439eed7b`). The adapter build also uses that environment variable. Only the adapter ships with CRL. No server, PAS or network lookup is involved.
 
+For interactive DTR, use `Patient/<id>` as the subject even when the Patient
+entry has an absolute `fullUrl`. A REST URL identifying another Patient is rejected.
+
 Within one worker, the two operations reuse compiled libraries and models for
 unchanged definitions. The submitted form, answers and results remain local
 to the request. A detached continuation form alone does not replace the

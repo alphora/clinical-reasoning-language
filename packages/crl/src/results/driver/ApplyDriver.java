@@ -37,6 +37,7 @@ import org.hl7.fhir.instance.model.api.IBaseParameters;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.IdType;
+import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Questionnaire;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 
@@ -206,8 +207,24 @@ public class ApplyDriver {
             }
         }
 
+        // Smile uses the parsed Patient id as the response subject. Keep Patient/id
+        // even when its Bundle entry also supplies an absolute fullUrl.
+        if (session && dtr) parser.setOverrideResourceIdWithBundleEntryFullUrl(false);
         Bundle requestData = session ? parser.parseResource(Bundle.class,
                 Files.readString(Paths.get(args[4]), StandardCharsets.UTF_8)) : null;
+        if (session && dtr) {
+            for (var entry : requestData.getEntry()) {
+                if (!entry.hasFullUrl() || !entry.hasResource()) continue;
+                var resource = entry.getResource();
+                if (!resource.hasId()) resource.setId(entry.getFullUrl());
+                if (resource instanceof Patient) {
+                    var url = new IdType(entry.getFullUrl());
+                    if ("Patient".equals(url.getResourceType()) &&
+                            !resource.getIdElement().getIdPart().equals(url.getIdPart()))
+                        throw new IllegalArgumentException("CRL DTR: Patient fullUrl conflicts with Patient id");
+                }
+            }
+        }
         long fileLimit = session ? Long.parseLong(args[6]) : 0;
         long totalLimit = session ? Long.parseLong(args[7]) : 0;
         if (session && (fileLimit <= 0 || totalLimit <= 0)) throw new IllegalArgumentException("Positive artifact byte limits required");
