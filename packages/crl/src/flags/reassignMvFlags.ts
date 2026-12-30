@@ -16,6 +16,7 @@ import { coerceFlag, type MvFlag, type MvFlagAnchor } from "./mvFlag";
 import { resolveAnchor, type AnchorContext } from "./mvFlagAnchor";
 import { hasLegacyFlagStore, loadFlags, MV_CASE_ID_FIELD, saveFlag } from "./mvFlagStore";
 import { occurrenceByNodeId, occurrenceKeyValue, occurrencesOf, parseOccurrenceKey } from "./occurrenceKey";
+import { planConceptMoves, type AnchorMove } from "./openConceptMoves";
 
 type Move = { flagId: string; caseId: string; from: MvFlagAnchor; to: MvFlagAnchor };
 
@@ -94,7 +95,10 @@ export function removedOccurrence(anchor: MvFlagAnchor, ctx: AnchorContext, grap
   return !occupied(decision.children) && !occurrencesOf(decision).some(o => o.signature === signature);
 }
 
-export function reassignMvFlags(project: string, mode: "apply" | "check") {
+export function reassignMvFlags(project: string, mode: "apply" | "check",
+    options?: { originalProject: string; anchorMap: string }) {
+  if (options && (mode !== "apply" || !options.originalProject || !options.anchorMap))
+    throw Error("Use --original-project and --anchor-map together with --apply.");
   const root = realpathSync(project);
   const dir = flagDirectory(root);
   const result = resolveCelSuite(root, "regression");
@@ -141,16 +145,30 @@ export function reassignMvFlags(project: string, mode: "apply" | "check") {
   historyIds.sort();
   const orphanIds = orphans.map(f => f.id);
   const moves: Move[] = [];
+  const anchorMoves: AnchorMove[] = [];
   const report = (ok: boolean) => ({ ok, mode, historyIds, orphanIds: ok ? [] : orphanIds, moves: ok ? moves : [],
+    anchorMoves: ok ? anchorMoves : [],
     ...(!ok ? { error: "Orphaned flags: " + orphanIds.join(", ") } : {}) });
+  const writes = [];
+  if (options) {
+    const original = realpathSync(options.originalProject);
+    if (!relative(root, original)) throw Error("The original and candidate must be separate projects.");
+    const plans = planConceptMoves(original, flagDirectory(original), options.anchorMap, graph, ctx, orphans,
+      flag => originalRecord(dir, flag));
+    for (const plan of plans) {
+      if (!plan) return report(false);
+      anchorMoves.push(plan.move);
+      writes.push(plan.write);
+    }
+    anchorMoves.sort((a, b) => a.flagId < b.flagId ? -1 : a.flagId > b.flagId ? 1 : 0);
+  }
   if (!orphans.length || mode === "check") return report(!orphans.length);
 
   // Project only the affected cases in memory. Never change either saved list or regenerate native evidence.
   const linked = new Set(orphans.map(f => f.fields[MV_CASE_ID_FIELD]));
   const selected = suite.caseLists.inventory.filter(id => linked.has(id));
-  const model = buildSuiteExecutionModel(projectCaseList({ ...suite, caseLists: { ...suite.caseLists, selected } }));
+  const model = selected.length ? buildSuiteExecutionModel(projectCaseList({ ...suite, caseLists: { ...suite.caseLists, selected } })) : undefined;
   const cases = new Map(model?.scenarios.scenarios.map(s => [s.case.caseId, s]));
-  const writes = [];
   for (const flag of orphans) {
     const caseId = flag.fields[MV_CASE_ID_FIELD];
     const scenario = caseId && cases.get(caseId);
@@ -163,11 +181,16 @@ export function reassignMvFlags(project: string, mode: "apply" | "check") {
     writes.push({ file, source, record: { ...raw, anchor: to } });
     moves.push({ flagId: flag.id, caseId, from: flag.anchor, to });
   }
-  if (moves.length !== orphans.length) return report(false);
+  if (writes.length !== orphans.length) return report(false);
   flagDirectory(root);
-  for (const { file, source, record } of writes) {
-    if (readFileSync(file, "utf8") !== source) throw Error("Flag changed during reassignment: " + record.id);
-    saveFlag(dir, record);
+  const checkSource = ({ file, source, record }: { file: string; source: string; record: MvFlag }) => {
+    if (!readFileSync(file).equals(Buffer.from(source))) throw Error("Flag changed during reassignment: " + record.id);
+  };
+  // Catch a stale batch before writing, and check again in case another edit arrived during a prior save.
+  writes.forEach(checkSource);
+  for (const write of writes) {
+    checkSource(write);
+    saveFlag(dir, write.record);
   }
   return report(true);
 }

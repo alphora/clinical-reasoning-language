@@ -452,8 +452,8 @@
       ]
     },
     {
-      "version": "6.4.75",
-      "title": "Keep resolved flags after a policy update",
+      "version": "6.4.76",
+      "title": "Find review flags after a policy update",
       "features": [
         {
           "title": "Review the original target",
@@ -461,6 +461,10 @@
           "image": "removed-flag.png",
           "alt": "A resolved review flag shows the original Prior treatment question in Details, even though the question is gone from the tree.",
           "caption": "Example review flag with its original target. The drawer displays resolved flags as Approved."
+        },
+        {
+          "title": "Follow an open flag when a question changes",
+          "description": "When a policy author retires a question, an open flag without a linked case can stay with the library. If the question splits into two, the flag can follow the one condition that combines both replacements. The flag stays open and keeps its original label."
         }
       ]
     }

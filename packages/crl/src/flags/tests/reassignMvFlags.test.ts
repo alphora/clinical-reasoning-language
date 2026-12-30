@@ -1,6 +1,7 @@
 // REFACTOR:grounded: real policy files, retained case IDs and the same resolver used by MV.
-import { afterEach, beforeEach, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { reassignMvFlags, removedOccurrence } from "../reassignMvFlags";
@@ -8,6 +9,7 @@ import { resolveCelSuite } from "../../cel/suite";
 import { buildCrlStructure } from "../../provenance/crlStructure";
 import { buildQaEditFlag } from "../mvFlagReview";
 import { loadFlags, saveFlag } from "../mvFlagStore";
+import * as store from "../mvFlagStore";
 import type { MvFlag } from "../mvFlag";
 
 let base: string, root: string, dir: string;
@@ -97,7 +99,7 @@ it("writes only the anchor, using the linked case's current result, and round-tr
     expect(JSON.parse(raw(previous.id))).toEqual({...previous,anchor:loaded[index].anchor});
   }
   const saved=raw("a");
-  expect(reassignMvFlags(root,"check")).toEqual({ok:true,mode:"check",historyIds:[],orphanIds:[],moves:[]});
+  expect(reassignMvFlags(root,"check")).toEqual({ok:true,mode:"check",historyIds:[],orphanIds:[],moves:[],anchorMoves:[]});
   expect(reassignMvFlags(root,"apply").moves).toEqual([]);
   expect(raw("a")).toBe(saved);
 });
@@ -121,8 +123,190 @@ it("keeps unlinked resolved occurrences as exact history while a changed occupan
   put("src/crl/policy.crl",policy.replace('library "Policy"', 'library "New"').replace('decision "D"', 'decision "Other"'));
   put("src/cel/regression/examples.cel",cel.replaceAll('"Policy"','"New"').replaceAll('"D"','"Other"'));
   for (const mode of ["check","apply"] as const) {
-    expect(reassignMvFlags(root,mode)).toEqual({ok:true,mode,historyIds:["a","a-","z"],orphanIds:[],moves:[]});
+    expect(reassignMvFlags(root,mode)).toEqual({ok:true,mode,historyIds:["a","a-","z"],orphanIds:[],moves:[],anchorMoves:[]});
     expect(files()).toEqual(original);
+  }
+});
+
+const withConcept = (name: string) => policy.replace('activity "certify.Met":',
+  policy.slice(policy.indexOf("concept"),policy.indexOf("activity")).replace("Answer",name).replace("answer","extra") +
+  'activity "certify.Met":');
+const candidate = (condition = '"Answer" or "Other"') => withConcept("Other").replace('when "Answer"', "when "+condition);
+function mapped(ids = ["split"], source = withConcept("Deleted")) {
+  const originalProject = join(base,"original");
+  const anchorMap = join(base,"map.json");
+  cpSync(root,originalProject,{recursive:true});
+  writeFileSync(join(originalProject,"src/crl/policy.crl"), source);
+  put("src/crl/policy.crl",candidate());
+  const entries = ids.map(flagId => ({
+    flagId, originalSha256:createHash("sha256").update(raw(flagId)).digest("hex"),
+    ...(flagId.startsWith("r") ? {kind:"retired"} : {kind:"split", replacements:["Other","Answer"]}),
+  }));
+  writeFileSync(anchorMap,JSON.stringify({schemaVersion:1, entries}));
+  return {originalProject,anchorMap};
+}
+const openConcept = (id:string): MvFlag => ({...flag(id),status:"open",
+  anchor:{scope:"concept",library:"Policy",name:"Deleted",label:"Original label"}});
+
+it("moves mapped open concepts, retaining original labels, status, category and all non-anchor fields",()=>{
+  const split = {...openConcept("split"),category:"extraction" as const,history:[{note:"unchanged"}]};
+  const retired = {...openConcept("retired"),category:undefined};
+  for(const f of [split,retired]) put("src/medical-validation/flags/"+f.id+".json",JSON.stringify(f)+"\r\n");
+  saveFlag(dir,resolved("history"));
+  saveFlag(dir,flag("linked","left"));
+  const before = ["retired","split","history","linked"].map(raw);
+  const options = mapped(["split","retired"]);
+  expect(reassignMvFlags(root,"apply")).toMatchObject({ok:false,anchorMoves:[],moves:[]});
+  expect(["retired","split","history","linked"].map(raw)).toEqual(before);
+  const anchors = [
+    {scope:"library",name:"Policy",label:"Original label"},
+    {scope:"decision",library:"Policy",name:"D",occurrenceKey:"when[0]~or(Policy:Answer,Policy:Other)",label:"Original label"},
+  ];
+  const report = reassignMvFlags(root,"apply",options);
+  expect(report).toMatchObject({ok:true,historyIds:["history"],orphanIds:[],moves:[{flagId:"linked",caseId:"left"}]});
+  expect(report.anchorMoves).toEqual([retired,split].map(({id,anchor},i)=>({
+    flagId:id,kind:id,from:anchor,to:anchors[i],
+  })));
+  for (const [i, id] of ["retired","split"].entries())
+    expect(raw(id)).toBe(JSON.stringify({...JSON.parse(before[i]),anchor:anchors[i]},null,2)+"\n");
+  expect(raw("history")).toBe(before[2]);
+  expect(reassignMvFlags(root,"check")).toEqual({ok:true,mode:"check",historyIds:["history"],orphanIds:[],moves:[],anchorMoves:[]});
+});
+
+it("places a split on the nested guard itself and refuses to reuse a consumed map",()=>{
+  saveFlag(dir,openConcept("split"));
+  const options = mapped();
+  put("src/crl/policy.crl",candidate().replace('when "Answer" or "Other" then recommend activity "certify.Met".',
+    'when "Answer" then:\n    first:\n    - when "Other" and "Policy"."Answer" then recommend activity "certify.Met".\n' +
+    '    - otherwise then recommend activity "not-certify.Unmet".\n    end.'));
+  expect(reassignMvFlags(root,"apply",options).anchorMoves[0].to.occurrenceKey)
+    .toBe("when[0]/when[0]~Policy:Answer/and(Policy:Other,Policy:Answer)");
+  const saved = raw("split");
+  expect(reassignMvFlags(root,"check").ok).toBe(true);
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/unused/);
+  expect(raw("split")).toBe(saved);
+});
+
+it.each(['"Answer"', '"Answer" and not "Other"', '"Answer" and "Answer" and "Other"',
+  '"Other" and "Answer" then recommend activity "certify.Met".\n- when "Answer" or "Other"'])
+("rejects partial, negated, repeated or ambiguous coverage without writing even a valid retirement (%s)",condition=>{
+  for(const id of ["retired","split"]) saveFlag(dir,openConcept(id));
+  const options = mapped(["retired","split"]);
+  const before = [raw("retired"),raw("split")];
+  put("src/crl/policy.crl",candidate(condition));
+  expect(reassignMvFlags(root,"apply",options)).toMatchObject({ok:false,anchorMoves:[],moves:[],orphanIds:["retired","split"]});
+  expect([raw("retired"),raw("split")]).toEqual(before);
+});
+
+it("requires an exact map, the original bytes and a genuinely missing target even in a mixed batch",()=>{
+  saveFlag(dir,flag("linked","left"));
+  saveFlag(dir,openConcept("split"));
+  const options = mapped();
+  const before = [raw("linked"),raw("split")];
+  const map = JSON.parse(readFileSync(options.anchorMap,"utf8"));
+  const [entry] = map.entries;
+  for (const invalid of [
+    {...map,extra:true}, {...map,schemaVersion:2}, { ...map,entries:[entry,entry] },
+    ...[{flagId:"missing"}, {flagId:"linked"}, {kind:"other"}, {to:{}}, {kind:"retired"},
+      {originalSha256:"0".repeat(64)}, {originalSha256:entry.originalSha256.toUpperCase()},
+      {replacements:["Answer","Answer"]}, {replacements:["Answer","Missing"]}].map(patch=>(
+        {...map,entries:[{...entry,...patch}]})),
+  ]) {
+    writeFileSync(options.anchorMap,JSON.stringify(invalid));
+    expect(()=>reassignMvFlags(root,"apply",options)).toThrow();
+    expect([raw("linked"),raw("split")]).toEqual(before);
+  }
+  writeFileSync(options.anchorMap,'{"entries":[],'+JSON.stringify(map).slice(1));
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/duplicate/i);
+  writeFileSync(options.anchorMap,JSON.stringify(map));
+  expect(()=>reassignMvFlags(root,"check",options)).toThrow(/apply/);
+  put("src/medical-validation/flags/split.json",before[1]+"\n");
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/unchanged/);
+  expect(raw("linked")).toBe(before[0]);
+  put("src/medical-validation/flags/split.json",before[1]);
+  put("src/crl/policy.crl",withConcept("Deleted"));
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/unused/);
+  expect([raw("linked"),raw("split")]).toEqual(before);
+});
+
+it("refuses links, non-open statuses, malformed raw fields or identity keys and duplicate properties",()=>{
+  const f = openConcept("retired");
+  const texts = [
+    ...[{fields:{"mv-case-id":"left"}},{fields:{"mv-case-added":"true"}},{fields:{ref:3}},
+      {status:"fixed"},{status:"resolved"},{status:"unknown"},{status:undefined},
+      {anchor:{...f.anchor,entityId:"absent"}},{anchor:{...f.anchor,entityId:42}},
+      {anchor:{...f.anchor,occurrenceKey:"when[1]"}},{anchor:{...f.anchor,library:"Other"}}]
+      .map(patch=>JSON.stringify({...f,...patch})),
+    '{"status":"resolved",'+JSON.stringify(f).slice(1),
+    '{"extra":9007199254740993,'+JSON.stringify(f).slice(1),
+  ];
+  for(const source of texts) {
+    put("src/medical-validation/flags/retired.json",source);
+    const options = mapped(["retired"]);
+    expect(()=>reassignMvFlags(root,"apply",options)).toThrow();
+    expect(raw("retired")).toBe(source);
+  }
+});
+
+it.each([true,false])("detects a retained declaration ID even across libraries (flag has ID %s)",hasId=>{
+  const f = openConcept("retired");
+  if(hasId) f.anchor.entityId = "durable";
+  saveFlag(dir,f);
+  const identified = withConcept("Deleted").replace('- code is `extra`.','- code is `extra`. - meta is `@id: durable`.');
+  const options = mapped(["retired"],identified);
+  const saved = raw("retired");
+  const other = identified.slice(identified.indexOf('concept "Deleted"'),identified.indexOf("activity"));
+  for(const count of [1,2]) {
+    put("src/crl/elsewhere.crl",'library "Elsewhere".\n'+Array.from({length:count},(_,i)=>other.replace('Deleted','Renamed'+i)).join("\n"));
+    expect(()=>reassignMvFlags(root,"apply",options)).toThrow();
+    expect(raw("retired")).toBe(saved);
+  }
+  put("src/crl/elsewhere.crl",'library "Elsewhere".');
+  expect(reassignMvFlags(root,"apply",options).anchorMoves[0].to.scope).toBe("library");
+});
+
+it.each(["same","different"])("rejects duplicate replacement IDs in the %s library",placement=>{
+  saveFlag(dir,openConcept("split"));
+  const options = mapped();
+  const saved = raw("split");
+  const tagged = candidate().replace('- code is `extra`.','- code is `extra`. - meta is `@id: repeated`.');
+  if (placement === "same") {
+    put("src/crl/policy.crl",tagged.replace('- code is `answer`.','- code is `answer`. - meta is `@id: repeated`.'));
+  } else {
+    put("src/crl/policy.crl",tagged);
+    put("src/crl/other.crl",'library "Different".\n'+tagged.slice(tagged.indexOf('concept "Other"'),tagged.indexOf("activity")));
+  }
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/ambiguous replacement identity/i);
+  expect(raw("split")).toBe(saved);
+});
+
+it("does not overwrite a concurrent edit to the second linked flag while saving the first",()=>{
+  saveFlag(dir,flag("a","left"));
+  saveFlag(dir,flag("b","right"));
+  const edited = {...flag("b","right"),description:"Edited during save"};
+  const save = store.saveFlag;
+  const spy = vi.spyOn(store,"saveFlag").mockImplementationOnce((folder,record)=>{
+    save(folder,record);
+    save(folder,edited);
+  });
+  try {
+    expect(()=>reassignMvFlags(root,"apply")).toThrow(/changed during reassignment: b/);
+    expect(JSON.parse(raw("b"))).toEqual(edited);
+  } finally { spy.mockRestore(); }
+});
+
+it("refuses a package shadowing the local owner on either side",()=>{
+  saveFlag(dir,openConcept("retired"));
+  const options = mapped(["retired"]);
+  const saved = raw("retired");
+  for (const project of [root, options.originalProject]) {
+    const pkg = join(project,"node_modules/example");
+    mkdirSync(pkg,{recursive:true});
+    writeFileSync(join(pkg,"package.json"),JSON.stringify({crl:{libraries:["shadow.crl"]}}));
+    writeFileSync(join(pkg,"shadow.crl"),'library "Policy".');
+    expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/ambiguous/);
+    expect(raw("retired")).toBe(saved);
+    rmSync(pkg,{recursive:true});
   }
 });
 
@@ -152,7 +336,7 @@ it.each(["local","package"])("does not infer a removed owner from a skipped %s C
   if (origin === "local") rmSync(join(root,src));
   else put(src,'library "Replacement".');
   for (const mode of ["check","apply"] as const)
-    expect(reassignMvFlags(root,mode)).toEqual({ok:true,mode,historyIds:["history"],orphanIds:[],moves:[]});
+    expect(reassignMvFlags(root,mode)).toEqual({ok:true,mode,historyIds:["history"],orphanIds:[],moves:[],anchorMoves:[]});
   expect(raw("history")).toBe(original);
 });
 
