@@ -18,12 +18,18 @@ SaveCodify runs a read-only check against the files it will deliver.
 crl-reassign-mv-flags --project <delivery-root> --check --json
 ```
 
-The root contains the policy’s `package.json`, CRL, regression CEL, MV lists and flag store under `src/medical-validation/flags/`. The check resolves each stored anchor against the current policy. It never chooses a terminal. A valid flag can have no case link. A missing target without a case link is reported by flag ID.
+The root contains the policy’s `package.json`, CRL, regression CEL, MV lists and flag store under `src/medical-validation/flags/`. The check resolves each stored anchor against the current policy. It never chooses a terminal or predicts whether a case can repair a flag.
+
+Starting with 6.4.75, both modes report `historyIds` alongside `orphanIds` and `moves` on exits 0 and 2. History IDs are unique, sorted by ASCII flag ID and disjoint from blocking IDs. The file for each ID is `src/medical-validation/flags/<id>.json`. Neither mode rewrites a historical flag. The policy’s flag list still opens its original target details. Reopening the flag makes a missing target block again.
+
+History requires a version 1 validation flag (the legacy default when category is absent), literal status `resolved`, neither `mv-case-id` nor `mv-case-added` in `fields`, and a decision occurrence with an address and signature. The named decision must be gone or both the address and exact signature must be absent from that decision. A different occupant at the old address, a surviving signature elsewhere in the decision or an ambiguous owner prevents the exception. Broad anchors, concept anchors, specialized edit requests and other statuses keep their existing checks.
+
+The CLI examines only this policy snapshot. For new matched runs, SaveCodify must independently verify each history file byte for byte against both the original staged and current canonical file, including unchanged status and absent links. If either comparison is missing or fails, stop the save. Never resolve an active flag or strip its link to make it qualify. Retained runs keep their original tool versions.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | All targets resolve. The agent receives the applied `moves` with `flagId`, `caseId`, `from` and `to`. A clean rerun has no moves. |
-| 2 | The candidate still has orphaned flags. Stop the save and report `orphanIds`. If the agent cannot place every orphan, it leaves the files unchanged. |
+| 0 | No blocking targets remain. Check reports no moves. Apply reports each move with `flagId`, `caseId`, `from` and `to`. A clean rerun has no moves. |
+| 2 | Stop the save and report `orphanIds`. If apply cannot place every blocking orphan, it reports the original blocking IDs, returns no moves and leaves the files unchanged. |
 | 1 | Invalid input or a read/write error. Stop and inspect `error` before retrying. Each flag file is saved atomically. |
 
 ## Structured questions

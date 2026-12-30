@@ -1,9 +1,10 @@
 // REFACTOR:grounded: Nautilus moves a deleted question's saved MV flag to its case result.
-// SaveCodify only checks existence. A live anchor is never reinterpreted using a case.
+// SaveCodify verifies preserved history against trusted copies. Live anchors never move.
 import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { projectCaseList } from "../cel/caseLists";
+import type { ResolvedCelGraph } from "../cel/imports/types";
 import { resolveCelSuite } from "../cel/suite";
 import type { ScenarioViewModel } from "../cre/viewModel";
 import { buildSuiteExecutionModel } from "../provenance/cockpitModel";
@@ -11,10 +12,10 @@ import { buildCrlConceptLayer } from "../provenance/crlConceptLayer";
 import { buildCrlStructure } from "../provenance/crlStructure";
 import { collectLibs } from "../provenance/indexer";
 import { executionRuntimePaths } from "../provenance/runPath";
-import { coerceFlag, type MvFlagAnchor } from "./mvFlag";
+import { coerceFlag, type MvFlag, type MvFlagAnchor } from "./mvFlag";
 import { resolveAnchor, type AnchorContext } from "./mvFlagAnchor";
 import { hasLegacyFlagStore, loadFlags, MV_CASE_ID_FIELD, saveFlag } from "./mvFlagStore";
-import { occurrenceByNodeId, occurrenceKeyValue } from "./occurrenceKey";
+import { occurrenceByNodeId, occurrenceKeyValue, occurrencesOf, parseOccurrenceKey } from "./occurrenceKey";
 
 type Move = { flagId: string; caseId: string; from: MvFlagAnchor; to: MvFlagAnchor };
 
@@ -53,6 +54,46 @@ function flagDirectory(root: string) {
   return dir;
 }
 
+function originalRecord(dir: string, flag: MvFlag) {
+  const file = join(dir, flag.id + ".json");
+  const source = readFileSync(file, "utf8");
+  const raw = JSON.parse(source);
+  if (!isDeepStrictEqual(coerceFlag(raw), flag)) throw Error("Flag changed during reassignment: " + flag.id);
+  return { file, source, raw };
+}
+
+// REFACTOR:grounded: only an absent signed occurrence can be history. A navigation
+// orphan can also be a replacement or an ambiguous match. SaveCodify separately
+// verifies the file against the original and current canonical bytes.
+export function removedOccurrence(anchor: MvFlagAnchor, ctx: AnchorContext, graph: ResolvedCelGraph): boolean {
+  const { library, name, occurrenceKey } = anchor;
+  if (anchor.scope !== "decision" || !library || !occurrenceKey || !graph.coversTarget?.name || !graph.crlRegistry)
+    return false;
+  const { nodeId, signature } = parseOccurrenceKey(occurrenceKey);
+  if (!/^(?:(?:when\[(?:0|[1-9]\d*)\]|otherwise)\/)*(?:when|action)\[(?:0|[1-9]\d*)\]$/.test(nodeId)
+      || !signature.trim() || signature !== signature.trim() || /[\r\n`;]/.test(signature)) return false;
+  // signatureFor emits qualified guards and guard→qualified action targets.
+  const arrow = signature.indexOf("→");
+  if (/(?:^|\/)action\[/.test(nodeId)
+      ? arrow < 1 || !/.:./.test(signature.slice(arrow + 1))
+      : !/.:./.test(signature)) return false;
+
+  // collectLibs keeps one source per name. Never infer absence from a shadowed source.
+  const sources = [graph.coversTarget, graph.crlRegistry.byNameLocal.get(library), graph.crlRegistry.byNamePackage.get(library)];
+  const paths = new Set(sources.filter(entry => entry?.name === library).map(entry => entry!.filePath));
+  if (paths.size > 1) return false;
+  const owners = ctx.decisions.filter(d => d.lib === library && d.decision === name);
+  // Registry discovery can skip broken local files or declared package libraries.
+  if (owners.length !== 1) return owners.length === 0 &&
+    !graph.diagnostics.some(d => d.kind === "crl-import" &&
+      (d.underlying.kind === "parse-failure" || d.underlying.kind === "package-resolution-failure"));
+  // A local use-decision occupies an action slot even though it is not flaggable.
+  const decision = owners[0];
+  const occupied = (nodes: typeof decision.children): boolean =>
+    nodes.some(n => n.nodeId === nodeId || occupied(n.children));
+  return !occupied(decision.children) && !occurrencesOf(decision).some(o => o.signature === signature);
+}
+
 export function reassignMvFlags(project: string, mode: "apply" | "check") {
   const root = realpathSync(project);
   const dir = flagDirectory(root);
@@ -71,6 +112,7 @@ export function reassignMvFlags(project: string, mode: "apply" | "check") {
     decisions: buildCrlStructure(graph), concepts: buildCrlConceptLayer(graph),
     libraries: [...libs.keys()],
   };
+  const historyIds: string[] = [];
   const orphans = loaded.flags.filter(flag => {
     // Answer edits use a concept-shaped anchor for the owning terminology. Its code may
     // intentionally be absent after a deletion. A reassigned decision anchor resolves normally.
@@ -82,11 +124,24 @@ export function reassignMvFlags(project: string, mode: "apply" | "check") {
     }
     const hit = resolveAnchor(flag.anchor, ctx);
     if (hit.state === "error") throw Error(flag.id + ": " + hit.reason);
-    return hit.state === "orphaned";
+    if (hit.state === "live") return false;
+    // checkCaseLinks rejected malformed or partial links before coercion.
+    if (flag.schemaVersion === 1 && flag.category === "validation" && flag.status === "resolved"
+        && !flag.fields[MV_CASE_ID_FIELD] && removedOccurrence(flag.anchor, ctx, graph)) {
+      const { raw } = originalRecord(dir, flag);
+      if (raw.anchor.entityId !== undefined || !flag.anchor.label.trim()
+          || flag.anchor.name !== flag.anchor.name.trim() || flag.anchor.library !== flag.anchor.library?.trim()
+          || Object.values(raw.fields ?? {}).some(value => typeof value !== "string"))
+        throw Error("Invalid historical flag: " + flag.id);
+      historyIds.push(flag.id);
+      return false;
+    }
+    return true;
   });
+  historyIds.sort();
   const orphanIds = orphans.map(f => f.id);
   const moves: Move[] = [];
-  const report = (ok: boolean) => ({ ok, mode, orphanIds: ok ? [] : orphanIds, moves: ok ? moves : [],
+  const report = (ok: boolean) => ({ ok, mode, historyIds, orphanIds: ok ? [] : orphanIds, moves: ok ? moves : [],
     ...(!ok ? { error: "Orphaned flags: " + orphanIds.join(", ") } : {}) });
   if (!orphans.length || mode === "check") return report(!orphans.length);
 
@@ -104,10 +159,7 @@ export function reassignMvFlags(project: string, mode: "apply" | "check") {
     const to = terminalAnchor(scenario, ctx);
     if (!to) continue;
     // Read the original record to retain history and additional fields not projected by coerceFlag.
-    const file = join(dir, flag.id + ".json");
-    const source = readFileSync(file, "utf8");
-    const raw = JSON.parse(source);
-    if (!isDeepStrictEqual(coerceFlag(raw), flag)) throw Error("Flag changed during reassignment: " + flag.id);
+    const { file, source, raw } = originalRecord(dir, flag);
     writes.push({ file, source, record: { ...raw, anchor: to } });
     moves.push({ flagId: flag.id, caseId, from: flag.anchor, to });
   }

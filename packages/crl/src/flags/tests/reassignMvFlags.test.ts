@@ -3,7 +3,9 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { reassignMvFlags } from "../reassignMvFlags";
+import { reassignMvFlags, removedOccurrence } from "../reassignMvFlags";
+import { resolveCelSuite } from "../../cel/suite";
+import { buildCrlStructure } from "../../provenance/crlStructure";
 import { buildQaEditFlag } from "../mvFlagReview";
 import { loadFlags, saveFlag } from "../mvFlagStore";
 import type { MvFlag } from "../mvFlag";
@@ -95,9 +97,112 @@ it("writes only the anchor, using the linked case's current result, and round-tr
     expect(JSON.parse(raw(previous.id))).toEqual({...previous,anchor:loaded[index].anchor});
   }
   const saved=raw("a");
-  expect(reassignMvFlags(root,"check")).toEqual({ok:true,mode:"check",orphanIds:[],moves:[]});
+  expect(reassignMvFlags(root,"check")).toEqual({ok:true,mode:"check",historyIds:[],orphanIds:[],moves:[]});
   expect(reassignMvFlags(root,"apply").moves).toEqual([]);
   expect(raw("a")).toBe(saved);
+});
+
+function resolved(id: string, key = "when[1]/when[1]/when[0]~Policy:A/Policy:B/Policy:C"): MvFlag {
+  return { ...flag(id), status:"resolved",
+    anchor:{scope:"decision",library:"Policy",name:"D",occurrenceKey:key,label:"Original question"} };
+}
+
+it("keeps unlinked resolved occurrences as exact history while a changed occupant blocks until its owner is removed",()=>{
+  const retired = resolved("z");
+  const occupied = resolved("a", "when[0]~Policy:D");
+  const legacy = {...retired, id:"a-", category:undefined, fields:{kind:"other", ref:"#1"}, extra:["saved"]};
+  for (const f of [retired,occupied,legacy]) put("src/medical-validation/flags/"+f.id+".json",JSON.stringify(f)+"\r\n");
+  const files = () => ["z","a","a-"].map(raw);
+  const original = files();
+  for (const mode of ["check","apply"] as const) {
+    expect(reassignMvFlags(root,mode)).toMatchObject({ok:false,mode,historyIds:["a-","z"],orphanIds:["a"],moves:[]});
+    expect(files()).toEqual(original);
+  }
+  put("src/crl/policy.crl",policy.replace('library "Policy"', 'library "New"').replace('decision "D"', 'decision "Other"'));
+  put("src/cel/regression/examples.cel",cel.replaceAll('"Policy"','"New"').replaceAll('"D"','"Other"'));
+  for (const mode of ["check","apply"] as const) {
+    expect(reassignMvFlags(root,mode)).toEqual({ok:true,mode,historyIds:["a","a-","z"],orphanIds:[],moves:[]});
+    expect(files()).toEqual(original);
+  }
+});
+
+it("repairs only a linked flag, preserves the live and historical records, and blocks on reopen",()=>{
+  saveFlag(dir,resolved("history"));
+  saveFlag(dir,resolved("live","when[0]~Policy:Answer"));
+  saveFlag(dir,flag("repair","left"));
+  const before = [raw("history"),raw("live")];
+  expect(reassignMvFlags(root,"check")).toMatchObject({historyIds:["history"],orphanIds:["repair"],moves:[]});
+  const report = reassignMvFlags(root,"apply");
+  expect(report).toMatchObject({ok:true,historyIds:["history"],orphanIds:[],moves:[{flagId:"repair",caseId:"left"}]});
+  expect([raw("history"),raw("live")]).toEqual(before);
+  saveFlag(dir,{...resolved("history"),status:"open"});
+  expect(reassignMvFlags(root,"check")).toMatchObject({ok:false,orphanIds:["history"],historyIds:[]});
+});
+
+it.each(["local","package"])("does not infer a removed owner from a skipped %s CRL source",origin=>{
+  const f = resolved("history");
+  f.anchor.library = "Retired";
+  saveFlag(dir,f);
+  const original = raw("history");
+  const src = origin === "local" ? "src/crl/retired.crl" : "node_modules/example/retired.crl";
+  if (origin === "package") put("node_modules/example/package.json",JSON.stringify({crl:{libraries:["retired.crl"]}}));
+  put(src,'library "Retired". decision "D": first: - when');
+  for (const mode of ["check","apply"] as const)
+    expect(reassignMvFlags(root,mode)).toMatchObject({ok:false,historyIds:[],orphanIds:["history"],moves:[]});
+  if (origin === "local") rmSync(join(root,src));
+  else put(src,'library "Replacement".');
+  for (const mode of ["check","apply"] as const)
+    expect(reassignMvFlags(root,mode)).toEqual({ok:true,mode,historyIds:["history"],orphanIds:[],moves:[]});
+  expect(raw("history")).toBe(original);
+});
+
+it("does not excuse a surviving signature, an unsigned key, malformed address, different scope or status",()=>{
+  const keys = ["when[9]~Policy:Answer","when[9]","when[9]~","otherwise~Policy:Old","action[0]/when[1]~Policy:Old","bogus~Policy:Old",
+    "action[9]~Policy:Old","when[9]~garbage","action[9]~Policy:Answer→garbage"];
+  keys.forEach((key,i)=>saveFlag(dir,resolved("invalid"+i,key)));
+  for (const status of ["open","fixed","approved","unknown"]) {
+    put("src/medical-validation/flags/"+status+".json",JSON.stringify({...resolved(status),status}));
+  }
+  saveFlag(dir,{...resolved("ke"),category:"extraction"});
+  saveFlag(dir,{...flag("concept"),status:"resolved"});
+  saveFlag(dir,{...resolved("linked"),fields:{"mv-case-id":"absent"}});
+  const all=loadFlags(dir).flags.map(f=>f.id);
+  expect(all.length).toBe(keys.length+7);
+  for (const mode of ["check","apply"] as const)
+    expect(reassignMvFlags(root,mode)).toMatchObject({ok:false,historyIds:[],orphanIds:all,moves:[]});
+});
+
+it("cannot use a removed recommendation as history when a delegation now occupies its action slot",()=>{
+  put("src/crl/policy.crl",policy.replace('then recommend activity "certify.Met".','then use decision "Inner".')+
+    'decision "Inner": first: - when "Answer" then recommend activity "certify.Met". - otherwise then recommend activity "not-certify.Unmet".');
+  saveFlag(dir,resolved("delegate","when[0]/action[0]~Policy:Answer→Policy:certify.Met"));
+  expect(reassignMvFlags(root,"check")).toMatchObject({ok:false,historyIds:[],orphanIds:["delegate"]});
+});
+
+it("does not infer absence from duplicate decisions or competing source files",()=>{
+  const result=resolveCelSuite(root,"regression");
+  if(!result.ok) throw Error(JSON.stringify(result.diagnostics));
+  const graph=result.suite.files[0].graph!;
+  const decisions=buildCrlStructure(graph);
+  const ctx={decisions,concepts:[],libraries:["Policy"]};
+  const anchor=resolved("missing").anchor;
+  expect(removedOccurrence(anchor,ctx,graph)).toBe(true);
+  expect(removedOccurrence(anchor,{...ctx,decisions:[...decisions,...decisions]},graph)).toBe(false);
+  const collision={...graph.coversTarget!,filePath:join(root,"other.crl"),origin:"package" as const};
+  const crlRegistry={...graph.crlRegistry!,byNamePackage:new Map([["Policy",collision]])};
+  expect(removedOccurrence(anchor,ctx,{...graph,crlRegistry})).toBe(false);
+});
+
+it("rejects malformed records before allowing a history exception or writing other flags",()=>{
+  saveFlag(dir,flag("repair","left"));
+  const before=raw("repair");
+  const record=resolved("bad");
+  for (const patch of [{fields:{"mv-case-added":"true"}},{fields:{"mv-case-id":false}},
+    {anchor:{...record.anchor,entityId:42}},{fields:{kind:42}}]) {
+    put("src/medical-validation/flags/bad.json",JSON.stringify({...record,...patch}));
+    expect(()=>reassignMvFlags(root,"apply")).toThrow(/invalid/i);
+    expect(raw("repair")).toBe(before);
+  }
 });
 
 it("reports all remaining orphans including unlinked ones without changing any files",()=>{

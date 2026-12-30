@@ -1,6 +1,6 @@
 {
   "baselineVersion": "6.4.41",
-  "deployedBaselineVersion": "6.4.67",
+  "deployedBaselineVersion": "6.4.72",
   "releases": [
     {
       "version": "6.4.46",
@@ -448,6 +448,19 @@
         {
           "title": "Review the current answers",
           "description": "Fixed a problem that could prevent you from continuing when more than one rule used the same answer. Continue keeps the original request and uses the answers on the current form. A saved answer from another branch no longer travels with your changes."
+        }
+      ]
+    },
+    {
+      "version": "6.4.75",
+      "title": "Keep resolved flags after a policy update",
+      "features": [
+        {
+          "title": "Review the original target",
+          "description": "A resolved flag without a linked case can stay in review history when a policy update removes the question or result it referred to. Open the flag from the policy’s flag list to see the original target in Details.",
+          "image": "removed-flag.png",
+          "alt": "A resolved review flag shows the original Prior treatment question in Details, even though the question is gone from the tree.",
+          "caption": "Example review flag with its original target. The drawer displays resolved flags as Approved."
         }
       ]
     }

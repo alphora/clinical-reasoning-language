@@ -119,6 +119,15 @@ test("renderFlagActionDrawer: target NOT present → Details AUTO-OPENS + a note
   assert.match(h, /fa-note">This flag's target isn't drawn in the current tree/);
 });
 
+test("a resolved flag without a current node still shows its original target and can be reopened", () => {
+  const h = renderFlagActionDrawer({ ...OPEN_VIEW, status: "resolved", targetPresent: false });
+  const details = h.slice(h.indexOf('<details class="fa-details" open>'));
+  assert.match(details, /The original target is shown below/);
+  assert.match(details, /this condition.*decision:D &quot;Lib&quot;.*guard→activity/);
+  assert.match(details, /flag-abc123/);
+  assert.match(h, /data-flag-action-toggle>↻ Reopen flag</);
+});
+
 test("renderFlagActionDrawer: Pending → Mark Fixed; legacy Approved → Reopen (no primary); Open-issue only with a numeric issueNo", () => {
   const open = renderFlagActionDrawer(OPEN_VIEW);
   assert.match(open, /class="fa-btn fa-toggle fa-primary" data-flag-action-toggle>Mark Fixed</);

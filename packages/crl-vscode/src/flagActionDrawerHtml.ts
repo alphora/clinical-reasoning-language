@@ -101,7 +101,7 @@ export function renderFlagActionDrawer(v: FlagActionView): string {
   const target = v.occurrenceSignature
     ? `${escapeHtml(v.anchorAddress)} · ${escapeHtml(v.occurrenceSignature)}`
     : escapeHtml(v.anchorAddress);
-  const missingNote = v.targetPresent ? "" : `<div class="fa-row fa-note">This flag's target isn't drawn in the current tree (a moved occurrence, or a library-wide flag).</div>`;
+  const missingNote = v.targetPresent ? "" : `<div class="fa-row fa-note">This flag's target isn't drawn in the current tree. The original target is shown below.</div>`;
   const details =
     `<details class="fa-details"${v.targetPresent ? "" : " open"}><summary>Details</summary>` +
     missingNote +

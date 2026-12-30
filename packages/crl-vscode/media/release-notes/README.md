@@ -1,8 +1,18 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.74.
+Updates since CRL 6.4.41 through 6.4.75.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.75 — Keep resolved flags after a policy update
+
+### Review the original target
+
+A resolved flag without a linked case can stay in review history when a policy update removes the question or result it referred to\. Open the flag from the policy’s flag list to see the original target in Details\.
+
+![A resolved review flag shows the original Prior treatment question in Details, even though the question is gone from the tree\.](removed-flag.png)
+
+Example review flag with its original target\. The drawer displays resolved flags as Approved\.
 
 ## 6.4.74 — Continue after changing a saved answer
 
