@@ -20,6 +20,7 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
   resetWithDefaults(state,profiles){this.reset(state);this.profiles=profiles;}
   adoptSavedForm(questionnaire,response,dtr,terminal,handoff){return this.result={...handoff,questionnaire,response,activities:[]};}
   cancel(){this.cancelled=true;}
+  emptyAssessment(){return this.initial;}
   cancelAndWait(){this.cancel();return cleanup;}
   async evaluate(){this.evaluated=true;if(deferEvaluation)await new Promise(resolve=>finishEvaluation=resolve);if(failEvaluation)throw Error('Native failure');return this.result={questionnaire:{resourceType:'Questionnaire',id:String(this.definitions.revision),item:[{linkId:'one',type:'boolean'}]},activities:['Met'],nativeData:{private:'data'},nativeResult:{private:'result'}};}
  }
@@ -161,6 +162,19 @@ test('Default is manual, adopts current row only on success, and publishes nativ
  assert.equal(f.messages.at(-1).states.at(-1).label,'Empty assessment — Selected row');assert.equal(f.messages.at(-1).defaulted,true);
  await f.receive({type:'reset',token:f.token()});assert.equal(f.messages.at(-1).emptyAssessment,true);assert.equal(f.messages.at(-1).label,'Empty assessment — Selected row');
  f.api.defaultsChanged();assert.equal(calls,1);assert.equal(f.messages.at(-1).type,'defaults');
+});
+test('Reset and Start use the empty row after a later answer was presented',async()=>{
+ const f=fixture(undefined,{defaults:{describe:()=>({label:'Row'}),load:()=>({initial:defaultState,current:()=>true})}});
+ f.api.open('policy.cel');await f.receive({type:'ready'});f.finishCleanup();
+ await f.receive({type:'default',token:f.token()});
+ const active=f.sessions.at(-1);
+ const remaining={resourceType:'Bundle',entry:[{resource:{resourceType:'Patient',id:'p'}}]};
+ active.emptyAssessment=()=>({...defaultState,bundle:remaining});
+ await f.receive({type:'continue',token:f.token(),questionnaire:active.result.questionnaire,response:{resourceType:'QuestionnaireResponse'}});
+ await f.receive({type:'reset',token:f.token()});
+ await f.receive({type:'start',token:f.token()});
+ assert.equal(active.initial.bundle,remaining);
+ assert.notEqual(defaultState.bundle,remaining);
 });
 test('failed or cancelled Default preserves the old evaluation controls, including invalidated verdict state',async()=>{
  for(const cancellation of [false,true]){

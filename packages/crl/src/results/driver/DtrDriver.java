@@ -165,6 +165,23 @@ final class DtrDriver {
         }
     }
 
+    // REFACTOR:grounded. A test can seed answers on several branches. The
+    // retained response owns those answers, including omissions and clears.
+    // A handoff fact with no question stays part of the original request.
+    private static void questionProfiles(List<PlanDefinition.PlanDefinitionActionComponent> actions, Set<String> profiles) {
+        for (var action : actions) {
+            for (var input : action.getInput()) {
+                for (var profile : input.getProfile()) profiles.add(profile.getValue().split("[|]", 2)[0]);
+                for (var group : input.getExtensionsByUrl("http://clinicalreasoninglanguage.org/fhir/StructureDefinition/presentation-choice-group"))
+                    for (var member : group.getExtensionsByUrl("member"))
+                        for (var profile : member.getExtensionsByUrl("profile"))
+                            if (profile.getValue() instanceof CanonicalType canonical && canonical.hasValue())
+                                profiles.add(canonical.getValue().split("[|]", 2)[0]);
+            }
+            questionProfiles(action.getAction(), profiles);
+        }
+    }
+
     // REFACTOR:grounded. Only compiler-generated passive transport slots can
     // acquire a spurious "Current answer" action from an untouched blank.
     private static boolean retention(PlanDefinition.PlanDefinitionActionComponent action, String kind) {
@@ -240,13 +257,16 @@ final class DtrDriver {
     }
 
     private QuestionnaireResponse next(QuestionnaireResponse qr, String[][] owners) {
-        // For a saved case, only the package service knows which defaults were
-        // presented. Interactive callers have already retired previously shown facts.
+        // Keep the patient and request context available to the local service.
+        // Only the response containing the current form is submitted to Smile.
         Bundle repo = definitions.copy();
         repo.getEntry().removeIf(e -> e.getResource() instanceof Questionnaire);
         Set<String> profiles = new HashSet<>();
         Questionnaire form = (Questionnaire) qr.getContained().get(0);
         presented(form.getItem(), profiles);
+        Set<String> questions = new HashSet<>(profiles);
+        if (owners != null) for (var definition : resources(definitions, PlanDefinition.class))
+            questionProfiles(definition.getAction(), questions);
         Set<String> untouched = owners == null ? null : passiveProfiles(decision);
         decision = null;
         if (owners != null) require(owners.length == data.getEntry().size(), "Source inventory mismatch");
@@ -255,10 +275,8 @@ final class DtrDriver {
             Resource r = entry.getResource();
             if (r instanceof Patient || r instanceof QuestionnaireResponse) continue;
             boolean projected = r.getMeta().getProfile().stream()
-                .anyMatch(p -> profiles.contains(p.getValue().split("[|]", 2)[0]));
-            if (projected || (owners != null && Arrays.stream(owners[i]).anyMatch(profiles::contains))) {
-                require(owners == null || Arrays.stream(owners[i]).allMatch(profiles::contains),
-                    "A presented answer also supplies a separate check");
+                .anyMatch(p -> questions.contains(p.getValue().split("[|]", 2)[0]));
+            if (r instanceof Observation && (projected || (owners != null && Arrays.stream(owners[i]).anyMatch(profiles::contains)))) {
                 if (owners != null) {
                     untouched.removeAll(Arrays.asList(owners[i]));
                     for (var profile : r.getMeta().getProfile()) untouched.remove(profile.getValue().split("[|]", 2)[0]);

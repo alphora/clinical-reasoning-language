@@ -139,7 +139,10 @@ hash `dtrSha256`. Each case has one native job.
   data entry. Preserve `""` for unknown ownership. An empty array means no
   matching profile was found. The driver reads this input only if a form is submitted.
 - The job runs `$questionnaire-package` and, if it returns a form, one
-  `$next-question` with the saved answers. Capture includes the final
+  `$next-question` with the current response containing the returned form.
+  The original Patient, orders, Coverage and independent request facts remain
+  available. Saved question defaults, including those on other branches,
+  do not accompany the response as separate Observations. Capture includes the final
   Parameters with a single `dtr-operation` echo of `dtr-case`. The intermediate
   package response is not recorded separately. A no-form result alone does
   not identify which step returned it.

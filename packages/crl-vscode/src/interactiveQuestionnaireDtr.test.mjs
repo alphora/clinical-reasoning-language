@@ -14,6 +14,8 @@ const subject='Patient/p1';
 const initial={id:'one',label:'one',subject,bundle:data({resourceType:'Patient',id:'p1'},
   {resourceType:'ServiceRequest',id:'sr1',status:'active',intent:'order',subject:{reference:subject},
     authoredOn:'2025-06-06',code:{coding:[{system:'http://example.org/fhir/CodeSystem/synthetic-request',code:'synthetic-service'}]}})};
+const timedOrder=structuredClone(initial);
+timedOrder.bundle.entry[1].resource.authoredOn='2025-06-06T10:00:00Z';
 const profile=k=>'http://example.org/fhir/synthetic/StructureDefinition/synthetic-request-validity-condition-'+k;
 const def=k=>profile(k)+'#Observation.value[x]';
 const item=k=>({linkId:k,type:'choice',definition:def(k),extension:[{
@@ -22,11 +24,12 @@ const q={resourceType:'Questionnaire',id:'x',url:'urn:x',item:[item('a'),item('b
 const qr={resourceType:'QuestionnaireResponse',subject:{reference:subject},questionnaire:q.url,status:'completed',
   item:q.item.map(({linkId})=>({linkId,answer:[{valueCoding:{code:'yes'}}]}))};
 
-it('never resends a pruned default as a separate fact or drops an unseen case fact',async()=>{
+it('submits the retained QR without separate copies of answered, pruned or unseen defaults',async()=>{
  const fact=k=>({resourceType:'Observation',id:k,meta:{profile:[profile(k)]},subject:{reference:subject}});
  const requests=[];
- const session=new InteractiveSession(data(),'plan',async r=>{requests.push(r);return {questionnaire:q,response:qr,activities:[]};});
  const profiles=['a','b','c'];
+ const definitions=data({resourceType:'PlanDefinition',action:[{input:[{profile:profiles.map(profile)}]}]});
+ const session=new InteractiveSession(definitions,'plan',async r=>{requests.push(r);return {questionnaire:q,response:qr,activities:[]};});
  session.resetWithDefaults({...initial,bundle:data(...initial.bundle.entry.map(e=>e.resource),...profiles.map(fact))},new Set(profiles.map(profile)));
  expect(session.adoptSavedForm(q,qr,true,true)).toMatchObject({responseSource:'saved',determinationReached:true});
  const retained={...q,item:[item('a')]};
@@ -34,10 +37,38 @@ it('never resends a pruned default as a separate fact or drops an unseen case fa
  await session.evaluate(edited,retained);
  expect(requests[0].questionnaireOperation).toBe('next-question');
  const sent=JSON.parse(requests[0].requestDataJson).entry.map(e=>e.resource);
- expect(sent.filter(r=>r.resourceType==='Observation')).toEqual([fact('c')]);
- expect(sent.at(-1)).toEqual(edited);
+ expect(sent).toEqual([...initial.bundle.entry.map(e=>e.resource),edited]);
  expect(session.adoptSavedForm(q,qr).responseSource).toBe('legacy');
  expect(interactiveRequest(data(),'plan',initial).questionnaireOperation).toBe('questionnaire-package');
+});
+
+it('keeps the original package context and only the current response through clear and retry',async()=>{
+ const fact=(k,id=k)=>({resourceType:'Observation',id,meta:{profile:[profile(k)+'|1']},subject:{reference:subject}});
+ const patient={...initial.bundle.entry[0].resource,active:true}, order=initial.bundle.entry[1].resource;
+ const coverage={resourceType:'Coverage',id:'coverage',beneficiary:{reference:subject}};
+ const context=fact('handoff');
+ const bundle=data(patient,fact('a'),order,coverage,fact('a','second'),fact('b'),context);
+ const definitions=data({resourceType:'PlanDefinition',action:[{input:[{profile:[profile('a')]}],
+   action:[{input:[{profile:[profile('b')+'|1']}]}]}]});
+ const sent=[],form={...q,item:[q.item[0],{linkId:'unrelated',type:'group',repeats:true}]};
+ const response={...qr,item:[qr.item[0]]};
+ const session=new InteractiveSession(definitions,'plan',async r=>{
+   sent.push([r.questionnaireOperation,JSON.parse(r.requestDataJson).entry.map(e=>e.resource)]);
+   if(sent.length===2)throw Error('temporary failure');
+   return {questionnaire:form,response,activities:[]};
+ });
+ session.resetWithDefaults({...initial,bundle},new Set(['a','b','handoff'].map(profile)));
+ await session.evaluate();
+ const cleared={...response,status:'in-progress',item:[{linkId:'a'}]};
+ await expect(session.evaluate(cleared)).rejects.toThrow('temporary failure');
+ expect(session.result.response).toBe(response);
+ await session.evaluate(cleared);
+ expect(session.emptyAssessment().bundle).toEqual(data(patient,order,coverage,context));
+ expect(sent).toEqual([
+   ['questionnaire-package',bundle.entry.map(e=>e.resource)],
+   ['next-question',[patient,order,coverage,context,cleared]],
+   ['next-question',[patient,order,coverage,context,cleared]],
+ ]);
 });
 
 it('does not reintroduce a raw default after its question is pruned and then reopened',async()=>{
@@ -49,24 +80,36 @@ it('does not reintroduce a raw default after its question is pruned and then reo
    return {questionnaire:q,response:qr,activities:[]};
  },'dtr',bindings);
  session.reset({...initial,bundle:data(initial.bundle.entry[0].resource,raw)});
- session.adoptSavedForm(q,qr,true);
+ session.adoptSavedForm({...q,item:[q.item[0]]},{...qr,item:[qr.item[0]]},true);
+ expect(session.emptyAssessment().bundle.entry.map(e=>e.resource)).toContainEqual(raw);
+ await session.evaluate({...qr,item:[qr.item[0]]},{...q,item:[q.item[0]]});
+ expect(sent[0]).toContainEqual(raw);
+ const empty=session.emptyAssessment();
  await session.evaluate({...qr,item:[qr.item[0]]},{...q,item:[q.item[0]]});
  await session.evaluate(qr,q);
- for(const request of sent)expect(request.map(r=>r.id)).not.toContain('b');
+ for(const request of sent.slice(1))expect(request.map(r=>r.id)).not.toContain('b');
+ session.reset(empty);
+ await session.evaluate();
+ expect(sent[3].map(r=>r.id)).not.toContain('b');
  session.reset({...initial,bundle:data(initial.bundle.entry[0].resource,raw)});
  await session.evaluate();
- expect(sent[2]).toContainEqual(raw);
+ expect(sent[4]).toContainEqual(raw);
 });
 
-it('refuses to retire a profiled case default that is also an independent guard',async()=>{
+it('submits a changed answer once even if another guard reads that answer',async()=>{
  const fact={resourceType:'Observation',id:'a',subject:{reference:subject},meta:{profile:[profile('a')]},
    code:{coding:[{system:'urn:source',code:'A'}]}};
  const bindings={[JSON.stringify(['Observation','urn:source','A'])]:[profile('a'),'']};
- const session=new InteractiveSession(data(),'plan',async()=>{throw Error('should not submit');},'dtr',bindings);
+ const sent=[];
+ const session=new InteractiveSession(data(),'plan',async r=>{
+   sent.push(JSON.parse(r.requestDataJson).entry.map(e=>e.resource));
+   return {questionnaire:q,response:qr,activities:[]};
+ },'dtr',bindings);
  session.resetWithDefaults({...initial,bundle:data(initial.bundle.entry[0].resource,fact)},new Set([profile('a')]));
  session.adoptSavedForm(q,qr,true);
- await expect(session.evaluate({...qr,item:[]},{...q,item:[]})).rejects.toThrow(/separate check/);
- expect(session.result.response).toBe(qr);
+ const edited={...qr,status:'in-progress',item:[{linkId:'a',answer:[{valueCoding:{code:'no'}}]}]};
+ await session.evaluate(edited,{...q,item:[q.item[0]]});
+ expect(sent).toEqual([[initial.bundle.entry[0].resource,edited]]);
 });
 
 it('keeps the order on Continue when an opaque source cannot identify the answer',async()=>{
@@ -82,7 +125,7 @@ it('keeps the order on Continue when an opaque source cannot identify the answer
  expect(sent[0]).toContainEqual(initial.bundle.entry[1].resource);
 });
 
-it('refuses to drop an order also used by a legacy concept-level coded from guard',async()=>{
+it('preserves an order also read by a legacy concept-level coded from guard',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'crl-dtr-shared-'));
  try {
    cpSync(resolve(import.meta.dirname,'testdata/request-validity'),dir,{recursive:true});
@@ -91,11 +134,16 @@ it('refuses to drop an order also used by a legacy concept-level coded from guar
     'concept "Order Guard":\n- type is ServiceRequest.\n- value type is CodeableConcept.\n- coded from "Local Request".\n\nconcept "Requested Service":'));
    const emitted=emitCrlBundle(file,{localReview:true});
    expect(emitted.success).toBe(true);
-   const session=new InteractiveSession(data(),'plan',async()=>{throw Error('unexpected submission');},'dtr',emitted.dtrSources);
+   const sent=[];
+   const session=new InteractiveSession(data(),'plan',async r=>{
+     sent.push(JSON.parse(r.requestDataJson).entry.map(e=>e.resource));
+     return {questionnaire:q,response:qr,activities:[]};
+   },'dtr',emitted.dtrSources);
    const order=q.item.map(i=>({...i,definition:i.definition.replace('condition-a','requested-service')}));
    session.reset(initial);
    session.adoptSavedForm({...q,item:order},qr,true);
-   await expect(session.evaluate(qr,{...q,item:order})).rejects.toThrow(/separate check/);
+   await session.evaluate(qr,{...q,item:order});
+   expect(sent).toEqual([[...initial.bundle.entry.map(e=>e.resource),qr]]);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -120,7 +168,7 @@ it.skipIf(!process.env.CRL_DTR_NATIVE)('retains relative DTR subjects with absol
   cpSync(resolve(import.meta.dirname,'testdata/request-validity'),dir,{recursive:true});
   const {bundle,dtrSources}=emitCrlBundle(join(dir,'src/crl/request.crl'),{localReview:true});
   const plan=bundle.entry.map(e=>e.resource).find(r=>r.resourceType==='PlanDefinition'&&r.type?.coding?.some(c=>c.code==='workflow-definition')).id;
-  const state=structuredClone(initial);
+  const state=structuredClone(timedOrder);
   state.bundle.entry[0].resource.active=true; // Exercise the data-aware Continue path.
   for(const e of state.bundle.entry) e.fullUrl='https://example.org/fhir/'+e.resource.resourceType+'/'+e.resource.id;
   const session=new InteractiveSession(bundle,plan,nativeInteractiveRunner(applySession,dir),'dtr',dtrSources);
@@ -140,6 +188,32 @@ it.skipIf(!process.env.CRL_DTR_NATIVE)('retains relative DTR subjects with absol
  } finally {await shutdownNativeRuntime();rmSync(dir,{recursive:true,force:true});}
 },180000);
 
+it.skipIf(!process.env.CRL_DTR_NATIVE)('lets the evaluator report overlapping order and response times on either Patient path',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'crl-dtr-overlap-'));
+ try {
+  cpSync(resolve(import.meta.dirname,'testdata/request-validity'),dir,{recursive:true});
+  const {bundle,dtrSources}=emitCrlBundle(join(dir,'src/crl/request.crl'),{localReview:true});
+  const plan=bundle.entry.map(e=>e.resource).find(r=>r.resourceType==='PlanDefinition'&&r.type?.coding?.some(c=>c.code==='workflow-definition')).id;
+  for(const detailed of [false,true]){
+   const state=structuredClone(initial);
+   if(detailed)state.bundle.entry[0].resource.active=true;
+   let diagnostics;
+   const runner=nativeInteractiveRunner(async(request,options)=>{
+    const result=await applySession(request,{...options,limits:{maxHeapMb:512}});
+    if(!result.ok)diagnostics=readFileSync(result.artifacts['stderr.log'].path,'utf8');
+    return result;
+   },dir);
+   const session=new InteractiveSession(bundle,plan,runner,'dtr',dtrSources);
+   session.reset(state);
+   const first=await session.evaluate();
+   const reply={...first.response,authored:'2025-06-06T13:00:00Z'};
+   await expect(session.evaluate(reply)).rejects.toThrow(/native-error/);
+   expect(diagnostics).toContain('publication-incomparable-validity');
+   expect(session.result).toBe(first);
+  }
+ } finally {await shutdownNativeRuntime();rmSync(dir,{recursive:true,force:true});}
+},180000);
+
 it.skipIf(!process.env.CRL_DTR_NATIVE)('same-day DTR, optional blank, edit and pruned route return',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'crl-dtr-wire-'));
  const file=join(dir,'src/crl/request.crl');
@@ -155,7 +229,7 @@ it.skipIf(!process.env.CRL_DTR_NATIVE)('same-day DTR, optional blank, edit and p
    const plan=emitted.bundle.entry.map(e=>e.resource).find(r=>r.resourceType==='PlanDefinition'&&r.type?.coding?.some(c=>c.code==='workflow-definition')).id;
    const runner=nativeInteractiveRunner((request,options)=>applySession(request,{...options,limits:{maxHeapMb:512}}),dir);
    const session=new InteractiveSession(emitted.bundle,plan,runner,'dtr',emitted.dtrSources);
-   session.reset(initial);
+   session.reset(timedOrder);
    let result=await session.evaluate();
    expect(result.responseSource).toBe('questionnaire-package');
    expect(result.response.status).toBe('in-progress');

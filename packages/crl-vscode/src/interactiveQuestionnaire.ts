@@ -5,6 +5,7 @@ import { canonicalDisplay, type CanonicalDisplay } from './canonicalDisplay';
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { retainInteractiveQuestionnaire } from "./interactiveQuestionnaireResponse";
+import { questionnaireProfiles } from "./interactiveQuestionnaireDependencies";
 import { singletonAnswerBindings, prepareSingletonAnswers, adoptSingletonAnswers } from './interactiveQuestionnaireAnswers';
 import { dtrSourceProfiles, type DtrSources, displayDetermination, determinationCategory, emitCrlBundle, resolveCelSuite, listPublicationOptions, localCanonicalHandoffs, type LocalCanonicalReviewProjection } from "@smile-digital-health/crl";
 import type { DefinitionPublicationOptions } from '@smile-digital-health/crl';
@@ -226,7 +227,7 @@ export function nativeInteractiveRunner(apply: NativeApply, scratchRoot = tmpdir
   return Object.assign(run, { cleanupSafe: () => !quarantined });
 }
 
-/** REFACTOR:grounded. Smile owns the current response. Only unseen case defaults live outside it. */
+/** REFACTOR:grounded. Start can seed a form. Continue uses the current response and original request context. */
 export class InteractiveSession {
   private epoch = 0;
   private abort?: AbortController;
@@ -237,32 +238,35 @@ export class InteractiveSession {
   // Retire defaults for every question seen on this run, including those
   // subsequently pruned. Failed/cancelled submissions never reach this step.
   private readonly presented=new Set<string>();
-  private retainedInitial(initial:InitialState):InitialState {
+  // The panel also uses this context for Reset / Empty assessment.
+  emptyAssessment():InitialState {
+    const initial=this.initial;
+    if (!initial) throw new Error("Select an initial state.");
     if (this.mode!=='dtr') return initial;
-    const all=[...initial.bundle.entry,...[...this.answers.values()].map(resource=>({resource}))];
-    const entry=all.filter(e=>{
-      if(!this.presented.size) return true;
+    const questions=questionnaireProfiles(this.definitions);
+    const entry=initial.bundle.entry.filter((e:Fhir)=>{
+      if (e.resource.resourceType !== 'Observation') return true;
       const owners=dtrSourceProfiles(this.sources,e.resource);
-      const projected=(e.resource?.meta?.profile??[]).some((p:string)=>this.presented.has(p.split('|')[0]));
-      if(!projected && !owners.some(p=>this.presented.has(p))) return true;
-      if(!owners.every(p=>this.presented.has(p))) throw Error('A presented answer also supplies a separate check.');
-      return false;
+      const projected=(e.resource.meta?.profile??[]).some((p:string)=>{
+        const profile=p.split('|')[0];
+        return questions.has(profile) || this.presented.has(profile);
+      });
+      return !projected && !owners.some(p=>this.presented.has(p));
     });
     return {...initial,bundle:{...initial.bundle,entry}};
   }
-  private retainUnseen(q?:Fhir) {
+  private recordPresented(q?:Fhir) {
     if (!q) return;
-    const slots=this.answers.size ? singletonAnswerBindings(q) : undefined;
-    if (this.answers.size && !slots) throw Error("This form cannot safely replace individual case answers. The previous form was retained.");
-    if (this.mode==='dtr') {
-      const pending=[...(q.item??[])];
-      while (pending.length) {
-        const item=pending.pop();
-        if (item.definition) this.presented.add(item.definition.split(/[|#]/)[0]);
-        pending.push(...(item.item??[]));
-      }
+    if (this.mode==='apply') {
+      if (this.answers.size && !singletonAnswerBindings(q)) throw Error("This form cannot safely replace individual case answers. The previous form was retained.");
+      return;
     }
-    if (this.mode==="dtr" && slots) for (const profile of slots.keys()) this.presented.add(profile);
+    const pending=[...(q.item??[])];
+    while (pending.length) {
+      const item=pending.pop();
+      if (item.definition) this.presented.add(item.definition.split(/[|#]/)[0]);
+      pending.push(...(item.item??[]));
+    }
   }
   result?: InteractiveResult;
   initial?: InitialState;
@@ -285,9 +289,9 @@ export class InteractiveSession {
       const identity=`${r.resourceType}/${r.id}`;
       if(identities.has(identity))throw new Error('Default case contains duplicate resource identities.');identities.add(identity);
       const profiles=[...new Set<string>((r.meta?.profile??[]).map((p:string)=>p.split('|')[0]))].filter(p=>answerProfiles.has(p));
-      if(profiles.length>1||profiles.some(p=>answers.has(p)))throw new Error('Default case has ambiguous answer slots.');
-      if(profiles.length){
-        if(r.subject?.reference!==initial.subject)throw new Error('Default answer belongs to a different Patient.');
+      if(this.mode==='apply' && (profiles.length>1||profiles.some(p=>answers.has(p))))throw new Error('Default case has ambiguous answer slots.');
+      if(profiles.length && r.subject?.reference!==initial.subject)throw new Error('Default answer belongs to a different Patient.');
+      if(this.mode==='apply' && profiles.length){
         answers.set(profiles[0],JSON.parse(JSON.stringify(r)));
       }else base.push(entry);
     }
@@ -300,7 +304,7 @@ export class InteractiveSession {
         !q.url || qr.questionnaire!==q.url || (qr.subject && qr.subject.reference!==this.initial.subject)) {
       throw Error("This questionnaire does not match the selected case.");
     }
-    this.retainUnseen(q);
+    this.recordPresented(q);
     this.trackSingletons=this.mode==="apply" && !!singletonAnswerBindings(q);
     return this.result={...handoff,questionnaire:q,response:qr,activities:[],responseSource:dtr?"saved":"legacy",
       determinationReached:dtr && terminal};
@@ -335,7 +339,7 @@ export class InteractiveSession {
       throw new Error('This form no longer has independent singleton answer bindings. Previous answers are retained. Reset to start a new assessment.');
     // Send the complete retained pair even on an unchanged Continue. A case default
     // already shown to the user must never reappear after that question was pruned.
-    const request = interactiveRequest(this.definitions, this.planId, this.retainedInitial(this.initial), response ? questionnaire : undefined,
+    const request = interactiveRequest(this.definitions, this.planId, response ? this.emptyAssessment() : this.initial, response ? questionnaire : undefined,
       prepared ? prepared.response : response, this.mode==='dtr' ? [] : [...(prepared?.retained ?? this.answers).values()]);
     if (this.mode==="apply") delete request.questionnaireOperation;
     const previous = this.work;
@@ -345,7 +349,7 @@ export class InteractiveSession {
       try {
         const native = await this.run(request, abort.signal);
         if (epoch !== this.epoch) return;
-        if (this.mode==="dtr") this.retainUnseen(native.questionnaire);
+        if (this.mode==="dtr") this.recordPresented(native.questionnaire);
         else {
           if(!this.result && this.answers.size && (!native.questionnaire || !singletonAnswerBindings(native.questionnaire)))
             throw new Error('Default cannot load an editable assessment without independent singleton answer bindings.');

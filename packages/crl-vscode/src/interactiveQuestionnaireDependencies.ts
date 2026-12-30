@@ -1,3 +1,31 @@
+function inputs(a: any): string[] {
+  return (a.input ?? []).flatMap((i: any) => {
+    const group = i.extension?.find((e: any) => e.url === 'http://clinicalreasoninglanguage.org/fhir/StructureDefinition/presentation-choice-group')?.extension;
+    return group?.some((e: any) => e.url === 'protocol' && e.valueInteger === 1)
+      ? group.filter((e: any) => e.url === 'member').flatMap((e: any) => e.extension?.filter((f: any) => f.url === 'profile').map((f: any) => f.valueCanonical) ?? [])
+      : i.profile ?? [];
+  });
+}
+
+// REFACTOR:grounded. A case feature can carry request context without ever
+// being a question. Only the plan's own inputs can supply questionnaire defaults.
+export function questionnaireProfiles(definitions: any): Set<string> {
+  const profiles = new Set<string>();
+  const visit = (actions: any[]) => {
+    for (const action of actions ?? []) {
+      for (const input of action.input ?? []) {
+        for (const profile of input.profile ?? []) profiles.add(profile.split('|')[0]);
+      }
+      for (const profile of inputs(action)) profiles.add(profile.split('|')[0]);
+      visit(action.action);
+    }
+  };
+  for (const {resource} of definitions.entry ?? []) {
+    if (resource?.resourceType === 'PlanDefinition') visit(resource.action);
+  }
+  return profiles;
+}
+
 /** Optional editing convenience derived from the complete applied definition tree.
  * Any unresolved delegation invalidates the proof. The evaluator remains authoritative. */
 export function interactiveQuestionnaireDependencies(definitions: any, planId: string): Record<string, string[]> {
@@ -7,12 +35,6 @@ export function interactiveQuestionnaireDependencies(definitions: any, planId: s
   if (root.length !== 1) return {};
   let complete = true;
   const uses = new Map<string, Set<string>[]>();
-  const inputs = (a: any): string[] => (a.input ?? []).flatMap((i: any) => {
-    const group = i.extension?.find((e: any) => e.url === 'http://clinicalreasoninglanguage.org/fhir/StructureDefinition/presentation-choice-group')?.extension;
-    return group?.some((e: any) => e.url === 'protocol' && e.valueInteger === 1)
-      ? group.filter((e: any) => e.url === 'member').flatMap((e: any) => e.extension?.filter((f: any) => f.url === 'profile').map((f: any) => f.valueCanonical) ?? [])
-      : i.profile ?? [];
-  });
   const walk = (actions: any[], parents: Set<string>, ordered: boolean, stack: Set<any>) => {
     const prior = new Set<string>();
     for (const a of actions ?? []) {

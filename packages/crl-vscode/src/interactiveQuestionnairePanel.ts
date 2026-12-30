@@ -312,6 +312,9 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
             message.type === "continue" ? message.questionnaire : undefined);
           if (current !== panel || mine !== token || !result) return;
           checkOrigin();
+          // Reset and reselect share this empty row. A later question may
+          // have consumed a raw input that was still present on first load.
+          if (selected?.id.startsWith('row-default:')) selected.bundle=active.emptyAssessment().bundle;
           publish(result,active,mine);
         } catch (e) { if (current === panel && mine === token) post({ type: "error", message: String(e) }); }
         finally { if (current === panel && mine === token) finishEvaluation(); }
@@ -344,7 +347,7 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
           if(current!==panel||token!==mine||candidate!==active||!result)return;
           if(!loaded.current())throw new Error(expected?'The selected case changed. Select Default to retry.':'The selected row changed. The previous form was retained.');
           invalidate();session=active;candidate=undefined;formCase=loaded.caseId;
-          selected={...active.initial!,label:`Empty assessment — ${loaded.initial.label}`};
+          selected={...active.emptyAssessment(),label:`Empty assessment — ${loaded.initial.label}`};
           states=[...states.filter(s=>!s.id.startsWith('row-default:')),selected];
           savedOrigin=loaded.saved ? {id:selected.id,matches:loaded.saved.matches} : undefined;
           publish(result,active,mine,{states:states.map(({id,label})=>({id,label})),selectedId:selected.id,defaulted:true,defaultLabel:loaded.initial.label},!!loaded.saved,loaded.saved && loaded.caseId ? options.defaults.savedResult?.(loaded.caseId) : undefined);
