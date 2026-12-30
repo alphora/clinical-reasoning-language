@@ -1,8 +1,14 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.73.
+Updates since CRL 6.4.41 through 6.4.74.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.74 — Continue after changing a saved answer
+
+### Review the current answers
+
+Fixed a problem that could prevent you from continuing when more than one rule used the same answer\. Continue keeps the original request and uses the answers on the current form\. A saved answer from another branch no longer travels with your changes\.
 
 ## 6.4.73 — Prepare cases with missing request details
 
