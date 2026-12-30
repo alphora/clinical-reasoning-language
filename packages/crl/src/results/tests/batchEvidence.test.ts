@@ -12,6 +12,7 @@ import { DEFAULT_BOUNDS } from '../spawn';
 import type { ProducerCaseInput } from '../caseInput';
 import type { OwnedProcessResult } from '../ownedProcess';
 import { emitResultDefinitionClosure } from '../definitionClosure';
+import { CODED_SOURCE_POLICY } from '../../authoring-kit/codedSourceExample';
 
 const control=vi.hoisted(()=>({failFile:'',partialFile:'',failRename:false,simulateLarge:false,skipped:0,renames:0}));
 vi.mock('node:fs',async original=>{
@@ -276,6 +277,85 @@ it.each(['lost form','first wrapper','empty group','other plan','other subject',
   }
   expect((await savedControl(c,false,false)).state).toBe('failed');
 });
+
+// @kit produce-results:ordered-source-pause
+it.each(['all unknown','missing','extra','reordered','question','false','mixed value','nested result','linked activity'])(
+  'checks the entire flat list of source guards (%s)',async kind=>{
+    const c=sourceControl(),planned=c.plan.action,returned=c.group.action;
+    planned.push(structuredClone(planned[0]));
+    returned.push(structuredClone(returned[0]));
+    planned[1].condition[0].expression.expression=returned[1].condition[0].expression.expression='CRL branch Ref L40C7';
+    const outcome=returned[1].condition[0].extension[0];
+    switch(kind) {
+      case 'missing': returned.pop(); break;
+      case 'extra': returned.push(returned[1]); break;
+      case 'reordered': returned.reverse(); break;
+      case 'question': Object.assign(planned[1],{input:[{type:'Observation'}]}); break;
+      case 'false': Object.assign(outcome,{valueBoolean:false,extension:undefined}); break;
+      case 'mixed value': Object.assign(outcome,{valueString:'unproven'}); break;
+      case 'nested result': Object.assign(returned[1],{action:[returned[0]]}); break;
+      case 'linked activity': Object.assign(returned[1],{resource:{reference:'Task/other'}}); break;
+    }
+    const entry=await savedControl(c,true,true);
+    if(kind==='all unknown') expect(entry).toMatchObject({state:'no-questionnaire',terminal:false});
+    else expect(entry.state).toBe('failed');
+  });
+
+it('still pauses on a source guard that has a nested first group',async()=>{
+  const c=sourceControl();
+  Object.assign(c.plan.action[0],{extension:[{url:'http://hl7.org/fhir/StructureDefinition/cqf-applicabilityBehavior',valueString:'any'}]});
+  expect(await savedControl(c,false,false)).toMatchObject({state:'no-questionnaire',terminal:false});
+});
+
+function firstSourceControl() {
+  // Use the compiler's actual names and a downstream question below the paused branch.
+  const file=path.join(source,'policy.crl');
+  writeFileSync(path.join(source,'package.json'),JSON.stringify({name:'policy',version:'1.0.0',description:'Synthetic',crl:{canonicalBase:'https://example.org/synthetic'}}));
+  writeFileSync(file,CODED_SOURCE_POLICY
+    .replace('activity "Yes":','concept "Extra": - shape is Record. - type is Observation. - value type is boolean. - code is `extra`. - shape reduction is most recent.\nactivity "Yes":')
+    .replace('then recommend activity "Yes".','then:\n  - when "Extra" then recommend activity "Yes".\n  - otherwise then recommend activity "No".\n  end.'));
+  const closure=emitResultDefinitionClosure(file,{date:'2026-12-29'},'regression');
+  expect(closure.emitted.success).toBe(true);
+  const plan=closure.definitions.find(r=>r.resourceType==='PlanDefinition' && r.id==='policy') as any;
+  const wrapper=plan.action[0], [first,other]=wrapper.action;
+  expect(first.action[0].input).toHaveLength(1);
+  const c=sourceControl(), result=c.group.action[0];
+  result.condition[0].expression=structuredClone(first.condition[0].expression);
+  const returned={extension:structuredClone(wrapper.extension),action:[result]};
+  Object.assign(c.group,{instantiatesCanonical:[plan.url+'|'+plan.version],action:[returned]});
+  return {control:{...c,plan},wrapper,first,other,returned,result};
+}
+
+// @kit produce-results:paired-source-pause
+it.each(['source pause','other alternative','wrong complement','action guard','answerable','extra branch','wrong marker',
+  'missing marker','guarded wrapper','extra root','wrong child','two returned','linked wrapper','linked child'])(
+  'requires an emitted first branch and its otherwise for a partial source result (%s)',async kind=>{
+    const {control,wrapper,first,other,returned,result}=firstSourceControl();
+    switch(kind) {
+      case 'other alternative': other.title='Other'; break;
+      case 'wrong complement': other.condition[0].expression.expression='Not CRL branch Ref L1C1'; break;
+      case 'action guard':
+        first.condition[0].expression.expression=result.condition[0].expression.expression='CRL action Ref L1C1';
+        other.condition[0].expression.expression='Not CRL action Ref L1C1';
+        break;
+      case 'answerable': first.input=first.action[0].input; break;
+      case 'extra branch': wrapper.action.push(other); break;
+      case 'wrong marker': wrapper.extension[0].valueString='all'; break;
+      case 'missing marker': returned.extension=[]; break;
+      case 'guarded wrapper': wrapper.condition=first.condition; break;
+      case 'extra root': control.plan.action.push(first); break;
+      case 'wrong child': result.condition[0].expression=other.condition[0].expression; break;
+      case 'two returned': returned.action.push(result); break;
+      case 'linked wrapper': Object.assign(returned,{resource:{reference:'RequestGroup/other'}}); break;
+      case 'linked child': Object.assign(result,{resource:{reference:'Task/other'}}); break;
+    }
+    const entry=await savedControl(control,true,true);
+    if(kind==='source pause') {
+      expect(entry).toMatchObject({state:'no-questionnaire',terminal:false});
+      expect(entry).not.toHaveProperty('actualDisposition');
+      expect(entry).not.toHaveProperty('artifacts');
+    } else expect(entry.state).toBe('failed');
+  });
 
 it('captures a no-form native Task without inventing a Questionnaire',async()=>{
   const w=writer(),repository=repo(),value=params(false);

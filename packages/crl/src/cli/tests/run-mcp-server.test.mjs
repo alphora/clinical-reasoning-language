@@ -417,8 +417,8 @@ try {
     const kit = JSON.parse(r.content[0].text);
     assert.equal(kit.view, "full");
     assert.equal(kit.complete, true);
-    assert.equal(kit.schemaVersion, "2.58");
-    assert.equal(kit.contentHash, "eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c");
+    assert.equal(kit.schemaVersion, "2.59");
+    assert.equal(kit.contentHash, "7fc87185d412c47ce055ef8e2706f53e8189a13a6028485119588416e1092995");
     assert.equal(kit.fullContentHash, kit.contentHash);
     assert.equal(kit.referenceArtifacts.length, 24);
     assert.equal(kit.dispositionModel.categories.length, 3);

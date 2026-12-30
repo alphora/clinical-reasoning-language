@@ -415,7 +415,8 @@ export type {
 // REFACTOR:grounded — schemaVersion → "2.56" documents DTR evidence and Test Cases outside new MV selections.
 // REFACTOR:grounded — schemaVersion → "2.57" places the working selection in Medical Validation.
 // REFACTOR:grounded — schemaVersion → "2.58" distinguishes a verified local handoff from a final determination.
-const SCHEMA_VERSION = "2.58";
+// REFACTOR:grounded — schemaVersion → "2.59" recognizes ordered and paired source-only DTR pauses.
+const SCHEMA_VERSION = "2.59";
 /** Where KE agents file gap-issues — the repo where the kit + tools are maintained. */
 const FEEDBACK_URL = "https://github.com/alphora/clinical-reasoning-language/issues/new";
 
@@ -1644,12 +1645,15 @@ const VERIFY_LOOP_NOTE_BASE =
 const VERIFY_LOOP_NOTE_PRIOR_AUTH =
   " MUTUAL-EXCLUSIVITY SPANS ALL EMISSION PATHS (coverage / PA — the consumer of this invariant). The 'exactly one determination on completion, none during a needed-unknown pause' invariant is evaluated over EVERY emission path — the DELEGATED CLOSURE (parent + any chained `use decision` sub together) AND `all:`/`any:` sibling FAN-OUT — not in-tree branches or delegation alone: a branch that both delegates and `recommend`s, or two determinations placed under one `all:`, each emit two determinations an in-tree-only check misses. Note BOTH `first:` and `all:` are legal branch qualifiers (validator: `first:` or `all:` over when-branches; `any:` is over ACTIONS only) — a determination authored `all:` fans out multiple outcomes and so HITS this invariant; author a determination's precedence with `first:` + `otherwise` so exactly one fires on completion and none during a needed-unknown pause.";
 
+const SOURCE_ONLY_PAUSE =
+  "A source-only DTR regression control can pause without a form or decision when the subject and emitted plan match. Require every root guard in order, each with one matching asked-unknown applicability result and no direct question input. The only partial result allowed is the first guard of a sole unguarded first: group with a simple source reference and its complementary otherwise. That guard must meet the same checks.";
+
 const VERIFY_LOOP_BASE: Omit<VerifyLoop, "note" | "methodologyRequirements"> = {
   steps: [
     "validate_crl(path) — clean (no errors)",
     "validate_cel(path) — clean (no errors)",
     "run_decision(path) — every supported case's activity or pause `result is` passes as a CRE prediction; unsupported evaluation is not acceptance",
-    "Native acceptance — emit CRL and CEL, execute the emitted artifacts with each case's data through managed DTR or legacy $apply, and check engine errors, activity identity/path and Q/QR answer states against independently specified expectations. An answerable pause needs a named unanswered question and no activity. A source-only DTR regression control can pause without a form or decision only with a matching subject and emitted plan, a single top-level asked-unknown applicability condition on the returned RequestGroup and no question input on that action. Exclude execution errors and never count an empty group alone. Keep this control out of review lists. Record unexecuted cases as unverified.",
+    "Native acceptance — emit CRL and CEL, execute the emitted artifacts with each case's data through managed DTR or legacy $apply, and check engine errors, activity identity/path and Q/QR answer states against independently specified expectations. An answerable pause needs a named unanswered question and no activity. " + SOURCE_ONLY_PAUSE + " Exclude execution errors and never count an empty group alone. Keep this control out of review lists. Record unexecuted cases as unverified.",
   ],
   proves:
     "After all steps, the validated decision and its emitted artifacts agree with the independently specified activity or pause expectations for the executed cases. CRE alone establishes only its supported prediction; native execution in the target mode supplies emitted-runtime evidence.",
@@ -1663,7 +1667,7 @@ const METHODOLOGY_REQUIREMENTS: VerifyLoop["methodologyRequirements"] = [
   {
     "id": "native-outcome-verification",
     "applicability": "All CRL authoring",
-    "text": "Manual verification obligation: validate and emit the intended artifact closure, then compare native activity identities from the intended execution mode (managed DTR or legacy $apply), paths and relevant question/answer states with independently specified case expectations. Verify source/terminology ownership, membership, units and input prerequisites relevant to the case. Check known and missing-input cases and evidence that distinct criteria remain consequential; drop-one is one acceptable method, not a mandatory battery. An answerable pause requires an identified unanswered question and no activity, with setup, extraction and evaluation errors excluded. A source-only DTR regression control can pause without a form or decision only with a matching subject and emitted plan, a single top-level asked-unknown applicability condition on the returned RequestGroup and no question input on that action. Exclude execution errors and never count an empty group alone. Keep this control out of review lists. When execution or a required capability is unavailable, record the affected cases as unverified with the blocking gap and owner/issue; this permits continued authoring but does not discharge runtime acceptance. CRE and successful emission are separate evidence tiers; neither proves native behavior or clinical fidelity."
+    "text": "Manual verification obligation: validate and emit the intended artifact closure, then compare native activity identities from the intended execution mode (managed DTR or legacy $apply), paths and relevant question/answer states with independently specified case expectations. Verify source/terminology ownership, membership, units and input prerequisites relevant to the case. Check known and missing-input cases and evidence that distinct criteria remain consequential; drop-one is one acceptable method, not a mandatory battery. An answerable pause requires an identified unanswered question and no activity, with setup, extraction and evaluation errors excluded. " + SOURCE_ONLY_PAUSE + " Exclude execution errors and never count an empty group alone. Keep this control out of review lists. When execution or a required capability is unavailable, record the affected cases as unverified with the blocking gap and owner/issue; this permits continued authoring but does not discharge runtime acceptance. CRE and successful emission are separate evidence tiers; neither proves native behavior or clinical fidelity."
   },
   {
     "id": "artifact-integrity",

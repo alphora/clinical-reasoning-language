@@ -158,14 +158,19 @@ hash `dtrSha256`. Each case has one native job.
   has no new capture.
 
 A regression control can return no form and no determination if the root
-condition needs missing source data. CRL recognizes the observed case of
-one top-level applicability condition marked `asked-unknown` on the returned
-RequestGroup, matching the subject and emitted plan, with no question input
-on that action. It records `no-questionnaire`, which stays out of review lists.
-The exception does not cover a missing form on an answerable condition,
-an empty group, a delegated pause or a pause nested under a top-level
-`first:` wrapper. These cases still need a form or a confirmed terminal
-action. Authors verify expected outcomes independently.
+condition needs missing source data. The returned RequestGroup must match the
+subject and emitted plan. CRL records a nonterminal `no-questionnaire` in two
+cases. Every matched guard must have one applicability condition, no direct
+question input and a matching `asked-unknown` result.
+
+- All root guards return in order, including a single guard.
+- The sole root is an unguarded `first:` with a simple source reference and
+  its complementary `otherwise`. Only the first guard returns. Its negation
+  is also unknown. A question below the paused guard has not been reached.
+
+An empty group, other partial groups, a delegated pause or an answerable
+guard missing its form still fail. Keep these controls out of review lists.
+Authors verify expected outcomes independently.
 
 ### Decisions and review lists
 

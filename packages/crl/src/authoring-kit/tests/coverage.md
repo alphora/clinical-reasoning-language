@@ -1,3 +1,40 @@
+## Missing source data before a DTR question, schema 2.59
+
+REFACTOR:grounded. Audit baseline 92fbc5880db1f2371df83ab60abb9edd363a9d98.
+Target is the reviewed source-only pause change. The metadata commit records its revision.
+Content 7fc87185d412c47ce055ef8e2706f53e8189a13a6028485119588416e1092995.
+
+- Existing guidance sufficient through c44fe0a939cddeba4e028fb49384e53dfb5ec45a.
+  ApplyDriver.java, class and build record preserve an interactive relative
+  Patient subject with absolute entry URLs. The untagged
+  interactiveQuestionnaireDtr.test.mjs case checks Start, Continue and refusal
+  of a conflicting Patient URL. This matches interactive-questionnaire and
+  packages/crl/docs/apply-session.md. No change to batch data or resolution.
+  No owning tags changed in that interval. The three package versions, lockfile,
+  release notes catalog and README are delivery metadata. The prior audit.json
+  and coverage.md changes record the completed 2.58 audit.
+- Kit updated in the verification steps and native-outcome-verification in
+  section:verifyLoop. The producer and docs/native-batch-evidence.md now cover
+  complete ordered source guards and the narrow first/otherwise case.
+  In results/tests/batchEvidence.test.ts, produce-results:ordered-source-pause
+  checks two matching unknowns and rejects missing, extra, reordered, answerable,
+  false, conflicting, nested or linked results. The untagged guarded singleton
+  checks that a downstream grouping marker cannot suppress an existing pause.
+  produce-results:paired-source-pause emits CODED_SOURCE_POLICY with a synthetic
+  downstream question and an otherwise branch under a synthetic canonical.
+  It rejects alternatives, different or action guards, a direct input, stray
+  branches or roots, missing or incorrect grouping, wrapper conditions, wrong
+  or extra returned children and resource references. No new taught example.
+- These tests exercise the producer with simulated responses. Offline comparison
+  of 597 recorded results changed eight failures to nonterminal pauses. All 588
+  generated pairs and one direct terminal stayed identical. This establishes
+  classification only. A pause has no determination and stays out of review
+  lists. Completion rules, policy approval and hosted execution remain separate.
+- The query.test.ts retrieval assertions cover both copies. The schema and hash
+  pins in authoring-kit.test.ts, run-mcp-server.test.mjs and mcp-server.test.mjs
+  identify delivery. The canonical content delta is confined to the schema,
+  verification step and corresponding methodology requirement.
+
 ## Untouched blanks in saved interviews, schema 2.58
 
 REFACTOR:grounded. Audit baseline c021836996ab63121998da2c0df11b02c9ae60b5.

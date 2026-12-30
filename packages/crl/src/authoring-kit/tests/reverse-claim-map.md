@@ -1,3 +1,10 @@
+## Source-only DTR pauses, schema 2.59
+
+`produce-results:{ordered-source-pause,paired-source-pause}` in results/tests/batchEvidence.test.ts
+support section:verifyLoop, native-outcome-verification. They check the producer's
+classification of a matching unknown, including a compiler-emitted first/otherwise
+pair. They do not establish clinical eligibility or native execution of the fixtures.
+
 ## Shared wording evidence
 
 `shared-wording-editing:{preservation,mcp,editor}` maps to editing/presentationEdit.test.ts, mcp/presentationEditing.test.ts, and the extension presentationEditorHost.test.mjs. Companion filesystem, model and script assertions are dispositioned in coverage.md's shared wording maintenance section. `concept-presentation:{native-association,sibling-answer-preservation}` maps to scripts/native-acceptance/presentation-check.test.cjs; its shared helper is invoked by intake.cjs --presentation-only against actual generated native Q/QR. The association controls cover both a flat answer and an exact owning input group, missing/swapped wording, wrong ownership or QR link, and duplicate answers. Node test controls alone do not establish native behavior. The completed bounded source audit is recorded in coverage.md; this mapping does not assert packaged-host qualification.

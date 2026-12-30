@@ -50,7 +50,12 @@ describe("one authoring kit: discovery and complete guidance", () => {
     expect(guidance).toContain("For direct $apply only");
     expect(guidance).toContain("For DTR, verify each retained pair with independent and unseen facts");
     expect(guidance).toContain("For direct $apply, verify unchanged initial source data and retained successful native singleton contributions");
-    expect(JSON.stringify(kit.verifyLoop)).toContain("single top-level asked-unknown");
+    for(const part of [kit.verifyLoop.steps, kit.verifyLoop.methodologyRequirements]) {
+      const text=JSON.stringify(part);
+      expect(text).toContain("every root guard in order");
+      expect(text).toContain("no direct question input");
+      expect(text).toContain("its complementary otherwise");
+    }
     expect(selection).toContain("even after the flag is resolved");
     expect(selection).toContain("If the flag records cannot be verified, removal is blocked");
     for(const id of ["mv-case-authoring","cel-cases","verify-loop"]) {

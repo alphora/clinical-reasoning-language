@@ -48,27 +48,44 @@ export interface RunContext {
 }
 
 // REFACTOR:grounded. A source-only guard can stop package before a form exists.
-// Only recognize the observed single root action. An unknown answerable input,
-// an empty result or a delegated branch cannot establish this no-form control.
+// Only direct inputs matter here. Questions below a paused branch have not been reached.
 function sourceOnlyNoForm(params: any, plan: any, subject: string): boolean {
   const single = (items: any) => Array.isArray(items) && items.length === 1 ? items[0] : undefined;
   const result = single(params?.parameter?.filter((p: any) => p?.name === 'return'))?.resource;
   const group = single(result?.entry)?.resource;
-  const action = single(group?.action);
-  const condition = single(action?.condition);
-  const emitted = single(plan?.action);
-  const guard = single(emitted?.condition);
   if (!plan?.id || !plan.url || params?.parameter?.length !== 2 || result?.resourceType !== 'Bundle' ||
       group?.resourceType !== 'RequestGroup' || group.id !== plan.id || group.subject?.reference !== subject ||
       single(group.instantiatesCanonical) !== (plan.version ? plan.url + '|' + plan.version : plan.url) ||
-      group.contained?.length || action?.resource || action?.action?.length || emitted?.input?.length ||
-      guard?.kind !== 'applicability' || condition?.kind !== 'applicability' ||
-      !guard.expression?.expression || !isDeepStrictEqual(guard.expression, condition.expression)) return false;
-  const outcome = single(condition.extension);
-  const reason = single(outcome?.extension);
-  return outcome?.url === 'http://hl7.org/fhir/uv/cpg/StructureDefinition/cpg-action-condition-result' &&
-    outcome.valueBoolean === undefined &&
-    reason?.url === 'http://hl7.org/fhir/StructureDefinition/data-absent-reason' && reason.valueCode === 'asked-unknown';
+      group.contained?.length || !Array.isArray(plan.action) || !plan.action.length ||
+      !Array.isArray(group.action) || group.action.length !== plan.action.length) return false;
+
+  function paused(emitted: any, returned: any): boolean {
+    const guard = single(emitted?.condition);
+    const condition = single(returned?.condition);
+    return !emitted?.input?.length && !returned?.resource && !returned?.action?.length &&
+      guard?.kind === 'applicability' && condition?.kind === 'applicability' &&
+      typeof guard.expression?.expression === 'string' && guard.expression.expression.trim() !== '' &&
+      isDeepStrictEqual(guard.expression, condition.expression) &&
+      isDeepStrictEqual(condition.extension, [{
+        url:'http://hl7.org/fhir/uv/cpg/StructureDefinition/cpg-action-condition-result',
+        extension:[{url:'http://hl7.org/fhir/StructureDefinition/data-absent-reason',valueCode:'asked-unknown'}]
+      }]);
+  }
+  if (plan.action.every((a: any, i: number) => paused(a, group.action[i]))) return true;
+
+  // The compiler emits a two-arm first: as G and not G. When G is unknown,
+  // Smile can stop before the otherwise arm. Other partial groups prove nothing.
+  const root = single(plan.action), actual = single(group.action);
+  const marker = [{url:'http://hl7.org/fhir/StructureDefinition/cqf-applicabilityBehavior',valueString:'any'}];
+  if (!root || !actual || root.condition || actual.condition || root.input || actual.input ||
+      root.definitionCanonical || actual.resource || !isDeepStrictEqual(root.extension, marker) ||
+      !isDeepStrictEqual(actual.extension, marker) || !Array.isArray(root.action) || root.action.length !== 2) return false;
+  const [first, fallback] = root.action;
+  if (!paused(first, single(actual.action)) || fallback?.title !== 'otherwise' || fallback.input?.length) return false;
+  const expr = first.condition[0].expression;
+  const other = single(fallback.condition);
+  return expr.language === 'text/cql-identifier' && /^CRL branch Ref L\d+C\d+$/.test(expr.expression) &&
+    other?.kind === 'applicability' && isDeepStrictEqual(other.expression, {...expr, expression:'Not ' + expr.expression});
 }
 
 // REFACTOR:grounded. Record a single unambiguous disposition from this very evaluation.
