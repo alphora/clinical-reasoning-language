@@ -1,7 +1,7 @@
 ## Missing source data before a DTR question, schema 2.59
 
 REFACTOR:grounded. Audit baseline 92fbc5880db1f2371df83ab60abb9edd363a9d98.
-Target is the reviewed source-only pause change. The metadata commit records its revision.
+Audited revision 3ac508c927f1d83a8479f227998d76136ae5b5c6.
 Content 7fc87185d412c47ce055ef8e2706f53e8189a13a6028485119588416e1092995.
 
 - Existing guidance sufficient through c44fe0a939cddeba4e028fb49384e53dfb5ec45a.

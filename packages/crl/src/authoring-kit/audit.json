@@ -1,7 +1,7 @@
 {
-  "auditedRevision": "92fbc5880db1f2371df83ab60abb9edd363a9d98",
-  "auditedSchemaVersion": "2.58",
-  "auditedContentHash": "eeb7bd76f7cd5e5ad452c0685684cdee261a14a2d7ac9b8248f93783e6e2102c",
-  "scope": "Schema 2.58 is unchanged. Saved interviews preserve untouched passive choices on flat forms. Upgrade compares their answers by binding and keeps repeated groups ordered. Local verification excludes hosted replay and customer conversion.",
+  "auditedRevision": "3ac508c927f1d83a8479f227998d76136ae5b5c6",
+  "auditedSchemaVersion": "2.59",
+  "auditedContentHash": "7fc87185d412c47ce055ef8e2706f53e8189a13a6028485119588416e1092995",
+  "scope": "Schema 2.59 clarifies how to verify a pause before a form exists when multiple source conditions or a first/otherwise pair lack data. A terminal Task without a form does not qualify as a pause.",
   "evidence": "packages/crl/src/authoring-kit/tests/coverage.md"
 }
