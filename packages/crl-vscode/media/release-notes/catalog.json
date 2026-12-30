@@ -430,6 +430,16 @@
           "description": "Fixed a problem that prevented a questionnaire from opening when the request included the full address of the patient record. You can use the original request without editing it."
         }
       ]
+    },
+    {
+      "version": "6.4.73",
+      "title": "Prepare cases with missing request details",
+      "features": [
+        {
+          "title": "Keep test cases from blocking review",
+          "description": "Fixed a problem that could block preparation of an entire case list when a test case lacked the service request needed to start a questionnaire. The test case stays paused and out of the review list."
+        }
+      ]
     }
   ]
 }

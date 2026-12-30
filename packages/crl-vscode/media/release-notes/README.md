@@ -1,8 +1,14 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.72.
+Updates since CRL 6.4.41 through 6.4.73.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.73 — Prepare cases with missing request details
+
+### Keep test cases from blocking review
+
+Fixed a problem that could block preparation of an entire case list when a test case lacked the service request needed to start a questionnaire\. The test case stays paused and out of the review list\.
 
 ## 6.4.72 — Open a questionnaire from a request
 
