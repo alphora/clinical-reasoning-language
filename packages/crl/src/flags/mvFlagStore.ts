@@ -138,11 +138,16 @@ export function readFlagCaseRequirements(policyRoot: string):
  *  so two writers to the same id in one process can't clobber a shared tmp). Creates the store dir. THROWS on a real IO
  *  failure (the caller surfaces it — a failed save must not silently diverge memory from disk). */
 export function saveFlag(storeDir: string, flag: MvFlag): void {
-  if (!isValidFlagId(flag.id)) throw new Error(`refusing to save flag with unsafe id ${JSON.stringify(flag.id)}`); // never a `../x` into join()
+  writeFlagFile(storeDir, flag.id, JSON.stringify(flag, null, 2) + "\n");
+}
+
+// REFACTOR:grounded: anchor-only repairs keep original bytes outside the anchor.
+export function writeFlagFile(storeDir: string, id: string, text: string): void {
+  if (!isValidFlagId(id)) throw new Error(`refusing to save flag with unsafe id ${JSON.stringify(id)}`);
   mkdirSync(storeDir, { recursive: true });
-  const dest = join(storeDir, `${flag.id}.json`);
+  const dest = join(storeDir, `${id}.json`);
   const tmp = `${dest}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(flag, null, 2) + "\n", "utf8");
+  writeFileSync(tmp, text, "utf8");
   renameSync(tmp, dest);
 }
 

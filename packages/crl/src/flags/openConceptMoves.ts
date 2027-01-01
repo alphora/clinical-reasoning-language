@@ -1,15 +1,17 @@
-// REFACTOR:grounded: only an explicit map and the original policy authorize an open concept move.
-// The caller authenticates the map. The resolver proves ownership, removal and a unique destination.
+// REFACTOR:grounded: the caller authenticates the map and pins the original policy and flags.
+// Each explicit repair must match an orphan and resolve to one live destination.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { decisionSpine } from "../ast/decisionSpine";
 import { normalizeLocalRef } from "../ast/types";
 import type { ResolvedCelGraph } from "../cel/imports/types";
+import { resolveCelSuite } from "../cel/suite";
 import { buildRegistry } from "../imports/registry";
 import type { Registry, RegistryEntry } from "../imports/types";
 import { conceptIdentity } from "../meta/conceptIdentity";
+import { buildCrlStructure } from "../provenance/crlStructure";
 import { JsonDocument, sha256, type JsonNode } from "../results/sessionJson";
 import { isValidFlagId, type MvFlag, type MvFlagAnchor } from "./mvFlag";
 import { resolveAnchor, type AnchorContext } from "./mvFlagAnchor";
@@ -22,8 +24,17 @@ const entrySchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...base, kind: z.literal("retired") }),
   z.strictObject({ ...base, kind: z.literal("split"), replacements: z.tuple([name, name]).refine(([a, b]) => a !== b) }),
 ]);
-const mapSchema = z.strictObject({ schemaVersion: z.literal(1), entries: z.array(entrySchema) });
-type Entry = z.infer<typeof entrySchema>;
+const qualified = z.strictObject({ library: name, name });
+const repairSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ ...base, kind: z.literal("legacy-concept-rename"), from: qualified, to: qualified }),
+  z.strictObject({ ...base, kind: z.literal("occurrence-to-decision"),
+    from: qualified.extend({ occurrenceKey: name }), to: qualified }),
+]);
+const mapSchema = z.discriminatedUnion("schemaVersion", [
+  z.strictObject({ schemaVersion: z.literal(1), entries: z.array(entrySchema) }),
+  z.strictObject({ schemaVersion: z.literal(2), entries: z.array(z.union([entrySchema, repairSchema])) }),
+]);
+type Entry = z.infer<typeof mapSchema>["entries"][number];
 export type AnchorMove = { flagId: string; kind: Entry["kind"]; from: MvFlagAnchor; to: MvFlagAnchor };
 
 function owner(registry: Registry, library: string) {
@@ -51,6 +62,35 @@ function countId(registry: Registry, id: string) {
     }
   }
   return hits;
+}
+
+// A legacy flag can lack an ID even when its declaration has one. Never redirect a
+// surviving identity. A previously removed declaration can only be checked against
+// the original flag and the caller's independently approved repair.
+function renameTarget(original: Registry, candidate: Registry, from: MvFlagAnchor,
+    to: z.infer<typeof qualified>): MvFlagAnchor {
+  const library = from.library!;
+  const prior = original.byNameLocal.get(library);
+  if (original.byNamePackage.has(library) || candidate.byNamePackage.has(library) ||
+      candidate.byNameLocal.get(library)?.ast.statements.some(s => s.type === "Concept" && s.name === from.name))
+    throw Error("Ambiguous or still present original concept: " + from.name);
+  const id = concept(owner(candidate, to.library), to.name);
+  if (id && countId(candidate, id) !== 1) throw Error("Ambiguous replacement concept: " + to.name);
+  if (prior?.ast.statements.some(s => s.type === "Concept" && s.name === from.name)) {
+    const oldId = concept(prior, from.name);
+    if (oldId && (countId(original, oldId) !== 1 || (oldId !== id && countId(candidate, oldId) !== 0)))
+      throw Error("Original concept identity is ambiguous or survives elsewhere: " + from.name);
+  }
+  return { ...from, ...to };
+}
+
+function originalDecisions(root: string): AnchorContext {
+  const result = resolveCelSuite(root, "regression");
+  const graph = result.ok && result.suite.files[0]?.graph;
+  if (!result.ok || !graph || relative(root, result.suite.projectRoot) ||
+      !graph.coversTarget || graph.diagnostics.some(d => d.kind === "crl-import"))
+    throw Error("Cannot verify original decision structure.");
+  return { decisions: buildCrlStructure(graph), concepts: [], libraries: [] };
 }
 
 function splitTarget(registry: Registry, entry: RegistryEntry, library: string, label: string, [a, b]: [string, string], ctx: AnchorContext) {
@@ -93,6 +133,7 @@ export function planConceptMoves(originalRoot: string, originalDir: string, mapF
   if (!candidate || original.diagnostics.length || graph.diagnostics.some(d => d.kind === "crl-import"))
     throw Error("Cannot verify the original and candidate CRL libraries.");
   const byId = new Map(orphans.map(f => [f.id, f]));
+  let priorContext: AnchorContext | undefined;
   return entries.map(({ flagId, ...entry }) => {
     const flag = byId.get(flagId);
     if (!flag || !byId.delete(flagId)) throw Error("Duplicate or unused anchor map entry: " + flagId);
@@ -101,13 +142,47 @@ export function planConceptMoves(originalRoot: string, originalDir: string, mapF
     if (sha256(bytes) !== entry.originalSha256 || !bytes.equals(Buffer.from(source)))
       throw Error("Expected the unchanged original flag: " + flagId);
     const doc = new JsonDocument(source);
-    checkNumbers(doc, doc.root);
     const from = flag.anchor;
     const { library, name, label, entityId } = from;
-    if (raw.schemaVersion !== 1 || raw.status !== "open" || from.scope !== "concept" || !library ||
-        library !== library.trim() || name !== name.trim() || !label.trim() || from.occurrenceKey ||
+    if (raw.schemaVersion !== 1 || !library ||
+        library !== library.trim() || name !== name.trim() || !label.trim() ||
         !isDeepStrictEqual(raw.anchor, from) || (raw.fields && !isDeepStrictEqual(raw.fields, flag.fields)) ||
         MV_CASE_ID_FIELD in flag.fields || MV_CASE_ADDED_FIELD in flag.fields)
+      throw Error("Expected an unlinked flag: " + flagId);
+    if (entry.kind === "legacy-concept-rename" || entry.kind === "occurrence-to-decision") {
+      if (entityId || entry.from.library !== library || entry.from.name !== name ||
+          (raw.fields !== undefined && !isDeepStrictEqual(raw.fields, flag.fields)))
+        throw Error("Original anchor does not match repair: " + flagId);
+      let to: MvFlagAnchor;
+      if (entry.kind === "legacy-concept-rename") {
+        if (original.packageSnapshot.errors.length || !original.registry.byNameLocal.size)
+          throw Error("Cannot verify the original policy for a legacy rename.");
+        if (from.scope !== "concept" || from.occurrenceKey || (raw.status !== "open" && raw.status !== "resolved"))
+          throw Error("Expected an open or resolved legacy concept: " + flagId);
+        to = renameTarget(original.registry, candidate, from, entry.to);
+      } else {
+        if (raw.status !== "open" || from.scope !== "decision" || from.occurrenceKey !== entry.from.occurrenceKey ||
+            entry.to.library !== library || entry.to.name !== name)
+          throw Error("Expected an open occurrence in the same decision: " + flagId);
+        for (const registry of [original.registry, candidate]) {
+          const declarations = owner(registry, library).ast.statements;
+          if (declarations.filter(s => s.type === "Decision" && s.name === name).length !== 1)
+            throw Error("Expected one local decision: " + name);
+        }
+        const hit = resolveAnchor(from, priorContext ??= originalDecisions(originalRoot));
+        if (hit.state !== "live" || !hit.ref?.signature || occurrenceKeyValue(hit.ref) !== from.occurrenceKey)
+          throw Error("Original signed occurrence does not resolve: " + flagId);
+        // Membership in orphans already proves loss of this placement in the candidate.
+        to = { scope: "decision", library, name, label: name };
+      }
+      if (resolveAnchor(to, ctx).state !== "live") throw Error("Unresolved repair target: " + flagId);
+      const node = doc.at(["anchor"])!;
+      const text = source.slice(0, node.offset) + JSON.stringify(to) + source.slice(node.offset + node.length);
+      const move: AnchorMove = { flagId, kind: entry.kind, from, to };
+      return { move, write: { file, source, record: { ...raw, anchor: to }, text } };
+    }
+    checkNumbers(doc, doc.root);
+    if (raw.status !== "open" || from.scope !== "concept" || from.occurrenceKey)
       throw Error("Expected an unlinked open concept flag: " + flagId);
     const prior = owner(original.registry, library);
     const current = owner(candidate, library);

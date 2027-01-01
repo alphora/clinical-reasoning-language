@@ -1,8 +1,18 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.76.
+Updates since CRL 6.4.41 through 6.4.77.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.77 — Keep review flags with updated policies
+
+### Find a flag after a question moves
+
+When a policy author approves a rename, an older flag can follow the question to another library\. It keeps its original label, status and review history\.
+
+### Keep a flag on the decision it belongs to
+
+If a policy update changes the branch an open flag pointed to, an approved repair can attach it to the whole decision\. You’ll see the decision name on the flag\. The flag stays open\.
 
 ## 6.4.76 — Find review flags after a policy update
 

@@ -206,7 +206,7 @@ it("requires an exact map, the original bytes and a genuinely missing target eve
   const map = JSON.parse(readFileSync(options.anchorMap,"utf8"));
   const [entry] = map.entries;
   for (const invalid of [
-    {...map,extra:true}, {...map,schemaVersion:2}, { ...map,entries:[entry,entry] },
+    {...map,extra:true}, {...map,schemaVersion:3}, { ...map,entries:[entry,entry] },
     ...[{flagId:"missing"}, {flagId:"linked"}, {kind:"other"}, {to:{}}, {kind:"retired"},
       {originalSha256:"0".repeat(64)}, {originalSha256:entry.originalSha256.toUpperCase()},
       {replacements:["Answer","Answer"]}, {replacements:["Answer","Missing"]}].map(patch=>(
@@ -227,6 +227,113 @@ it("requires an exact map, the original bytes and a genuinely missing target eve
   put("src/crl/policy.crl",withConcept("Deleted"));
   expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/unused/);
   expect([raw("linked"),raw("split")]).toEqual(before);
+});
+
+// REFACTOR:grounded: versioned, approved repairs affect only the selected anchors.
+function repairs(key = "when[0]~Policy:Answer", source = withConcept("Deleted")) {
+  const from = {library:"Former",name:"Prior question"};
+  const to = {library:"Policy",name:"Other"};
+  const decision = {library:"Policy",name:"D"};
+  const a = {...openConcept("a"),anchor:{...openConcept("a").anchor,...from}};
+  const b = {...a,id:"b",category:"extraction",status:"resolved",history:[{note:"preserved"}]};
+  const c = {...openConcept("c"),anchor:{scope:"decision",...decision,label:"Old branch",occurrenceKey:key}};
+  for (const f of [a,b,c,openConcept("retired")])
+    put("src/medical-validation/flags/"+f.id+".json",JSON.stringify(f)+"\r\n");
+  const options = mapped(["retired"], source);
+  const binding = (flagId:string) => ({flagId,originalSha256:createHash("sha256").update(raw(flagId)).digest("hex")});
+  const rename = {kind:"legacy-concept-rename",from,to};
+  const occurrence = {kind:"occurrence-to-decision",from:{...decision,occurrenceKey:key},to:decision};
+  const entries = [{...binding("retired"),kind:"retired"}, {...binding("b"),...rename},
+    {...binding("a"),...rename}, {...binding("c"),...occurrence}];
+  const map = {schemaVersion:2,entries};
+  writeFileSync(options.anchorMap,JSON.stringify(map));
+  return {options,map,a,b,c,to,decision};
+}
+
+it("repairs missing-library open/resolved flags and a changed occurrence with exact replay and v1 entries",()=>{
+  const {options,a,b,c,to,decision} = repairs();
+  const ids = ["a","b","c","retired"];
+  const before = ids.map(raw);
+  const report = reassignMvFlags(root,"apply",options);
+  expect(report.ok).toBe(true);
+  expect(report.moves).toEqual([]);
+  const whole = {scope:"decision",...decision,label:"D"};
+  expect(report.anchorMoves).toEqual([
+    ...[a,b].map(f=>({flagId:f.id,kind:"legacy-concept-rename",from:f.anchor,to:{...f.anchor,...to}})),
+    {flagId:"c",kind:"occurrence-to-decision",from:c.anchor,to:whole},
+    {flagId:"retired",kind:"retired",from:openConcept("retired").anchor,to:{scope:"library",name:"Policy",label:"Original label"}},
+  ]);
+  const after = ids.map(raw);
+  for(const [i,f] of [a,b,c].entries()){
+    const replacement = i===2 ? whole : {...f.anchor,...to};
+    expect(after[i].replace(JSON.stringify(JSON.parse(after[i]).anchor),"ANCHOR"))
+      .toBe(before[i].replace(JSON.stringify(f.anchor),"ANCHOR"));
+    expect(JSON.parse(after[i]).anchor).toEqual(replacement);
+  }
+  expect(reassignMvFlags(root,"check").ok).toBe(true);
+  ids.forEach((id,i)=>put("src/medical-validation/flags/"+id+".json",before[i]));
+  expect(reassignMvFlags(root,"apply",options)).toEqual(report);
+  expect(ids.map(raw)).toEqual(after);
+});
+
+it("rejects v1 repairs, mismatched targets, altered approval and still-live occurrences without writing any flag",()=>{
+  const {map,options}=repairs();
+  const ids=["a","b","c","retired"], before=ids.map(raw);
+  const entries=map.entries.slice(0,3);
+  for(const invalid of [
+    {...map,schemaVersion:1},
+    ...[{to:{library:"Policy",name:"Other"}},{originalSha256:"0".repeat(64)},
+      {from:{library:"Policy",name:"D",occurrenceKey:"when[1]~Policy:Answer"}}]
+      .map(change=>({...map,entries:[...entries,{...map.entries[3],...change}]})),
+  ]){
+    writeFileSync(options.anchorMap,JSON.stringify(invalid));
+    expect(()=>reassignMvFlags(root,"apply",options)).toThrow();
+    expect(ids.map(raw)).toEqual(before);
+  }
+  writeFileSync(options.anchorMap,JSON.stringify(map));
+  put("src/crl/policy.crl",withConcept("Other"));
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/unused/);
+  expect(ids.map(raw)).toEqual(before);
+});
+
+it.each(["when[1]","when[1]~","when[1]~Policy:Other"])("rejects an unverified source key %s",key=>{
+  const {options}=repairs(key,withConcept("Deleted").replace('first:\n','first:\n- when "Deleted" then recommend activity "certify.Met".\n'));
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/signed occurrence/);
+});
+
+it.each(["package.json","src/crl/policy.crl"])("rejects a rename without original %s",file=>{
+  const {options,map}=repairs();
+  writeFileSync(options.anchorMap,JSON.stringify({...map,entries:map.entries.slice(1,3)}));
+  rmSync(join(options.originalProject,file));
+  const before=["a","b"].map(raw);
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/original policy/);
+  expect(["a","b"].map(raw)).toEqual(before);
+});
+
+it("does not redirect a legacy flag away from its surviving original identity",()=>{
+  const {options,map,a}=repairs();
+  const original = withConcept("Deleted").replace('- code is `extra`.','- code is `extra`. - meta is `@id: durable`.');
+  const other = original.slice(original.indexOf('concept "Deleted"'),original.indexOf("activity"));
+  writeFileSync(join(options.originalProject,"src/crl/former.crl"),'library "Former".\n'+other.replace("Deleted",a.anchor.name));
+  put("src/crl/elsewhere.crl",'library "Elsewhere".\n'+other.replace("Deleted","Moved"));
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow(/survives elsewhere/);
+  for (const e of map.entries.slice(1,3)) Object.assign(e,{to:{library:"Elsewhere",name:"Moved"}});
+  writeFileSync(options.anchorMap,JSON.stringify(map));
+  expect(reassignMvFlags(root,"apply",options).ok).toBe(true);
+});
+
+it("rejects linked flags and ambiguous replacement ownership before applying a repair",()=>{
+  const {options,map,b}=repairs();
+  const saved = raw("a");
+  put("src/crl/second.crl",policy);
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow();
+  put("src/crl/second.crl",'library "Second".');
+  const linked=JSON.stringify({...b,fields:{"mv-case-id":"left"}});
+  for(const path of [root,options.originalProject]) writeFileSync(join(path,"src/medical-validation/flags/b.json"),linked);
+  map.entries[1].originalSha256=createHash("sha256").update(linked).digest("hex");
+  writeFileSync(options.anchorMap,JSON.stringify(map));
+  expect(()=>reassignMvFlags(root,"apply",options)).toThrow();
+  expect(raw("a")).toBe(saved);
 });
 
 it("refuses links, non-open statuses, malformed raw fields or identity keys and duplicate properties",()=>{

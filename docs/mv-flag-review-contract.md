@@ -50,6 +50,36 @@ Retirement places the flag on that library. A split needs one `when` in the libr
 
 On success, `anchorMoves` reports one `{flagId, kind, from, to}` per mapped move in ASCII flag ID order, separate from case-linked moves and history. It is empty without a map, on a plain check and on exit 2. SaveCodify independently replays the authorized map, compares the exact output files and checks the final delivery with plain `--check`. A successful check proves current placement only. Discard the disposable copy on any failure.
 
+### Approved repairs to older flags
+
+<!-- REFACTOR:grounded: exact source placement and explicit targets for anchor-only repair. -->
+CRL 6.4.77 adds two entries to the same command. Use map version 2 when a batch includes either repair. Retain earlier split and retirement entries in the cumulative map. The flag file version stays at 1. Keep version 1 maps on existing runs.
+
+```json
+{
+  "schemaVersion": 2,
+  "entries": [
+    {
+      "kind": "legacy-concept-rename", "flagId": "a", "originalSha256": "<original file SHA-256>",
+      "from": {"library":"Former","name":"Prior question"},
+      "to": {"library":"Policy","name":"Other"}
+    },
+    {
+      "kind": "occurrence-to-decision", "flagId": "c", "originalSha256": "<original file SHA-256>",
+      "from": {"library":"Policy","name":"D","occurrenceKey":"when[0]~Policy:Answer"},
+      "to": {"library":"Policy","name":"D"}
+    }
+  ]
+}
+```
+
+Pipeline must bind the exact approved entries, original revision, file digests and checker independently of the editable map. Use the full flag ID and lower-case SHA-256 of the original file. Both repairs require ordinary validation or extraction flags without either case field. Both retain every byte outside the anchor. The report uses the same sorted `anchorMoves` with complete anchors. Replay from restored original files, then compare delivered bytes and check placement.
+
+- A rename updates only the library and name of an open or resolved concept flag without an entity ID. The label stays unchanged. The previous concept must be absent in the candidate. If it was already missing in the original, require independent approval of the earlier repair before launch. A surviving declaration ID must belong to the unique local target.
+- A move to the whole decision requires an open flag. Copy the exact signed key from the original flag. It must resolve on the original source and lose that placement on the candidate. The same local decision must still be unique. CRL removes the key and sets the label to the decision name.
+
+An invalid entry stops the batch before any writes. These repairs neither infer a case link nor change flag status.
+
 | Exit | Meaning |
 | --- | --- |
 | 0 | No blocking targets remain. Check reports no moves. Apply reports each case-linked move with `flagId`, `caseId`, `from` and `to`. A clean rerun without a map has no moves. |

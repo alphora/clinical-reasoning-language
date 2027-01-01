@@ -14,7 +14,7 @@ import { collectLibs } from "../provenance/indexer";
 import { executionRuntimePaths } from "../provenance/runPath";
 import { coerceFlag, type MvFlag, type MvFlagAnchor } from "./mvFlag";
 import { resolveAnchor, type AnchorContext } from "./mvFlagAnchor";
-import { hasLegacyFlagStore, loadFlags, MV_CASE_ID_FIELD, saveFlag } from "./mvFlagStore";
+import { hasLegacyFlagStore, loadFlags, MV_CASE_ID_FIELD, saveFlag, writeFlagFile } from "./mvFlagStore";
 import { occurrenceByNodeId, occurrenceKeyValue, occurrencesOf, parseOccurrenceKey } from "./occurrenceKey";
 import { planConceptMoves, type AnchorMove } from "./openConceptMoves";
 
@@ -190,7 +190,8 @@ export function reassignMvFlags(project: string, mode: "apply" | "check",
   writes.forEach(checkSource);
   for (const write of writes) {
     checkSource(write);
-    saveFlag(dir, write.record);
+    if ("text" in write && write.text !== undefined) writeFlagFile(dir, write.record.id, write.text);
+    else saveFlag(dir, write.record);
   }
   return report(true);
 }
