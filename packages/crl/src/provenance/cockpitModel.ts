@@ -18,7 +18,7 @@ import { collectLibs } from "./indexer";
 import { resolveProvenance, type ResolveProvenanceResult } from "./validateFiles";
 import type { ProvenanceValidationMode } from "./validators";
 import type { ResolvedCelGraph } from "../cel/imports/types";
-import { suiteCaseKey, type CelSuite } from "../cel/suite";
+import { suiteCaseKey, validSuiteTime, type CelSuite } from "../cel/suite";
 import { orderProjectedCases } from "../cel/caseLists";
 
 export interface CockpitModel {
@@ -111,6 +111,10 @@ export function buildCockpitModelFromResolved(
 
 /** REFACTOR:grounded: CRL/CEL execution does not depend on source correspondence. */
 export function buildExecutionModel(graph: ResolvedCelGraph): Omit<CockpitModel, "correspondence"> {
+  return buildExecutionModelAt(graph);
+}
+
+function buildExecutionModelAt(graph: ResolvedCelGraph, now?: Date): Omit<CockpitModel, "correspondence"> {
   const { caseIdByName, frozenCollisions, duplicateScenarioNames } = buildCaseIdJoin(graph);
 
   // #187 Todo 1b: the per-concept shape index. Leaf-eligibility is the emitter's own lowering
@@ -133,21 +137,24 @@ export function buildExecutionModel(graph: ResolvedCelGraph): Omit<CockpitModel,
     defExpr,
     guardOutlines,
     criterionIdentities,
-    scenarios: renderScenario(graph),
+    scenarios: renderScenario(graph, { now }),
     caseIdByName,
     caseNameCollisions: frozenCollisions,
     duplicateScenarioNames,
   };
 }
 
-/** REFACTOR:grounded: every file keeps its own graph and case identity in a shared policy tree. */
-export function buildSuiteExecutionModel(suite: CelSuite): Omit<CockpitModel, "correspondence"> | undefined {
+/** REFACTOR:grounded: every file keeps its own graph and case identity in a shared policy tree.
+ * For replay supply the recorded instant and run in the original time zone. */
+export function buildSuiteExecutionModel(suite: CelSuite, options?: { now?: Date }): Omit<CockpitModel, "correspondence"> | undefined {
+  const now = options?.now;
+  if (!validSuiteTime(now)) throw new RangeError("Suite replay requires a valid Date.");
   if (!suite.files.length) return undefined;
-  const base = buildExecutionModel(suite.files[0].graph);
+  const base = buildExecutionModelAt(suite.files[0].graph, now);
   const scenarios = { ...base.scenarios, scenarios: [] as typeof base.scenarios.scenarios, errors: [] as string[], caseCount: 0, passCount: 0, failCount: 0, errorCount: 0 };
   const ids: Record<string, string> = {}, collisions: string[] = [], duplicateNames = new Set<string>();
   for (const [i, file] of suite.files.entries()) {
-    const rendered = i === 0 ? base.scenarios : renderScenario(file.graph);
+    const rendered = i === 0 ? base.scenarios : renderScenario(file.graph, { now });
     const join = buildCaseIdJoin(file.graph);
     scenarios.success &&= rendered.success;
     scenarios.errors.push(...rendered.errors.map(e => `${file.sourceFile}: ${e}`));

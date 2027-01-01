@@ -2,6 +2,7 @@
 // selection is explicit and never changes the meaning of a CEL graph.
 import { existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isDate } from "node:util/types";
 import { findProjectRoot } from "../imports/registry";
 import { canonicalizeFsPath } from "../imports/paths";
 import { findPolicySrcNear } from "../provenance/policyLayout";
@@ -79,15 +80,21 @@ function walkCels(root: string, skip?: string): string[] {
   return files;
 }
 
-/** Read-only selection; normal project tools must use purpose mv. */
-export function resolveCelSuite(inputPath: string, purpose: CelSuitePurpose = "mv"): CelSuiteResolution {
-  return inspectCelSuite(inputPath, purpose);
+export function validSuiteTime(now: Date | undefined): boolean {
+  return now === undefined || (isDate(now) && Number.isFinite(now.getTime()));
+}
+
+/** Read-only selection; normal project tools must use purpose mv.
+ * For replay pass the same instant to list validation, execution and emission. */
+export function resolveCelSuite(inputPath: string, purpose: CelSuitePurpose = "mv", options?: { now?: Date }): CelSuiteResolution {
+  return inspectCelSuite(inputPath, purpose, { now: options?.now });
 }
 
 /** The explicit validator can consume the physical diagnostics before projection. */
 export function inspectCelSuite(inputPath: string, purpose: CelSuitePurpose, validation?: {
-  soft?: boolean; collect(file: CelSuiteFile, checked: CELValidationResult): void;
+  now?: Date; soft?: boolean; collect?(file: CelSuiteFile, checked: CELValidationResult): void;
 }): CelSuiteResolution {
+  if (!validSuiteTime(validation?.now)) return failure("invalid-cel", "Suite replay requires a valid Date.");
   const input = canonicalizeFsPath(inputPath);
   try {
     const stat = statSync(input);
@@ -119,11 +126,11 @@ export function inspectCelSuite(inputPath: string, purpose: CelSuitePurpose, val
     const selected = allPaths.filter(p => lists || purpose === "regression" || celSuiteRole(p, policySrc) === "mv");
     const files: CelSuiteFile[] = selected.map(p => ({ path: p, sourceFile: portable(relative(projectRoot, p)), role: celSuiteRole(p, policySrc)!, graph: resolveCelImports(p) }));
     if (lists) {
-      const now = new Date();
+      const now = validation?.now ?? new Date();
       const errors: CelSuiteDiagnostic[] = [];
       for (const file of files) {
         const checked = validateCEL(file.graph, { now, soft: validation?.soft });
-        validation?.collect(file, checked);
+        validation?.collect?.(file, checked);
         for (const d of checked.errors) errors.push({ kind: "cel-suite-invalid", code: "invalid-cel", severity: "error",
           message: `${file.sourceFile}: ${d.message}`, filePath: d.filePath ?? file.path });
         for (const s of file.graph.cel?.statements ?? []) if (s.type === "CELCase" && !s.caseId) {

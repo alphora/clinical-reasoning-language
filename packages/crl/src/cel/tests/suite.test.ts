@@ -1,5 +1,5 @@
 // REFACTOR:grounded: suite contracts are derived from the approved MV/regression separation.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -141,6 +141,55 @@ describe("Ordered review lists over regression", () => {
     return root;
   }
   const order = (s: CelSuite) => emitCelSuite(s).result.emittedCases.map(c => c.caseId);
+  it("replays list validation and both files at the recorded time across a birthday", () => {
+    const root = listed();
+    put(root, "src/crl/policy.crl", readFileSync(join(__dirname, "../../emit/tests/fixtures/publication-age.crl"), "utf8"));
+    const birthday = (id: string) => `library "Age ${id}".
+covers "Age Publication".
+fact "Known":
+- defined by "Patient".
+- birth date is "2008-09-07".
+case "Birthday":
+- id is "${id}".
+- subject is "Known".
+- result is "D" is "Deny".
+`;
+    put(root, "src/cel/regression/extra.cel", birthday("extra"));
+    put(root, "src/cel/regression/nested/clinical.cel", birthday("b") + `fact "No":
+- defined by "Age Publication"."Adult".
+- value is false.
+case "Same day":
+- id is "a".
+- subject is "Known".
+- anchor is now.
+- fact is "No" at anchor.
+- result is "D" is "Deny".
+`);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // Age uses the local calendar day in the original runtime time zone.
+      vi.setSystemTime(new Date(2026, 8, 7, 12));
+      const now = new Date(2026, 8, 6, 12);
+      const result = resolveCelSuite(root, "mv", { now });
+      if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+      const replay = buildSuiteExecutionModel(result.suite, { now })!;
+      expect(replay.scenarios.scenarios.map(s => [replay.caseIdByName[caseViewKey(s.case)], s.status]))
+        .toEqual([["b", "pass"], ["extra", "pass"], ["a", "pass"]]);
+      expect(buildSuiteExecutionModel(result.suite)!.scenarios.scenarios.map(s => s.status))
+        .toEqual(["fail", "fail", "pass"]);
+      // The relative fact cannot use a year-zero anchor during physical list validation.
+      const invalid = resolveCelSuite(root, "mv", { now: new Date("0000-01-01T00:00:00Z") });
+      expect(invalid.ok).toBe(false);
+      if (!invalid.ok) expect(invalid.diagnostics).toContainEqual(expect.objectContaining({
+        code: "invalid-cel", message: expect.stringMatching(/clinical\.cel: Cannot resolve ambient anchor/),
+      }));
+    } finally { vi.useRealTimers(); }
+  });
+  it("rejects an invalid replay date instead of silently using wall time", () => {
+    const root = listed(), now = new Date(NaN);
+    expect(resolveCelSuite(root, "mv", { now })).toMatchObject({ ok: false, diagnostics: [{ code: "invalid-cel" }] });
+    expect(() => buildSuiteExecutionModel(suite(root), { now })).toThrow(/valid Date/);
+  });
   it("preserves per-file diagnostic locations for all erroneous physical examples", () => {
     const root = listed();
     const files = ["nested/clinical.cel", "extra.cel"].map(rel => join(root, "src/cel/regression", rel));
