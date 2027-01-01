@@ -1,8 +1,14 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.77.
+Updates since CRL 6.4.41 through 6.4.78.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.78 — Replay cases on the original date
+
+### Keep the original age when checking a saved case
+
+When a review tool replays a case using its recorded time, it checks age and relative dates as of that run\. A birthday since then won’t change the result\. A new run still uses the current date\.
 
 ## 6.4.77 — Keep review flags with updated policies
 
