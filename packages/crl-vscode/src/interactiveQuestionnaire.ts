@@ -311,6 +311,16 @@ export class InteractiveSession {
   }
   async evaluate(response?: Fhir, retainedQuestionnaire?: Fhir): Promise<InteractiveResult | undefined> {
     if (!this.initial) throw new Error("Select an initial state.");
+    // An attempted Continue supersedes the last decision even if input validation
+    // fails. Keep the mounted pair for retry, without its evaluation evidence.
+    const continuing = this.mode === "dtr" && !!response;
+    if (continuing) {
+      this.cancel();
+      if (this.result) {
+        const {questionnaire, response} = this.result;
+        this.result = {questionnaire, response, activities: []};
+      }
+    }
     let questionnaire = this.result?.questionnaire;
     if (retainedQuestionnaire) {
       if (!response || !questionnaire || retainedQuestionnaire.resourceType !== "Questionnaire" ||
@@ -331,7 +341,7 @@ export class InteractiveSession {
       validate(retainedQuestionnaire.item);
       questionnaire = retainInteractiveQuestionnaire(questionnaire, retainedQuestionnaire);
     }
-    this.cancel();
+    if (!continuing) this.cancel();
     const epoch = this.epoch, abort = this.abort = new AbortController();
     const prepared = this.trackSingletons && response && questionnaire && this.result?.questionnaire && this.result.response
       ? prepareSingletonAnswers(questionnaire, this.result.questionnaire, this.result.response, response, this.answers) : undefined;

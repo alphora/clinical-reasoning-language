@@ -19,10 +19,10 @@ function fixture(hooks,options,initialStates=[{id:'one',label:'One'},{id:'two',l
   reset(state){this.initial=state;this.selected=state.id;this.result=undefined;}
   resetWithDefaults(state,profiles){this.reset(state);this.profiles=profiles;}
   adoptSavedForm(questionnaire,response,dtr,terminal,handoff){return this.result={...handoff,questionnaire,response,activities:[]};}
-  cancel(){this.cancelled=true;}
+  cancel(){this.cancelled=true;this.epoch=(this.epoch??0)+1;}
   emptyAssessment(){return this.initial;}
   cancelAndWait(){this.cancel();return cleanup;}
-  async evaluate(){this.evaluated=true;if(deferEvaluation)await new Promise(resolve=>finishEvaluation=resolve);if(failEvaluation)throw Error('Native failure');return this.result={questionnaire:{resourceType:'Questionnaire',id:String(this.definitions.revision),item:[{linkId:'one',type:'boolean'}]},activities:['Met'],nativeData:{private:'data'},nativeResult:{private:'result'}};}
+  async evaluate(response){const epoch=this.epoch;if(response && this.result)this.result={questionnaire:this.result.questionnaire,response:this.result.response,activities:[]};this.evaluated=true;if(deferEvaluation)await new Promise(resolve=>finishEvaluation=resolve);if(epoch!==this.epoch)return;if(failEvaluation)throw Error('Native failure');return this.result={questionnaire:{resourceType:'Questionnaire',id:String(this.definitions.revision),item:[{linkId:'one',type:'boolean'}]},activities:['Met'],nativeData:{private:'data'},nativeResult:{private:'result'}};}
  }
  const c=vm.createContext({join,randomUUID,InteractiveSession:Session,caseAnswerComparison,
   nativeInteractiveRunner:()=>({cleanupSafe:()=>cleanupSafe}),require:()=>{if(failAdapter)throw Error('Adapter unavailable');return {applySession:()=>{}};},
@@ -231,6 +231,29 @@ test('review actions bind to the actual evaluation and keep native artifacts hos
  await f.receive({type:'questionReviewAction',token:f.token(),evaluationId:result.evaluationId,linkId:'one',action:'focus'});assert.equal(calls.length,5,'navigation remains available after answer edits');
 });
 
+test('failed or cancelled Continue keeps question actions and retry but invalidates verdicts',async()=>{
+ for(const cancel of [false,true]){
+  const calls=[];
+  let captured;
+  const f=fixture({describe:()=>({questions:[],outcomes:[]}),question:(ctx,action)=>{captured=ctx;calls.push(action)},verdict:()=>calls.push('verdict')});
+  f.api.open('policy.cel');await f.receive({type:'ready'});await f.receive({type:'start',token:f.token()});
+  const {evaluationId,questionnaire}=f.messages.at(-1);
+  const submit=()=>f.receive({type:'continue',token:f.token(),response:{resourceType:'QuestionnaireResponse'},questionnaire});
+  f.failEvaluation(true);f.deferEvaluation(cancel);
+  const run=submit();
+  await new Promise(resolve=>setImmediate(resolve));
+  if(cancel){await f.receive({type:'cancel',token:f.token()});f.finishEvaluation();f.finishCleanup();}
+  await run;
+  await f.receive({type:'questionReviewAction',token:f.token(),evaluationId,linkId:'one',action:'focus'});
+  await f.receive({type:'outcomeVerdict',token:f.token(),evaluationId,index:0});
+  assert.deepEqual(calls,['focus']);
+  assert.equal(captured.result.activities.length,0);
+  assert.equal(captured.result.nativeResult,undefined);
+  f.failEvaluation(false);f.deferEvaluation(false);await submit();
+  assert.notEqual(f.messages.filter(m=>m.type==='result').at(-1).evaluationId,evaluationId);
+ }
+});
+
 test('answer edits during a verdict menu invalidate its captured write predicate',async()=>{
  let finish,context,writes=0;const pending=new Promise(resolve=>finish=resolve);
  const f=fixture({describe:()=>({questions:[],outcomes:[{label:'To do'}]}),question:()=>{},verdict:async ctx=>{context=ctx;await pending;if(ctx.outcomeCurrent())writes++;}});
@@ -355,7 +378,8 @@ for(const action of ['failed','cancelled','interrupted','rollback','new result']
  const saved={planId:'plan',sourceSha256:'digest',executionSha256:'digest',matches:()=>valid,
   q:{resourceType:'Questionnaire'},qr:{resourceType:'QuestionnaireResponse'}};
  let failDefault=false;
- const f=fixture(undefined,{defaults:{reviewerCase:()=> 'one',savedResult:id=>id==='one'?result:undefined,describe:()=>({}),load:()=>{
+ let captured;
+ const f=fixture({describe:()=>({questions:[],outcomes:[]}),question:ctx=>{captured=ctx}},{defaults:{reviewerCase:()=> 'one',savedResult:id=>id==='one'?result:undefined,describe:()=>({}),load:()=>{
   if(failDefault)throw Error('Default failed');
   return {caseId:'one',initial:defaultState,current:()=>true,saved};
  }}});
@@ -373,6 +397,11 @@ for(const action of ['failed','cancelled','interrupted','rollback','new result']
   await work;
  }
  assert.equal(invalidations(),['failed','cancelled'].includes(action)?1:0);
+ if(action==='failed'||action==='cancelled'){
+  await f.receive({type:'questionReviewAction',token:f.token(),evaluationId:form.evaluationId,linkId:'one',action:'focus'});
+  assert.equal(captured.savedResult,undefined);
+  assert.equal(captured.result.activities.length,0);
+ }
  if(action!=='new result')valid=false;
  f.api.caseAvailability(true);assert.equal(invalidations(),1);
 });

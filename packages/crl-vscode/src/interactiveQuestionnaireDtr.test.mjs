@@ -55,20 +55,39 @@ it('keeps the original package context and only the current response through cle
  const session=new InteractiveSession(definitions,'plan',async r=>{
    sent.push([r.questionnaireOperation,JSON.parse(r.requestDataJson).entry.map(e=>e.resource)]);
    if(sent.length===2)throw Error('temporary failure');
-   return {questionnaire:form,response,activities:[]};
+   return {questionnaire:form,response,activities:['Met'],nativeResult:{},nativeDeterminations:true,
+     determinationReached:true,verifiedHandoff:true,canonicalDisplays:{}};
  });
  session.resetWithDefaults({...initial,bundle},new Set(['a','b','handoff'].map(profile)));
  await session.evaluate();
  const cleared={...response,status:'in-progress',item:[{linkId:'a'}]};
  await expect(session.evaluate(cleared)).rejects.toThrow('temporary failure');
- expect(session.result.response).toBe(response);
+ expect(session.result).toEqual({questionnaire:form,response,activities:[]});
  await session.evaluate(cleared);
+ expect(session.result.activities).toEqual(['Met']);
  expect(session.emptyAssessment().bundle).toEqual(data(patient,order,coverage,context));
  expect(sent).toEqual([
    ['questionnaire-package',bundle.entry.map(e=>e.resource)],
    ['next-question',[patient,order,coverage,context,cleared]],
    ['next-question',[patient,order,coverage,context,cleared]],
  ]);
+});
+
+it('cannot restore an old decision if a later Continue fails validation',async()=>{
+ let finish,started;
+ const pending=new Promise(resolve=>{started=resolve});
+ const session=new InteractiveSession(data(),'plan',async()=>{
+   started();
+   return new Promise(resolve=>{finish=resolve});
+ });
+ session.reset(initial);
+ session.adoptSavedForm(q,qr,true,true);
+ const earlier=session.evaluate(qr);
+ await pending;
+ await expect(session.evaluate(qr,{...q,url:'urn:other'})).rejects.toThrow(/does not match/);
+ finish({questionnaire:q,response:qr,activities:['Met']});
+ expect(await earlier).toBeUndefined();
+ expect(session.result).toEqual({questionnaire:q,response:qr,activities:[]});
 });
 
 it('does not reintroduce a raw default after its question is pruned and then reopened',async()=>{
@@ -209,7 +228,7 @@ it.skipIf(!process.env.CRL_DTR_NATIVE)('lets the evaluator report overlapping or
    const reply={...first.response,authored:'2025-06-06T13:00:00Z'};
    await expect(session.evaluate(reply)).rejects.toThrow(/native-error/);
    expect(diagnostics).toContain('publication-incomparable-validity');
-   expect(session.result).toBe(first);
+   expect(session.result).toEqual({questionnaire:first.questionnaire,response:first.response,activities:[]});
   }
  } finally {await shutdownNativeRuntime();rmSync(dir,{recursive:true,force:true});}
 },180000);

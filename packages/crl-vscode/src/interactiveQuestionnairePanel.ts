@@ -296,6 +296,10 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         // Once Continue owns this form the saved result is obsolete, even on failure or cancellation.
         if (reviewContext?.savedResult) post({type:'savedCaseInvalid',evaluationId});
         invalidate();
+        if (reviewContext && message.type === "continue") {
+          const {questionnaire, response} = reviewContext.result;
+          reviewContext = {...reviewContext, savedResult:undefined, result:{questionnaire, response, activities:[]}};
+        }
         // Continue retains the mounted form if it fails or is cancelled.
         // current() blocks actions during work and rejects a replaced result.
         // The old outcome stays invalid even when its questions remain usable.
@@ -364,7 +368,10 @@ export function createInteractiveQuestionnairePanel(context: vscode.ExtensionCon
         const currentEvaluation=evaluationId=randomUUID();savedMounted=false;savedFormValid=savedForm;outcomeValid=!savedForm || !!savedResult;
         // Operation tokens reject late work; result ownership preserves controls after Default rollback/cancel.
         // Passive overlay refresh uses only ownership. Check disk on actions and again at verdict commit.
-        const isCurrent=()=>current===panel&&owner===cel&&session===active&&active.result===result&&casesAvailable&&!stale&&!busy&&evaluationId===currentEvaluation;
+        // Continue can discard a decision while the same form is mounted for retry.
+        const ownsForm=()=>active.result===result || (!outcomeValid && !!result.questionnaire &&
+          active.result?.questionnaire===result.questionnaire && active.result.response===result.response);
+        const isCurrent=()=>current===panel&&owner===cel&&session===active&&ownsForm()&&casesAvailable&&!stale&&!busy&&evaluationId===currentEvaluation;
         reviewContext={cel,caseId:formCase,savedResult,prepared:preparedPolicy!,result,current:isCurrent,outcomeCurrent:()=>isCurrent()&&outcomeValid&&originCurrent()};
         let review:InteractiveReviewPresentation|undefined;
         try{review=reviewHooks?.describe(reviewContext);}catch(error){post({type:'reviewError',message:String(error)});}
