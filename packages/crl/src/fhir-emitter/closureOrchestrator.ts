@@ -2221,7 +2221,8 @@ export function emitFhirDefClosure(
       descriptor.title, descriptor.localCode.code, metadata, resolvedOpts, descriptor.resourceType,
       { librarySuffix: entry.libraryName, define: target.define, resultKind: "record" },
       { valueElement: descriptor.valueElement, datumValueType: descriptor.valueType }, descriptor.answerOptions,
-      undefined, true, { profileUrl: descriptor.profileUrl, localCode: descriptor.localCode, age: hasAgeSource(descriptor), quantityUnit: descriptor.quantityUnit },
+      undefined, true, { profileUrl: descriptor.profileUrl, localCode: descriptor.localCode, age: hasAgeSource(descriptor), quantityUnit: descriptor.quantityUnit,
+        serviceRequestCode: descriptor.sources?.some(s => s.kind === "requestCode" && s.resourceType === "ServiceRequest") },
     );
     if (result.resource) {
       Object.defineProperty(result.resource, 'sourceLibraryName', { value: descriptor.identity.libraryName, configurable: true });

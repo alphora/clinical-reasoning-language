@@ -207,7 +207,7 @@ it.skipIf(!process.env.CRL_DTR_NATIVE)('retains relative DTR subjects with absol
  } finally {await shutdownNativeRuntime();rmSync(dir,{recursive:true,force:true});}
 },180000);
 
-it.skipIf(!process.env.CRL_DTR_NATIVE)('lets the evaluator report overlapping order and response times on either Patient path',async()=>{
+it.skipIf(!process.env.CRL_DTR_NATIVE)('accepts overlapping order and response times only for the same linked service on either Patient path',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'crl-dtr-overlap-'));
  try {
   cpSync(resolve(import.meta.dirname,'testdata/request-validity'),dir,{recursive:true});
@@ -225,13 +225,30 @@ it.skipIf(!process.env.CRL_DTR_NATIVE)('lets the evaluator report overlapping or
    const session=new InteractiveSession(bundle,plan,runner,'dtr',dtrSources);
    session.reset(state);
    const first=await session.evaluate();
-   const reply={...first.response,authored:'2025-06-06T13:00:00Z'};
-   await expect(session.evaluate(reply)).rejects.toThrow(/native-error/);
+   const reply={...structuredClone(first.response),authored:'2025-06-06T13:00:00Z'};
+   const service=reply.item.find(i=>i.definition.endsWith('-requested-service#Observation.value[x]'));
+   expect(service.answer[0].valueCoding.code).toBe('synthetic-service');
+   delete service.extension; // An editor need not attest that the supplied value is untouched.
+   if(!detailed){
+    const unlinked=structuredClone(reply);
+    unlinked.extension=unlinked.extension.filter(e=>!e.url.endsWith('/qr-context'));
+    await expect(session.evaluate(unlinked)).rejects.toThrow(/native-error/);
+    expect(diagnostics).toContain('publication-incomparable-validity');
+    diagnostics=undefined;
+   }
+   service.answer[0].valueCoding.code='synthetic-other';
+   await expect(session.evaluate(structuredClone(reply))).rejects.toThrow(/native-error/);
    expect(diagnostics).toContain('publication-incomparable-validity');
    expect(session.result).toEqual({questionnaire:first.questionnaire,response:first.response,activities:[]});
+   service.answer[0].valueCoding.code='synthetic-service';
+   if(detailed)delete service.definition; // The contained question already supplies the definition.
+   reply.item.find(i=>i.definition===def('a')).answer=[{valueCoding:{system:'http://example.org/fhir/CodeSystem/synthetic-answers',code:'yes'}}];
+   const next=await session.evaluate(reply);
+   expect(next.responseSource).toBe('next-question');
+   expect(next.response.item.some(i=>i.definition===def('b'))).toBe(true);
   }
  } finally {await shutdownNativeRuntime();rmSync(dir,{recursive:true,force:true});}
-},180000);
+},300000);
 
 it.skipIf(!process.env.CRL_DTR_NATIVE)('same-day DTR, optional blank, edit and pruned route return',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'crl-dtr-wire-'));

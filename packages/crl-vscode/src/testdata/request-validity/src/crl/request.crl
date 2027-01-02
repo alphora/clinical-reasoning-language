@@ -4,6 +4,7 @@ library "Synthetic Request Validity".
 terminology "Local Request":
 - system is `http://example.org/fhir/CodeSystem/synthetic-request`.
 - code is `synthetic-service` display is `Synthetic service`.
+- code is `synthetic-other` display is `Another service`.
 terminology "Yes No":
 - system is `http://example.org/fhir/CodeSystem/synthetic-answers`.
 - code is `yes` display is `Yes`.

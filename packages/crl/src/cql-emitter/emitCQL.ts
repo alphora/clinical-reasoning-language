@@ -37,7 +37,7 @@ import { visitConceptDefinitionRefs } from "../imports/computeEmitClosure";
 import { renderPublicationBMIHelpers, BMI_CQL } from "./renderPublicationBMI";
 import { renderPublicationThresholdHelpers, QUANTITY_CQL } from "./renderPublicationQuantity";
 import { renderPublicationObservationHelpers, PUBLICATION_OBSERVATION_CANDIDATE } from "./renderPublicationObservation";
-import { renderPublicationRequestHelpers, requestCodeHelper } from "./renderPublicationRequest";
+import { renderPublicationRequestHelpers, requestCodeHelper, selectServiceRequestCode } from "./renderPublicationRequest";
 import { publicationSourceResourceType } from "../emit/publicationSource";
 import { PUBLICATION_LOCAL_QUANTITY_CANDIDATE, PUBLICATION_LOCAL_STRING_CANDIDATE, PUBLICATION_LOCAL_DATETIME_CANDIDATE } from "./renderPublicationSelection";
 import { PUBLICATION_SERVICE_REQUEST_CANDIDATE } from "./renderPublicationSelection";
@@ -2532,7 +2532,10 @@ class Emitter {
     // REFACTOR:grounded (#328): every candidate is admitted in the declared Quantity type unit.
     if (descriptor.quantityUnit !== undefined) candidates = `((${candidates}) C return all ${cqlIdent(QUANTITY_TYPE_CQL)}(C, ${cqlStringLiteral(descriptor.quantityUnit)}))`;
     if (hasAgeSource(descriptor)) candidates = `${cqlIdent(AGE_CQL.eligible)}(${candidates}, Today(), timezoneoffset from Now(), ${cqlStringLiteral(descriptor.conceptId)})`;
-    const selected = `${cqlIdent(PUBLICATION_SELECTION_CQL_FUNCTIONS.select)}(${candidates}, ${cqlStringLiteral(descriptor.conceptId)}, ${cqlStringLiteral(descriptor.selector.equalTime)})`;
+    const args = `${candidates}, ${cqlStringLiteral(descriptor.conceptId)}, ${cqlStringLiteral(descriptor.selector.equalTime)}`;
+    const selected = descriptor.profileUrl && descriptor.sources?.some(s => s.kind === "requestCode" && s.resourceType === "ServiceRequest")
+      ? `${cqlIdent(selectServiceRequestCode)}(${args}, ${cqlStringLiteral(descriptor.profileUrl)})`
+      : `${cqlIdent(PUBLICATION_SELECTION_CQL_FUNCTIONS.select)}(${args})`;
     return descriptor.valueDomain === undefined ? selected
       : `${cqlIdent(PUBLICATION_PRODUCER_FUNCTIONS.interpret)}(${selected}, ${renderPublicationCodeTable(descriptor.valueDomain)})`;
   }
