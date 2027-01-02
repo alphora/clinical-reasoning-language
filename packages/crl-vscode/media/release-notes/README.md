@@ -1,8 +1,18 @@
 # CRL Release Notes
 
-Updates since CRL 6.4.41 through 6.4.78.
+Updates since CRL 6.4.41 through 6.4.79.
 
 Managed environments provide KALM AI: What's New for the combined Release Notes.
+
+## 6.4.79 — Continue a questionnaire with a same\-day order
+
+### Confirm the requested service
+
+If an order has a date but no time, you can confirm the same service on its questionnaire that day\. If Continue fails, the form stays open for another try and the previous result clears\.
+
+### Keep the history of a retired case
+
+When a case has been removed with a recorded retirement, its verdict and notes are protected from changes\. Other cases remain available for review\.
 
 ## 6.4.78 — Replay cases on the original date
 

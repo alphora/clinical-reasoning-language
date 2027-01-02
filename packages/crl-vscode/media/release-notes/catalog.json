@@ -1,6 +1,6 @@
 {
   "baselineVersion": "6.4.41",
-  "deployedBaselineVersion": "6.4.77",
+  "deployedBaselineVersion": "6.4.78",
   "releases": [
     {
       "version": "6.4.46",
@@ -489,6 +489,20 @@
         {
           "title": "Keep the original age when checking a saved case",
           "description": "When a review tool replays a case using its recorded time, it checks age and relative dates as of that run. A birthday since then won’t change the result. A new run still uses the current date."
+        }
+      ]
+    },
+    {
+      "version": "6.4.79",
+      "title": "Continue a questionnaire with a same-day order",
+      "features": [
+        {
+          "title": "Confirm the requested service",
+          "description": "If an order has a date but no time, you can confirm the same service on its questionnaire that day. If Continue fails, the form stays open for another try and the previous result clears."
+        },
+        {
+          "title": "Keep the history of a retired case",
+          "description": "When a case has been removed with a recorded retirement, its verdict and notes are protected from changes. Other cases remain available for review."
         }
       ]
     }
