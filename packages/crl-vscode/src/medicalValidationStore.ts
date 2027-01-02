@@ -12,6 +12,8 @@
 //   - reviewProgress / renderProgressChrome: the slice-6 worklist progress READOUT (pure count + its tree-chrome HTML).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { readCaseRetirements, resolveCelSuite } from "@smile-digital-health/crl";
 
 import { findPolicySrc } from "./provenanceFindings";
 
@@ -100,10 +102,11 @@ function coerceDefinitionRevision(value: unknown): MedicalReviewDefinitionRevisi
 
 /** New wording invalidates prior approvals. Failed judgments and every note remain visible. */
 export function demotePassedReviews(sidecar: MedicalValidationSidecar,
-  revision: Omit<MedicalReviewDefinitionRevision, 'demotedCaseIds' | 'demotedCriterionKeys'>): MedicalValidationSidecar {
+  revision: Omit<MedicalReviewDefinitionRevision, 'demotedCaseIds' | 'demotedCriterionKeys'>,
+  historical?: ReadonlySet<string>): MedicalValidationSidecar {
   const next = structuredClone(sidecar), cases = new Set(sidecar.definitionRevision?.demotedCaseIds ?? []),
     criteria = new Set(sidecar.definitionRevision?.demotedCriterionKeys ?? []);
-  for (const [id, state] of Object.entries(next.byCaseId)) if (state === 'pass') { next.byCaseId[id] = 'pending'; cases.add(id); }
+  for (const [id, state] of Object.entries(next.byCaseId)) if (state === 'pass' && !historical?.has(id)) { next.byCaseId[id] = 'pending'; cases.add(id); }
   for (const [key, verdict] of Object.entries(next.criterionVerdictsByKey ?? {})) if (verdict.state === 'pass') {
     verdict.state = 'pending'; criteria.add(key);
   }
@@ -111,6 +114,31 @@ export function demotePassedReviews(sidecar: MedicalValidationSidecar,
     demotedCriterionKeys: [...criteria].filter(key => next.criterionVerdictsByKey?.[key]?.state === 'pending').sort() };
   if (!coerceDefinitionRevision(next.definitionRevision)) throw new Error('Invalid Medical Review definition revision.');
   return next;
+}
+
+// REFACTOR:grounded: protect history from mutation only. Local decisions cannot waive review completion.
+export function historicalReviewIds(root: string, relevant: ReadonlySet<string>, inventory?: readonly string[]): Set<string> {
+  if (!relevant.size) return new Set();
+  const decisions = readCaseRetirements(root).filter(d => relevant.has(d.caseId));
+  if (!decisions.length) return new Set();
+  if (decisions.some(d => d.record.artifactId !== basename(root))) throw new Error("Case retirement belongs to another artifact.");
+  if (!inventory) {
+    const current = resolveCelSuite(root, "regression");
+    if (!current.ok || !current.suite.caseLists) throw new Error("Cannot verify the current regression inventory for case retirement.");
+    inventory = current.suite.caseLists.inventory;
+  }
+  const live = new Set(inventory);
+  return new Set(decisions.map(d => d.caseId).filter(id => !live.has(id)));
+}
+
+export function checkReviewHistory(root: string, before: MedicalValidationSidecar, after: MedicalValidationSidecar): void {
+  const changed = new Set<string>();
+  for (const field of ["byCaseId", "notesByCaseId"] as const) {
+    const prior = before[field] ?? {}, next = after[field] ?? {};
+    for (const id of [...Object.keys(prior), ...Object.keys(next)])
+      if (!isDeepStrictEqual(prior[id], next[id])) changed.add(id);
+  }
+  if (historicalReviewIds(root, changed).size) throw new Error("This case was removed. Reload the review to preserve its history.");
 }
 
 /** A persisted CRITERION verdict — the reviewer's judgment on whether a criterion is correctly encoded, plus the

@@ -10,7 +10,8 @@ import { buildSuiteExecutionModel } from "../../provenance/cockpitModel";
 import { caseViewKey } from "../../cre/viewModel";
 import { runRegression } from "../regression";
 import { validateCelCommand } from "../validateCommand";
-import { projectCaseList } from "../caseLists";
+import { projectCaseList, readCaseRetirements } from "../caseLists";
+import { createHash } from "node:crypto";
 
 const roots: string[] = [];
 const crl = `library "Policy".
@@ -141,6 +142,32 @@ describe("Ordered review lists over regression", () => {
     return root;
   }
   const order = (s: CelSuite) => emitCelSuite(s).result.emittedCases.map(c => c.caseId);
+  it("reads exact decision bytes without removing live cases or granting an exemption", () => {
+    const root = listed(), before = suite(root).caseLists;
+    expect(readCaseRetirements(root)).toEqual([]);
+    const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+    const path = "src/medical-validation/case-retirements/" + hash("a") + ".json";
+    const record = {schemaVersion:1, repository:"example/content", artifactId:"policy", caseId:"a",
+      baselineCommit:"a".repeat(40), caseSha256:hash("case"), approvedBy:"owner", approvedAt:"2027-01-01T20:00:00Z",
+      approvalRef:"example#1", reason:"Duplicate", records:[["src/medical-validation/flags/nested/f.json",hash("flag")],
+        ["src/medical-validation/policy.json",hash("sidecar")]]};
+    const bytes = JSON.stringify(record, null, 2) + "\n";
+    const file = put(root, path, bytes);
+    expect(readCaseRetirements(root)).toEqual([{caseId:"a", recordSha256:hash(bytes), record}]);
+    expect(suite(root).caseLists).toEqual(before);
+    for (const bad of [{caseId:"b"}, {caseSha256:"bad"}, {records:[]}, {records:[...record.records].reverse()},
+      {approvedAt:"2027-01-01"}, {approvedAt:"2027-02-30T12:00:00Z"},
+      {records:[record.records[0], [record.records[0][0],hash("other")]]}, {records:[[path,hash("self")]]},
+      {records:[["src/medical-validation/flags/../other.json",hash("escape")]]}]) {
+      writeFileSync(file, JSON.stringify({...record, ...bad}));
+      expect(() => readCaseRetirements(root)).toThrow();
+    }
+    writeFileSync(file, bytes.replace("{", '{"caseId":"a",'));
+    expect(() => readCaseRetirements(root)).toThrow();
+    writeFileSync(file, bytes);
+    linkSync(file, join(root,"linked.json"));
+    expect(() => readCaseRetirements(root)).toThrow(/unlinked/);
+  });
   it("replays list validation and both files at the recorded time across a birthday", () => {
     const root = listed();
     put(root, "src/crl/policy.crl", readFileSync(join(__dirname, "../../emit/tests/fixtures/publication-age.crl"), "utf8"));

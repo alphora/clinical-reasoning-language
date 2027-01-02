@@ -160,6 +160,8 @@ import {
   computeCriterionVerdictUpdate,
   setReviewState,
   setAllReviewState,
+  historicalReviewIds,
+  checkReviewHistory,
   unsettledReviewItems,
   reviewGridViewModel,
   applyGridAssignments,
@@ -5142,6 +5144,8 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       if(loaded.warning)throw new Error(`Repair the review sidecar before saving reviews: ${loaded.warning}`);
       if(!isDeepStrictEqual([loaded.sidecar.byCaseId,loaded.sidecar.notesByCaseId??{},loaded.sidecar.criterionVerdictsByKey??{},loaded.sidecar.definitionRevision],
         [reviewByCaseId,notesByCaseId,criterionVerdicts,mvDefinitionRevision])){reloadPublishedReviewSidecar();scheduleRebuild();throw new Error('Review state changed on disk. Current reviews have been reloaded; retry saving your retained draft.');}
+      checkReviewHistory(dirname(dirname(dirname(mvSidecarPath))), loaded.sidecar,
+        {...loaded.sidecar, byCaseId: nextByCaseId, notesByCaseId: nextNotes});
       const newPass=Object.entries(nextByCaseId).some(([id,v])=>v==="pass" && reviewByCaseId[id]!=="pass") || Object.entries(nextCriterionVerdicts).some(([id,v])=>v.state==="pass" && criterionVerdicts[id]?.state!=="pass");
       if(newPass&&!verifyDefinitionsAtApproval())throw new Error("Current definitions are unverified. Resolve the displayed definition status before setting Pass.");
       const composed = composeSidecar(nextByCaseId, nextNotes, nextCriterionVerdicts, mvDefinitionRevision);
@@ -5227,11 +5231,16 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
       bodyHash: id.bodyHash,
       elided: id.elided,
     }));
+    const protectedIds = new Set(inactiveReviewIds);
+    if (reviewLists && mvSidecarPath) {
+      const root = dirname(dirname(dirname(mvSidecarPath)));
+      for (const id of historicalReviewIds(root, new Set(Object.keys(reviewByCaseId)), reviewLists.inventory)) protectedIds.add(id);
+    }
     return unsettledReviewItems({
       criteria,
       criterionVerdicts,
       liveCaseIds: [...scenarioByCaseId.keys()],
-      inactiveIds: inactiveReviewIds,
+      inactiveIds: protectedIds,
       reviewByCaseId,
       caseLabel: (caseId) => labelInPrimary(caseId, "cel").label, // an orphan's caseId isn't in celNav → falls back to the raw id
     });
@@ -5269,7 +5278,9 @@ export function registerCorrespondenceCockpit(context: vscode.ExtensionContext):
     if (mode !== "medical-validation" || !mvSidecarPath || reviewGridSnapshot) return;
     const liveTree = views.get("tree"); // RE-acquire (impl-review): the pre-await `tree` may be a disposed pane after a modal
     if (!liveTree) return;
-    const items = enumerateReviewItems();
+    let items: ReviewItem[];
+    try { items = enumerateReviewItems(); }
+    catch (error) { void vscode.window.showErrorMessage(`Cannot verify review history: ${String(error)}`); return; }
     if (items.length === 0) {
       void vscode.window.showInformationMessage("No unsettled case or criterion verdicts.");
       return;

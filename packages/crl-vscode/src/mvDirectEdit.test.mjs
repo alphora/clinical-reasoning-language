@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { historicalReviewIds, checkReviewHistory, unsettledReviewItems, reviewProgress } from './medicalValidationStore.ts';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve, parse } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -22,6 +23,52 @@ function fixture(artifactName="policy", request="CPGServiceRequest", configured=
  const options={policyPath,target:resolveWordingTarget(owner,source,'Complaint'),questionText:'Describe the complaint?',questionDescription:'More details',sidecarPath,sidecar,id:randomUUID(),editedAt:'2026-10-08T00:00:00.000Z',scratchRoot:join(root,'scratch')};
  return {root,project,owner,source,sidecarPath,options,close:()=>rmSync(root,{recursive:true,force:true})};
 }
+test('keep removed case history while a live case with a decision still requires review',()=>{
+ const f=fixture('policy','CPGTaskRequest');
+ try{
+  const put=(file,data)=>{const p=join(f.project,'src',file);mkdirSync(join(p,'..'),{recursive:true});writeFileSync(p,typeof data==='string'?data:JSON.stringify(data));return p;};
+  const sha=s=>createHash('sha256').update(s).digest('hex');
+  const historical=f.options.sidecar;
+  historical.byCaseId={a:'pass',b:'pass',c:'pass',orphan:'fail'};
+  writeFileSync(f.sidecarPath,JSON.stringify(historical));
+  const decision=(id,artifactId='policy')=>put('medical-validation/case-retirements/'+sha(id)+'.json',{
+   schemaVersion:1,repository:'example/content',artifactId,caseId:id,baselineCommit:'a'.repeat(40),caseSha256:sha(id),
+   records:[['src/medical-validation/policy.json',sha('prior')]],approvedBy:'owner',approvedAt:'2027-01-01T20:00:00Z',approvalRef:'example#1',reason:'Duplicate'});
+  decision('a');decision('b');
+  assert.throws(()=>historicalReviewIds(f.project,new Set(['a'])),/inventory/);
+  const list={schemaVersion:1,caseIds:['b']};
+  put('cel/mv/default.json',list);put('medical-validation/case-examples/selected.json',list);
+  const add=id=>put('cel/regression/'+id+'.cel',`library "Example ${id}".
+covers "Policy".
+fact "Subject":
+- name is "Subject".
+- defined by "Patient".
+case "Example ${id}":
+- id is "${id}".
+- subject is "Subject".
+`);
+  add('b');add('c');const file=add('a');
+  const edited={...historical,notesByCaseId:{}};
+  checkReviewHistory(f.project,historical,edited);
+  rmSync(file);
+  assert.throws(()=>checkReviewHistory(f.project,historical,edited),/removed/);
+  assert.throws(()=>checkReviewHistory(f.project,historical,{...historical,byCaseId:{b:'pass',c:'pass',orphan:'fail'}}),/removed/);
+  const inactiveIds=historicalReviewIds(f.project,new Set(Object.keys(historical.byCaseId)),['b','c']);
+  assert.deepEqual([...inactiveIds],['a']);
+  inactiveIds.add('c');
+  const items=unsettledReviewItems({criteria:[],criterionVerdicts:{},liveCaseIds:['b'],inactiveIds,reviewByCaseId:historical.byCaseId,caseLabel:id=>id});
+  assert.deepEqual(items.map(i=>i.id),['orphan']);
+  assert.equal(reviewProgress(historical.byCaseId,['b'],1,new Set(['c'])).stale,2);
+  const plan=planDirectQuestionEdit(f.options);
+  assert.deepEqual(plan.sidecar.byCaseId,{a:'pass',b:'pending',c:'pending',orphan:'fail'});
+  assert.deepEqual(plan.sidecar.notesByCaseId,historical.notesByCaseId);
+  plan.recheck();
+  add('a');
+  assert.throws(()=>plan.recheck(),/retirement changed/);
+  decision('a','other');
+  assert.throws(()=>historicalReviewIds(f.project,new Set(['a'])),/another artifact/);
+ }finally{f.close();}
+});
 for(const request of ['CPGTaskRequest','CPGCommunicationRequest','CPGServiceRequest','CPGMedicationRequest'])for(const configured of [false,true]){
  test(`MV load and direct question save preserve ${request}, configured=${configured}`,()=>{
   const f=fixture('policy',request,configured);try{

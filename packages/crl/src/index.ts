@@ -679,7 +679,7 @@ function toCrlError(v: ValidationError): CRLError {
 export { resolveCelSuite, suiteCaseKey } from "./cel/suite";
 export { suiteResultsManifestPath } from "./results/manifest";
 // REFACTOR:grounded: clients can select either ordered list from the one authoritative inventory.
-export { CASE_LIST_PATHS, projectCaseList, parseCaseList, isTestOnly, type CaseLists, type CaseListName } from "./cel/caseLists";
+export { CASE_LIST_PATHS, projectCaseList, parseCaseList, isTestOnly, readCaseRetirements, type CaseRetirement, type CaseLists, type CaseListName } from "./cel/caseLists";
 export { upgradeCaseLists, type CaseListUpgrade } from "./cel/upgradeCaseLists";
 export { editSelectedCases, type CaseSelectionEdit, type CaseSelectionResult } from "./cel/editSelectedCases";
 export type { CelSuite, CelSuiteFile } from "./cel/suite";

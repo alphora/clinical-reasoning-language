@@ -4,7 +4,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { buildCRL, findProjectRoot, resolveImports, emitCrlTwoLane, definitionClosureDigest, writeTwoLane,
   type DefinitionPublicationOptions } from '@smile-digital-health/crl';
 import { previewPresentationFileEdit,sourceSha256 } from '@smile-digital-health/crl/language-services';
-import { demotePassedReviews, loadSidecar, type MedicalValidationSidecar } from './medicalValidationStore';
+import { demotePassedReviews, historicalReviewIds, loadSidecar, type MedicalValidationSidecar } from './medicalValidationStore';
 import { assertOrdinaryEditPath, editTreeIdentity, readEditTree, type EditTree, type EditUnit, type TreeIdentity } from './mvEditTransaction';
 import type { WordingTarget } from './presentationProposal';
 import {previewAnswerChange,type AnswerTarget,type AnswerChange} from './answerEditing';
@@ -194,7 +194,9 @@ function planDirectSourceEdit(options:QuestionEditOptions & {sourceEdit?:()=>Ret
   const digest = definitionClosureDigest(candidate)!, beforeDigest = definitionClosureDigest(baseline)!;
   const receiptPath = join(projectRoot,'src/medical-validation/direct-edits',`${options.id}.json`);
   if (existsSync(receiptPath)) throw new Error('An edit receipt already exists for this transaction.');
-  const sidecar = demotePassedReviews(priorReview,{id:options.id,definitionClosureSha256:digest,editedAt:options.editedAt,receiptPath:relative(projectRoot,receiptPath).replace(/\\/g,'/')});
+  const passes = new Set(Object.keys(priorReview.byCaseId).filter(id => priorReview.byCaseId[id] === 'pass'));
+  const historical = historicalReviewIds(projectRoot, passes);
+  const sidecar = demotePassedReviews(priorReview,{id:options.id,definitionClosureSha256:digest,editedAt:options.editedAt,receiptPath:relative(projectRoot,receiptPath).replace(/\\/g,'/')},historical);
   const units: EditUnit[] = [...preview.sourceOverlays].filter(([file,text])=>preview.sources.get(file)!==text).map(([path,text])=>({path,after:{kind:'file',bytes:utf8(text)}}));
   const capturedBefore=new Map<string,EditTree>([[options.sidecarPath,sidecarTree],[receiptPath,{kind:'missing'}]]);
   for(const [file,text] of preview.sources){const before=readEditTree(file);if(before.kind!=='file' || Buffer.from(before.bytes).toString('utf8')!==text)throw new Error('Answer source changed during capture.');capturedBefore.set(file,before);}
@@ -239,6 +241,8 @@ function planDirectSourceEdit(options:QuestionEditOptions & {sourceEdit?:()=>Ret
   return { projectRoot,publication,projectFingerprint:preview.projectFingerprint,definitionClosureSha256:digest,baselineDefinitionClosureSha256:beforeDigest,
     units:changedUnits,before:changedUnits.map(u=>editTreeIdentity(capturedBefore.get(u.path)!)),changedPaths:changedUnits.flatMap(u=>changedMembers(u.path,capturedBefore.get(u.path)!,u.after)),
     contentDrift:drift,sidecar,receiptPath,id:options.id,reviewWarning:preview.answerReceipt?.caseImpact.length ? 'Answer applied. Existing examples are stale and unrunnable until repaired: '+preview.answerReceipt.caseImpact.map(c=>c.file+': '+c.message).join('; ') : undefined,recheck:()=>{
+      const history = historicalReviewIds(projectRoot, passes);
+      if (history.size !== historical.size || [...history].some(id => !historical.has(id))) throw new Error('Case retirement changed before publication. Reload the policy.');
       const current=getPreview();if(current.projectFingerprint!==preview.projectFingerprint || current.caseFingerprint!==preview.caseFingerprint)throw new Error('Policy inputs changed before publication; your draft is retained.');
       changedUnits.forEach(u=>{if(!same(editTreeIdentity(readEditTree(u.path)),editTreeIdentity(capturedBefore.get(u.path)!)))throw new Error(`Destination changed before publication: ${u.path}`);});
     } };
